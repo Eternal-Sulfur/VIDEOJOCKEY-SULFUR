@@ -75,6 +75,7 @@ class EditorMixin:
         g = self.graph
         io = imgui.get_io()
         ed.set_current_editor(self.ed)
+        self.boton_navegar()
         ed.begin("grafo")
         _m = ed.get_mouse_pos_on_canvas()
         self._mouse_canvas = (_m.x, _m.y)
@@ -106,6 +107,7 @@ class EditorMixin:
         self.lineas_crt(wp.x, wp.y, wp.x + wsz.x, wp.y + wsz.y, 0.035)
         editor_hover = imgui.is_window_hovered(imgui.HoveredFlags_.child_windows |
                                                imgui.HoveredFlags_.allow_when_blocked_by_active_item)
+        self._sobre_objeto = bool(ed.get_hovered_node().id() or ed.get_hovered_pin().id())
         self.cables_click(editor_hover)
         # selección
         sel = ed.get_selected_nodes()
@@ -245,6 +247,15 @@ class EditorMixin:
         imgui.pop_id()
         ed.end_node()
 
+    def boton_navegar(self):
+        """El editor desplaza la vista con el mismo botón con el que arrastra nodos (izquierdo) y le da
+        prioridad a desplazar. Por eso, antes de cada clic, se decide: sobre un nodo o un conector el
+        izquierdo arrastra el nodo o saca un cable (la vista se mueve con la rueda/botón del medio);
+        sobre el fondo el izquierdo desplaza la vista. No se cambia mientras el botón está apretado."""
+        if imgui.is_mouse_down(0):
+            return
+        ed.get_config().navigate_button_index = 2 if getattr(self, "_sobre_objeto", False) else 0
+
     def _pin(self, pid):
         nid, r = divmod(pid, 64)
         node = self.graph.nodes.get(nid)
@@ -265,7 +276,7 @@ class EditorMixin:
             return False
         return self.graph.connect(pa[0], pb[0], pb[2])
 
-    # --- cables: arrastrar con clic izquierdo o clic-clic con clic derecho ----
+    # --- cables: clic izquierdo en un conector (arrastrar y soltar, o clic y luego clic) ----
     def dibujar_cable_pendiente(self):
         w = self.wire
         if w is None:
@@ -282,15 +293,23 @@ class EditorMixin:
                                                       p1, col, 2.5)
 
     def cables_click(self, hover):
-        """Clic derecho en un conector inicia un cable; el siguiente clic (sobre un conector, un nodo
-        o el fondo) lo termina. Clic derecho en una entrada conectada levanta ese cable."""
+        """Como en TouchDesigner. Arrastrar desde un conector con el izquierdo y soltar lo maneja el
+        editor (crear_enlaces). Un clic izquierdo sin arrastrar en un conector inicia un cable que
+        sigue al ratón; el siguiente clic izquierdo (sobre un conector, un nodo o el fondo) lo termina.
+        Clic en una entrada conectada levanta ese cable. Clic derecho o Esc lo cancelan."""
         if not hover or imgui.is_popup_open("", imgui.PopupFlags_.any_popup_id):
             return
         hp = ed.get_hovered_pin().id()
         hn = ed.get_hovered_node().id()
-        der, izq = imgui.is_mouse_clicked(1), imgui.is_mouse_clicked(0)
+        izq = imgui.is_mouse_clicked(0)
         if self.wire is None:
-            if der and hp:
+            if izq:
+                self._pin_apretado = hp or None
+            soltado = imgui.is_mouse_released(0)
+            corto = imgui.get_mouse_drag_delta(0, 0.0)
+            corto = abs(corto.x) + abs(corto.y) < 6
+            if soltado and hp and hp == getattr(self, "_pin_apretado", None) and corto:
+                self._pin_apretado = None
                 pp = self._pin(hp)
                 if pp is None:
                     return
@@ -303,10 +322,16 @@ class EditorMixin:
                     self.wire = {"node": node, "kind": kind, "idx": idx, "pid": hp}
                 self._cable_t = time.time()
             return
-        if not (der or izq):
+        if imgui.is_mouse_clicked(1):
+            self.wire = None
+            self._cable_t = time.time()
+            self._tragar_der = True
+            return
+        if not izq:
             return
         w = self.wire
         self.wire = None
+        self._pin_apretado = None
         self._cable_t = time.time()
         origen = (w["node"], w["kind"], w["idx"])
         if hp and hp != w["pid"]:
@@ -385,7 +410,13 @@ class EditorMixin:
         reciente = time.time() - getattr(self, "_cable_t", 0) < 0.4
         hover = imgui.is_window_hovered(imgui.HoveredFlags_.child_windows |
                                         imgui.HoveredFlags_.allow_when_blocked_by_active_item)
-        if self.wire is None and not reciente:
+        # tras cancelar un cable con clic derecho, el editor avisa del menú un cuadro DESPUÉS de soltar:
+        # se ignoran los menús hasta 2 cuadros después de soltar el botón
+        if self._tragar_der is True and not imgui.is_mouse_down(1) and not imgui.is_mouse_released(1):
+            self._tragar_der = 2
+        elif self._tragar_der is not True and self._tragar_der:
+            self._tragar_der -= 1
+        if self.wire is None and not reciente and not self._tragar_der:
             if ed.show_background_context_menu():
                 self.abrir_dialogo(pos=ed.get_mouse_pos_on_canvas())
             nid = ed.NodeId()
