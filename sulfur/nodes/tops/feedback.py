@@ -44,8 +44,9 @@ class Feedback(TOPBase):
         src = src_node.output_tex()
         if src is None or src is self.tex:
             return
+        self.target(attr="back")
         self.gpu.run(self.gpu.program(FB_SRC), self.back_fbo, [src],
-                     {"uDecay": self.p("decaimiento"), "uZoom": self.p("zoom"), "uRot": self.p("rotar"),
+                     sampler=self.sampler(), uniforms={"uDecay": self.p("decaimiento"), "uZoom": self.p("zoom"), "uRot": self.p("rotar"),
                       "uDesp": tuple(self.p("desplazar")), "uTinte": tuple(self.p("tinte"))})
         self.tex, self.back = self.back, self.tex
         self.tex_fbo, self.back_fbo = self.back_fbo, self.tex_fbo

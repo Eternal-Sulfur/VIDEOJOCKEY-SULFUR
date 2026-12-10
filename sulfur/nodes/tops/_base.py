@@ -1,13 +1,50 @@
 """SULFUR - 2D image nodes (TOP). Shared bases and helpers for this family."""
 import moderngl
 import numpy as np
-from ...engine.core import Node, TOP
+from ...engine.core import Node, P, TOP
+
+
+# ----------------------------------------------------------------------- Common page (like TD)
+RES_MODOS = ["entrada", "proyecto", "octavo", "cuarto", "mitad", "2x", "4x", "8x", "personalizada"]
+RES_ETIQUETAS = ["Use Input", "Project", "Eighth", "Quarter", "Half", "2X", "4X", "8X", "Custom Resolution"]
+RES_FACTOR = {"entrada": 1.0, "proyecto": 1.0, "octavo": 0.125, "cuarto": 0.25, "mitad": 0.5,
+              "2x": 2.0, "4x": 4.0, "8x": 8.0}
+RES_MENU = ["-", "256x256", "512x512", "1024x1024", "1280x720", "1920x1080", "2560x1440", "3840x2160",
+            "1080x1920", "2160x3840", "1080x1350", "1080x1080", "1280x1280"]
+FORMATOS = ["entrada", "8", "16f", "32f"]
+FORMATO_DTYPE = {"8": "f1", "16f": "f2", "32f": "f4"}
+MAX_RES = 16384
+
+COMMON_PARAMS = [
+    P("res_modo", "menu", "entrada", "Output Resolution", options=RES_MODOS, option_labels=RES_ETIQUETAS,
+      page="Common", help="Use Input: same size as the first input (or the project if it has none)."),
+    P("res", "wh", [1920, 1080], "Resolution", 1, MAX_RES, page="Common",
+      help="Width and height in pixels. Used when Output Resolution is Custom Resolution.",
+      enable_if=("res_modo", ["personalizada"])),
+    P("res_menu", "menu", "-", "Resolution Menu", options=RES_MENU,
+      option_labels=["Choose a preset..."] + RES_MENU[1:], page="Common"),
+    P("formato", "menu", "entrada", "Pixel Format", options=FORMATOS,
+      option_labels=["Use Input", "8-bit fixed (RGBA8)", "16-bit float (RGBA16F)", "32-bit float (RGBA32F)"],
+      page="Common"),
+    P("suavizado", "menu", "lineal", "Input Smoothness", options=["lineal", "cercano", "mipmap"],
+      option_labels=["Interpolate Pixels", "Nearest Pixel", "Mipmap Pixels"], page="Common"),
+    P("extender", "menu", "sostener", "Input Extend", options=["sostener", "cero", "repetir", "espejo"],
+      option_labels=["Hold", "Zero", "Repeat", "Mirror"], page="Common",
+      help="What a node sees when it reads outside its inputs (edges, displace, transform...)."),
+]
 
 
 class TOPBase(Node):
     OUT = TOP
     CAT = "Imagen"
     DTYPE = "f2"
+    COMMON = True   # False for pass-through nodes (Null, Out, Switch): they have no image of their own
+
+    def __init_subclass__(cls, **kw):
+        """Every TOP gets the Common page (resolution, pixel format, input smoothness and extend)."""
+        super().__init_subclass__(**kw)
+        if cls.COMMON and not any(p.name == "res_modo" for p in cls.PARAMS):
+            cls.PARAMS = list(cls.PARAMS) + COMMON_PARAMS
 
     @property
     def gpu(self):
@@ -17,17 +54,91 @@ class TOPBase(Node):
     def ctx(self):
         return self.graph.gpu.ctx
 
+    # --- Common page ------------------------------------------------------
+    def on_param_change(self, name):
+        if name == "res_menu" and self.vals.get("res_menu", "-") != "-":
+            try:
+                w, h = (int(x) for x in self.vals["res_menu"].split("x"))
+                self.vals["res"] = [w, h]
+                self.vals["res_modo"] = "personalizada"
+                self.exprs.pop("res", None)
+                self.exprs.pop("res_modo", None)
+            except ValueError:
+                pass
+            self.vals["res_menu"] = "-"
+
+    def ref_tex(self):
+        """The first connected image input (TD's 'input' for Use Input)."""
+        for i, (_, t) in enumerate(self.INPUTS):
+            if t == TOP or (isinstance(t, tuple) and TOP in t):
+                tx = self.input_tex(i)
+                if tx is not None:
+                    return tx
+        return None
+
+    def native_size(self):
+        """Size of the node's own source (a video file, a camera). None for everything else."""
+        return None
+
+    def out_size(self):
+        """Output resolution from the Common page."""
+        if not self.COMMON:
+            return tuple(self.graph.res)
+        modo = self.p("res_modo")
+        if modo == "personalizada":
+            w, h = self.p("res")
+        else:
+            if modo == "proyecto":
+                w, h = self.graph.res
+            else:
+                ref = self.native_size()
+                if ref is None:
+                    tx = self.ref_tex()
+                    ref = tx.size if tx is not None else self.graph.res
+                w, h = ref
+            f = RES_FACTOR.get(modo, 1.0)
+            w, h = w * f, h * f
+        return (max(1, min(MAX_RES, int(round(w)))), max(1, min(MAX_RES, int(round(h)))))
+
+    def out_dtype(self):
+        if not self.COMMON:
+            return self.DTYPE
+        f = self.p("formato")
+        if f in FORMATO_DTYPE:
+            return FORMATO_DTYPE[f]
+        tx = self.ref_tex()
+        if tx is not None and tx.dtype in ("f1", "f2", "f4"):
+            # SULFUR keeps its float pipeline: Use Input never drops below 16-bit float
+            return "f4" if tx.dtype == "f4" else "f2"
+        return self.DTYPE
+
+    def sampler(self):
+        if not self.COMMON:
+            return None
+        return self.gpu.sampler(self.p("suavizado"), self.p("extender"))
+
+    def inputs_for_shader(self, n=3):
+        """Input textures ready to be sampled (builds mipmaps when Input Smoothness is Mipmap)."""
+        ins = [self.input_tex(i) for i in range(min(n, len(self.INPUTS)))]
+        if self.COMMON and self.p("suavizado") == "mipmap":
+            for t in ins:
+                if t is not None:
+                    t.build_mipmaps()
+        return ins
+
+    # --- output textures ---------------------------------------------------
     def target(self, size=None, attr="tex", dtype=None):
-        size = tuple(size or self.graph.res)
+        size = tuple(size or self.out_size())
+        dtype = dtype or self.out_dtype()
         tex = getattr(self, attr, None)
-        if tex is None or tex.size != size:
+        if tex is None or tex.size != size or tex.dtype != dtype:
             self.gpu.idle()
             if tex is not None:
                 tex.release()
                 fb = getattr(self, attr + "_fbo", None)
                 if fb is not None:
                     fb.release()
-            tex = self.gpu.texture(size, dtype or self.DTYPE)
+            tex = self.gpu.texture(size, dtype)
             setattr(self, attr, tex)
             setattr(self, attr + "_fbo", self.ctx.framebuffer([tex]))
             fb = getattr(self, attr + "_fbo")
@@ -36,7 +147,7 @@ class TOPBase(Node):
         return getattr(self, attr + "_fbo")
 
     def aspect(self):
-        w, h = self.graph.res
+        w, h = self.out_size()
         return w / h
 
 
@@ -47,12 +158,12 @@ class ShaderTOP(TOPBase):
         return {}
 
     def cook(self):
+        ins = self.inputs_for_shader()
         fbo = self.target()
         prog = self.gpu.program(self.SRC)
-        ins = [self.input_tex(i) for i in range(min(3, len(self.INPUTS)))]
         u = self.uniforms()
         u["uTDTime"] = self.graph.t
-        self.gpu.run(prog, fbo, ins, u)
+        self.gpu.run(prog, fbo, ins, u, sampler=self.sampler())
 
 
 COPY_SRC = """
@@ -80,6 +191,10 @@ void main(){ vec2 uv = vUV.st; vec2 o = uTDOutputInfo.res.zw; float ra = (uSrc.x
 
 
 class _VideoBase(TOPBase):
+    def native_size(self):
+        src = getattr(self, "src", None)
+        return src.size if src is not None else None
+
     def _upload(self, fr):
         h, w = fr.shape[:2]
         src = getattr(self, "src", None)

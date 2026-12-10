@@ -14,15 +14,16 @@ class ParametrosMixin:
             node = sel if (sel is not None and sel.OUT == TOP) else None
         tex = node.output_tex() if node is not None else g.out_tex()
         nombre = node.name if node is not None else "out"
+        w, h = tex.size if tex is not None else g.res
+        fmt = {"f1": "8-bit", "f2": "16f", "f4": "32f"}.get(getattr(tex, "dtype", ""), "")
         imgui.text_colored(ImVec4(*ACENTO), "VIEWER")
         imgui.same_line()
-        imgui.text_disabled(f"{nombre}  {g.res[0]}x{g.res[1]}")
+        imgui.text_disabled(f"{nombre}  {w}x{h} {fmt}")
         if self.viewer_lock is not None:
             imgui.same_line()
             if imgui.small_button("unpin"):
                 self.viewer_lock = None
         aw = imgui.get_content_region_avail().x
-        w, h = g.res
         vh = min(aw * h / w, imgui.get_content_region_avail().y * 0.48)
         vw = vh * w / h
         p0 = imgui.get_cursor_screen_pos()
@@ -84,6 +85,21 @@ class ParametrosMixin:
 
     def widget(self, n, p):
         imgui.push_id(p.name)
+        apagado = False
+        if p.enable_if:
+            otro, permitidos = p.enable_if
+            apagado = n.vals.get(otro) not in permitidos and otro not in n.exprs
+        if apagado:
+            imgui.begin_disabled()
+        self._widget(n, p)
+        if apagado:
+            imgui.end_disabled()
+        if p.name == "res" and hasattr(n, "out_size"):
+            w, h = n.out_size()
+            imgui.text_disabled(f"Current output: {w} x {h}")
+        imgui.pop_id()
+
+    def _widget(self, n, p):
         v = n.vals.get(p.name)
         expr = n.exprs.get(p.name)
         ch, nv = False, v
@@ -92,7 +108,6 @@ class ParametrosMixin:
         if k == "button":
             if imgui.button(lab, ImVec2(-1, 0)):
                 n.on_button(p.name)
-            imgui.pop_id()
             return
         if expr is not None and k not in ("text", "code"):
             imgui.push_style_color(imgui.Col_.text, ImVec4(0.45, 0.95, 0.55, 1))
@@ -149,6 +164,9 @@ class ParametrosMixin:
                 else:
                     ch, nv = imgui.color_edit4(lab, list(v), fl | imgui.ColorEditFlags_.alpha_bar)
                 nv = list(nv)
+            elif k == "wh":
+                ch, nv = imgui.input_int2(lab, [int(v[0]), int(v[1])])
+                nv = [max(1, min(16384, int(x))) for x in nv]
             elif k in ("xy", "xyz", "xyzw"):
                 sp = max(0.001, (p.hi - p.lo) / 300 if p.hi > p.lo else 0.01)
                 fn = {"xy": imgui.drag_float2, "xyz": imgui.drag_float3, "xyzw": imgui.drag_float4}[k]
@@ -181,4 +199,3 @@ class ParametrosMixin:
             n.vals[p.name] = nv
             n.on_param_change(p.name)
             self.graph.dirty = True
-        imgui.pop_id()

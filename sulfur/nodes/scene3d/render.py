@@ -22,7 +22,7 @@ class Render(TOPBase):
               P("antialias", "bool", True, "Antialias (MSAA x4)")]
 
     def _ms(self):
-        res = tuple(self.graph.res)
+        res = tuple(self.out_size())
         samples = 4 if self.p("antialias") else 0
         key = (res, samples)
         if getattr(self, "_mskey", None) != key:
@@ -45,7 +45,7 @@ class Render(TOPBase):
         ctx = self.ctx
         out = self.target()
         ms = self._ms()
-        w, h = self.graph.res
+        w, h = self.out_size()
         cam = self.inp(4)
         rc = _RC()
         rc.ctx, rc.w, rc.h = ctx, w, h
