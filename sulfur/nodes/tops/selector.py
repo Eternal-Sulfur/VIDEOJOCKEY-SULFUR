@@ -5,6 +5,7 @@ from ._base import TOPBase
 
 @register
 class Selector(TOPBase):
+    COMMON = False   # passes its input through: no image of its own
     TYPE, LABEL, CAT = "top.selector", "Switch", "Compositing"
     BASE = "switch"
     ORDER = 210

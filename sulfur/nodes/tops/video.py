@@ -61,28 +61,87 @@ class _Lector:
         self.cap.release()
 
 
+PLAY = ["secuencial", "indice", "linea"]
+UNIDADES = ["cuadros", "segundos", "fraccion"]
+EXTENDER = ["bucle", "sostener", "espejo", "cero"]
+EXT_LABELS = ["Loop", "Hold", "Mirror", "Zero"]
+
+
 @register
 class MovieIn(_VideoBase):
     TYPE, LABEL, CAT = "top.video", "Movie File In", "Generators"
     BASE = "moviefilein"
     ORDER = 50
-    HELP = "Plays a video file in a loop."
+    HELP = ("Plays a video file. Play Mode works like TouchDesigner: Sequential (its own clock, with Speed), "
+            "Specify Index (you drive the frame with Index, e.g. from an LFO) or Locked to Timeline. "
+            "Channels for expressions: frames, fps, index, seconds, progress.")
     PARAMS = [
-        P("archivo", "file", "", "File", filetypes=["*.mp4", "*.mov", "*.avi", "*.mkv", "*.webm", "*.*"]),
-        P("velocidad", "float", 1.0, "Speed", -2, 4), P("bucle", "bool", True, "Loop"),
-        P("pausa", "bool", False, "Pause"),
-        P("ajuste", "menu", "llenar", "Fit", options=["llenar", "encajar", "estirar"], option_labels=["fill", "fit inside", "stretch"]),
-        P("inicio", "float", 0.0, "Start (s)", 0, 600),
-        P("reiniciar", "button", None, "Reset"),
+        P("archivo", "file", "", "File", filetypes=["*.mp4", "*.mov", "*.avi", "*.mkv", "*.webm", "*.*"], page="Play"),
+        P("modo_play", "menu", "secuencial", "Play Mode", options=PLAY,
+          option_labels=["Sequential", "Specify Index", "Locked to Timeline"], page="Play"),
+        P("play", "bool", True, "Play", page="Play", enable_if=("modo_play", ["secuencial"])),
+        P("velocidad", "float", 1.0, "Speed", -4, 4, page="Play", enable_if=("modo_play", ["secuencial", "linea"])),
+        P("indice", "float", 0.0, "Index", 0, 1000, page="Play",
+          help="Which frame to show in Specify Index mode (unit below). Drive it with an expression.",
+          enable_if=("modo_play", ["indice"])),
+        P("unidad", "menu", "cuadros", "Index Unit", options=UNIDADES, option_labels=["Frames", "Seconds", "Fraction"],
+          page="Play"),
+        P("cue", "bool", False, "Cue", page="Play", help="While on, holds the video at the Cue Point."),
+        P("punto_cue", "float", 0.0, "Cue Point", 0, 1000, page="Play", enable_if=("cue", [True])),
+        P("reiniciar", "button", None, "Cue Pulse (jump to Cue Point)", page="Play"),
+        P("ajuste", "menu", "llenar", "Fit (if the resolution differs)", options=["llenar", "encajar", "estirar"],
+          option_labels=["Fill", "Fit Inside", "Stretch"], page="Play"),
+        P("recortar", "bool", False, "Trim", page="Trim"),
+        P("trim_in", "float", 0.0, "Trim Start", 0, 1000, page="Trim", enable_if=("recortar", [True])),
+        P("trim_out", "float", 1.0, "Trim End", 0, 1000, page="Trim", enable_if=("recortar", [True])),
+        P("unidad_trim", "menu", "fraccion", "Trim Unit", options=UNIDADES,
+          option_labels=["Frames", "Seconds", "Fraction"], page="Trim", enable_if=("recortar", [True])),
+        P("ext_izq", "menu", "bucle", "Extend Left", options=EXTENDER, option_labels=EXT_LABELS, page="Trim",
+          help="What happens before the start (when playing backwards)."),
+        P("ext_der", "menu", "bucle", "Extend Right", options=EXTENDER, option_labels=EXT_LABELS, page="Trim",
+          help="What happens after the end: Loop, Hold the last frame, Mirror (ping-pong) or Zero (black)."),
     ]
 
     def __init__(self, *a):
         super().__init__(*a)
-        self.lector, self._path, self.local_t, self._last_idx = None, None, 0.0, -1
+        self.lector, self._path, self._last_idx = None, None, -1
+        self.cabezal = 0.0          # playhead in frames (Sequential mode)
+        self.idx = 0            # frame shown
+        self.cero = False       # Extend = Zero and we are outside the clip
+
+    def channels(self):
+        L = self.lector
+        n = float(L.n) if L else 0.0
+        fps = float(L.vfps) if L else 0.0
+        return [n, fps, float(self.idx), self.idx / fps if fps else 0.0, self.idx / max(1.0, n - 1)]
+
+    def channel_names(self):
+        return ["frames", "fps", "index", "seconds", "progress"]
+
+    def _a_cuadros(self, v, unidad):
+        L = self.lector
+        if unidad == "segundos":
+            return v * L.vfps
+        if unidad == "fraccion":
+            return v * (L.n - 1)
+        return v
 
     def on_button(self, name):
-        if name == "reiniciar":
-            self.local_t = 0.0
+        if name == "reiniciar" and self.lector:
+            self.cabezal = self._a_cuadros(self.p("punto_cue"), self.p("unidad"))
+
+    def _extender(self, rel, largo, modo):
+        """rel: frames from the clip start. Returns a frame inside [0, largo) or None for Zero."""
+        if 0 <= rel < largo:
+            return rel
+        if modo == "cero":
+            return None
+        if modo == "sostener":
+            return min(max(rel, 0), largo - 1)
+        if modo == "espejo":
+            p = rel % (2 * largo)
+            return p if p < largo else 2 * largo - 1 - p
+        return rel % largo
 
     def cook(self):
         path = self.p("archivo")
@@ -90,17 +149,46 @@ class MovieIn(_VideoBase):
             if self.lector:
                 self.lector.close()
             self.lector, self._path = None, path
+            self.cabezal = 0.0
             if path:
                 self.lector = _Lector(path)
-            self.local_t = 0.0
         L = self.lector
         if L is None:
             self._fit()
             return
-        if not self.p("pausa"):
-            self.local_t += self.graph.dt * self.p("velocidad")
-        idx = int((self.local_t + self.p("inicio")) * L.vfps)
-        idx = idx % L.n if self.p("bucle") else max(0, min(idx, L.n - 1))
+        # clip range (Trim)
+        a, b = 0.0, float(L.n)
+        if self.p("recortar"):
+            ut = self.p("unidad_trim")
+            a = max(0.0, min(self._a_cuadros(self.p("trim_in"), ut), L.n - 1))
+            b = max(a + 1, min(self._a_cuadros(self.p("trim_out"), ut) + 1, L.n))
+        largo = max(1.0, b - a)
+        modo = self.p("modo_play")
+        unidad = self.p("unidad")
+        if self.p("cue"):
+            self.cabezal = self._a_cuadros(self.p("punto_cue"), unidad)
+            pos = self.cabezal
+        elif modo == "indice":
+            pos = self._a_cuadros(self.p("indice"), unidad)
+        elif modo == "linea":
+            pos = a + self.graph.t * L.vfps * self.p("velocidad")
+        else:
+            if self.p("play"):
+                self.cabezal += self.graph.dt * L.vfps * self.p("velocidad")
+            pos = self.cabezal
+        rel = pos - a
+        ext = self.p("ext_der") if rel >= 0 else self.p("ext_izq")
+        r = self._extender(rel, largo, ext)
+        self.cero = r is None
+        if self.cero:
+            self._fit()
+            fbo = self.target()
+            fbo.use()
+            self.ctx.clear(0, 0, 0, 0)
+            return
+        idx = int(a + r)
+        idx = max(0, min(idx, L.n - 1))
+        self.idx = idx
         if self.graph.offline:
             fr = L.get(idx)
         else:

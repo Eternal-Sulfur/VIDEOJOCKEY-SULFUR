@@ -1,7 +1,7 @@
 """SULFUR - top.texto node."""
 import numpy as np
 from ...engine.core import DAT, P, register
-from ._base import TOPBase
+from ._base import TOPBase, copiar
 
 
 def _buscar_fuente(path, size):
@@ -26,7 +26,6 @@ class Texto(TOPBase):
     ORDER = 40
     HELP = "Draws text. Connect a Text DAT to use its contents."
     INPUTS = [("Text DAT", DAT)]
-    DTYPE = "f1"
     PARAMS = [
         P("texto", "text", "SULFUR", "Text"),
         P("fuente", "file", "", "Font (.ttf)", filetypes=["*.ttf", "*.otf"]),
@@ -41,11 +40,12 @@ class Texto(TOPBase):
         from PIL import Image, ImageDraw
         src = self.inp(0)
         txt = src.text() if src is not None and hasattr(src, "text") else str(self.p("texto"))
-        w, h = self.graph.res
+        w, h = self.out_size()
         size = max(4, int(self.p("tamano") * h / 1080))
         key = (txt, self.p("fuente"), size, tuple(self.p("color")), tuple(self.p("fondo")),
                tuple(self.p("posicion")), self.p("alinear"), self.p("interlineado"), w, h)
-        if key == getattr(self, "_key", None) and getattr(self, "tex", None) is not None:
+        if key == getattr(self, "_key", None) and getattr(self, "tex", None) is not None \
+                and self.tex.size == (w, h) and self.tex.dtype == self.out_dtype():
             return
         self._key = key
         bg = self.p("fondo")
@@ -64,5 +64,12 @@ class Texto(TOPBase):
         a = np.asarray(img).astype("f4") / 255.0
         a[..., :3] *= a[..., 3:4]
         a = (a[::-1] * 255).astype("u1")
-        self.target()
-        self.tex.write(a.tobytes())
+        # the text is drawn in 8 bits, then copied into the output (its size and pixel format)
+        up = getattr(self, "_up", None)
+        if up is None or up.size != (w, h):
+            self.gpu.idle()
+            if up is not None:
+                up.release()
+            self._up = up = self.ctx.texture((w, h), 4, dtype="f1")
+        up.write(a.tobytes())
+        copiar(self.gpu, up, self.target())

@@ -48,5 +48,5 @@ class GLSL(TOPBase):
                 v = list(self.p(f"v{i}"))
                 n = getattr(prog[name], "dimension", 4)
                 u[name] = v[0] if n == 1 else tuple(v[:n])
-        ins = [self.input_tex(i) for i in range(3)]
-        self.gpu.run(prog, self.target(), ins, u)
+        ins = self.inputs_for_shader(3)
+        self.gpu.run(prog, self.target(), ins, u, sampler=self.sampler())

@@ -23,13 +23,14 @@ def acepta(tipo_entrada, tipo_salida):
 # ---------------------------------------------------------------- parámetros
 class P:
     """Definición de un parámetro.
-    tipos: float int bool menu str text file rgb rgba xyz xy button
+    tipos: float int bool menu str text file rgb rgba xyz xy xyzw wh button
+    (wh = width and height in pixels, two integers you type)
 
     label, page y option_labels son lo que ve el usuario (en inglés).
     options son los valores internos (en español) que se guardan en los .sulfur: no cambiarlos.
     option_labels va en el mismo orden que options; si se omite, se muestran los valores tal cual."""
     def __init__(self, name, kind, default=None, label=None, lo=0.0, hi=1.0, options=None,
-                 page="Main", help="", clamp=False, filetypes=None, option_labels=None):
+                 page="Main", help="", clamp=False, filetypes=None, option_labels=None, enable_if=None):
         self.name, self.kind, self.default = name, kind, default
         self.label = label or name
         self.lo, self.hi, self.options, self.page, self.help = lo, hi, options or [], page, help
@@ -38,10 +39,13 @@ class P:
             raise ValueError(f"P('{name}'): option_labels needs one label per option")
         self.clamp = clamp
         self.filetypes = filetypes or []
+        # enable_if=("other_param", [values]): the widget is greyed out unless that parameter has one of
+        # those values (like TD greys out Resolution until Output Resolution is Custom)
+        self.enable_if = enable_if
 
     @property
     def size(self):
-        return {"rgb": 3, "rgba": 4, "xyz": 3, "xy": 2, "xyzw": 4}.get(self.kind, 1)
+        return {"rgb": 3, "rgba": 4, "xyz": 3, "xy": 2, "xyzw": 4, "wh": 2}.get(self.kind, 1)
 
 
 _EXPR_CACHE = {}
@@ -109,6 +113,8 @@ class Node:
                         v = [float(v)] * spec.size
                     else:
                         v = [float(x) for x in list(v)[:spec.size]]
+                    if spec.kind == "wh":
+                        v = [int(round(x)) for x in v]
                 elif spec is not None and spec.kind == "int":
                     v = int(round(float(v)))
                 elif spec is not None and spec.kind == "bool":

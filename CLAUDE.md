@@ -191,6 +191,12 @@ class Pixelado(ShaderTOP):
   `page`, and `option_labels=` (same order as `options`; omit it if the values are already fine to
   show). There is no i18n.py any more. Channel names are English directly in code (`seconds`,
   `count`…).
+- **Common page (TD-style), automatic on every TOP.** `TOPBase` appends Output Resolution (Use Input /
+  Project / Eighth…8X / Custom + typed `wh` width/height + presets menu), Pixel Format (Use Input / 8-bit /
+  16f / 32f), Input Smoothness and Input Extend. In node code use `self.out_size()` / `self.out_dtype()`
+  (never `graph.res`), `self.inputs_for_shader(n)` and `sampler=self.sampler()` in `gpu.run`. Generators
+  that have their own size (video, webcam) return it from `native_size()`. Pass-through nodes set
+  `COMMON = False`. `P(..., enable_if=("other_param", [values]))` greys a widget out like TD does.
 - Categories (`CAT`) in use: Generators, Filters, Compositing, 3D, Code, Output, Values, Data.
 - Code used by several nodes of a family goes in that family's `_base.py` (shared file: announce it).
   Code used by one node stays in that node's file.

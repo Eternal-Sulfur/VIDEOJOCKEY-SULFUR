@@ -207,7 +207,7 @@ class EditorMixin:
         # vista previa
         if n.OUT == TOP:
             tex = n.output_tex()
-            w, h = g.res
+            w, h = tex.size if tex is not None else g.res
             th = W * h / w
             if th > W * 0.9:
                 tw, th = W * 0.9 * w / h, W * 0.9
@@ -232,6 +232,10 @@ class EditorMixin:
         else:
             imgui.text_disabled(n.LABEL)
         imgui.begin_horizontal("salida", ImVec2(W, 0))
+        if n.OUT == TOP:
+            tx = n.output_tex()
+            if tx is not None:
+                imgui.text_disabled(f"{tx.size[0]}x{tx.size[1]}")
         imgui.spring()
         if n.cook_ms > 2:
             imgui.text_disabled(f"{n.cook_ms:.1f} ms")

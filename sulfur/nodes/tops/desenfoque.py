@@ -22,15 +22,16 @@ class Desenfoque(TOPBase):
                                                                     options=["ambas", "horizontal", "vertical"], option_labels=["both", "horizontal", "vertical"])]
 
     def cook(self):
-        src = self.input_tex(0)
+        src = self.inputs_for_shader(1)[0]
         fbo = self.target()
         self.target(attr="tmp")
         prog = self.gpu.program(BLUR_SRC)
-        r = self.p("radio") * self.graph.res[1] / 1080
+        r = self.p("radio") * self.out_size()[1] / 1080
+        smp = self.sampler()
         d = self.p("direccion")
         if d == "vertical":
-            self.gpu.run(prog, fbo, [src], {"uDir": (0.0, 1.0), "uRad": r})
+            self.gpu.run(prog, fbo, [src], {"uDir": (0.0, 1.0), "uRad": r}, sampler=smp)
             return
-        self.gpu.run(prog, self.tmp_fbo if d == "ambas" else fbo, [src], {"uDir": (1.0, 0.0), "uRad": r})
+        self.gpu.run(prog, self.tmp_fbo if d == "ambas" else fbo, [src], {"uDir": (1.0, 0.0), "uRad": r}, sampler=smp)
         if d == "ambas":
             self.gpu.run(prog, fbo, [self.tmp], {"uDir": (0.0, 1.0), "uRad": r})

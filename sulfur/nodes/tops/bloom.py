@@ -48,9 +48,9 @@ class Bloom(TOPBase):
     ]
 
     def cook(self):
-        src = self.input_tex(0) or self.gpu.black
+        src = self.inputs_for_shader(1)[0] or self.gpu.black
         fbo = self.target()
-        w, h = self.graph.res
+        w, h = self.out_size()
         n = int(self.p("tamano"))
         sizes = []
         sw, sh = max(1, w // 2), max(1, h // 2)
@@ -69,7 +69,8 @@ class Bloom(TOPBase):
             self._up = [(lambda t: (t, self.ctx.framebuffer([t])))(self.gpu.texture(s)) for s in sizes]
         g = self.gpu
         sp = self.p("difusion")
-        g.run(g.program(BLOOM_PRE), self._lv[0][1], [src], {"uU": self.p("umbral"), "uS": self.p("suavidad")})
+        g.run(g.program(BLOOM_PRE), self._lv[0][1], [src], {"uU": self.p("umbral"), "uS": self.p("suavidad")},
+              sampler=self.sampler())
         down = g.program(BLOOM_DOWN)
         for i in range(1, len(sizes)):
             g.run(down, self._lv[i][1], [self._lv[i - 1][0]], {"uSpread": sp})

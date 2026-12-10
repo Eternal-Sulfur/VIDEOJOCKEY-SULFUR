@@ -5,6 +5,7 @@ from ._base import TOPBase
 
 @register
 class Salida(TOPBase):
+    COMMON = False   # passes its input through: no image of its own
     TYPE, LABEL, CAT = "top.salida", "Out", "Output"
     BASE = "out"
     ORDER = 230
