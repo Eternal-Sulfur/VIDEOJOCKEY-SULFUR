@@ -48,9 +48,11 @@ expanded with `toeexpand`. Findings that drive the roadmap:
   autosave every 2 min, snapshot-based undo/redo.
 - UI (Dear ImGui + imgui-node-editor):
   - TD-style Tab "OP create" box: families TOP/CHOP/3D/DAT, columns by category, search, Enter.
-  - Mouse: left-drag moves nodes and pans; right-click a connector starts a wire, then click the
-    target (pin, node body, or background to open the node box and auto-connect); right-click a
-    connected input picks the wire up; right-drag box-selects.
+  - Mouse (TD-like, the owner's choice): left-drag on a node moves it; left-drag on the background
+    pans (middle button pans anywhere). Wires come out with the LEFT button: drag from a connector and
+    drop on a pin, a node body or the background (opens the node box and auto-connects), or click a
+    connector and then click the target. Left-click a connected input picks its wire up. Right-click or
+    Esc cancels a pending wire. Right-drag box-selects; right-click on the background opens the node box.
   - Keys: Del/Backspace, Esc, Ctrl+Z/Y, Ctrl+A/C/X/V/D, F/H frame.
   - Look: green phosphor CRT theme, monospace font, optional scanlines (View menu).
   - Collapsible left "library" arrow panel. This is where Phase 3 effects (blob tracking…) will go.
@@ -215,9 +217,11 @@ class Pixelado(ShaderTOP):
 - imgui-node-editor: detect menus inside `ed.begin/end`, but draw popups **outside** the canvas
   (see `disparadores_menus` / `ventanas_editor`). Hover checks after `ed.end()` need
   `HoveredFlags_.allow_when_blocked_by_active_item`.
-- Editor buttons are configured in `App.__init__` (`navigate_button_index=0`,
-  `select_button_index=1`, `context_menu_button_index=1`). Don't change them without asking the
-  owner; he chose this TD-like scheme.
+- Editor buttons are configured in `App.__init__` (`drag_button_index=0`, `select_button_index=1`,
+  `context_menu_button_index=1`). `navigate_button_index` is switched every frame by
+  `editor.boton_navegar()`: 0 when the mouse is over the background, 2 (middle) when it is over a node
+  or pin, because imgui-node-editor gives panning priority over dragging when both use the same button.
+  Don't change this scheme without asking the owner; he chose it.
 - Textures are float16 RGBA and premultiplied alpha. GL row 0 is the bottom, so the UI shows
   images with uv (0,1)-(1,0).
 - Undo snapshots are taken automatically when no widget is active and no mouse button is down

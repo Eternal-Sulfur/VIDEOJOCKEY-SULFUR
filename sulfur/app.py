@@ -61,8 +61,9 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
         self.graph = Graph(self.gpu)
         cfg = ed.Config()
         cfg.settings_file = ""
-        # como en TouchDesigner: clic izquierdo mueve nodos y desplaza la vista,
-        # clic derecho arrastrando selecciona, clic derecho en un conector tira un cable
+        # como en TouchDesigner: clic izquierdo arrastra nodos, saca cables de los conectores
+        # y, sobre el fondo, desplaza la vista; clic derecho arrastrando selecciona.
+        # navigate_button_index se cambia en cada cuadro (ver editor.boton_navegar).
         cfg.drag_button_index = 0
         cfg.navigate_button_index = 0
         cfg.select_button_index = 1
@@ -71,6 +72,9 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
         self.crt = True
         self._estilo_editor()
         self.wire = None
+        self._sobre_objeto = False      # el ratón estaba sobre un nodo/conector (decide qué hace el clic izquierdo)
+        self._pin_apretado = None       # conector donde empezó el clic izquierdo (clic-clic para cables)
+        self._tragar_der = False        # el clic derecho canceló un cable: no abrir menús al soltarlo
         self.pin_pos = {}
         self._borrar_pend = []
         self.tab_fam = "TOP"
