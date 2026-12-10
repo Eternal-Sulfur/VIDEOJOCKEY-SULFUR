@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {"type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/coordinacion/hooks/correr.sh\" novedades --inicio", "timeout": 10}
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {"type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/coordinacion/hooks/correr.sh\" novedades", "timeout": 10}
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {"type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/coordinacion/hooks/correr.sh\" verificar", "timeout": 10}
+        ]
+      }
+    ]
+  }
+}

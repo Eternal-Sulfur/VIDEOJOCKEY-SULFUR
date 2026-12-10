@@ -2,3 +2,6 @@
 __pycache__/
 *.pyc
 *.autoguardado
+coordinacion/*.db
+.claude/settings.local.json
+coordinacion/tokens.txt

@@ -29,6 +29,17 @@ Eternal-Sulfur account; each person commits with his own git name.
 
 **Refactors:** prove they change nothing with `herramientas/huella.py` (see "Running and testing").
 
+**Coordination server** (`coordinacion/`, MCP server `sulfur-coordinacion` in `.mcp.json`). It runs on
+top of the GitHub rules above, it does not replace them. When it is connected:
+- Before editing a file, call `reclamar_archivos` with the exact files and a short reason. Claim files,
+  not shared folders. When the PR is merged or the work is dropped, call `liberar_archivos`.
+- After a change that can affect the other person (a signature, a moved file, a shared file, a merged
+  PR), call `publicar_cambio`. Send ideas for the other person with `proponer_funcion`.
+- News from the team arrives in your context through hooks; `leer_novedades` shows it on demand.
+- If a hook blocks an edit because someone else claimed the file, **do not work around it** (no shell
+  `sed`/`echo >` into that file, no copy-and-rename). Tell the user who has it and why, and coordinate.
+- Setup and hosting: `coordinacion/LEEME.md`. Tests: `python coordinacion/prueba.py`.
+
 ## Where we are
 
 **Phase 0: done.** We analyzed the owner's 330 `.toe` files (179 unique projects, about 21k nodes),
@@ -159,6 +170,7 @@ sulfur/ui/caja_nodos.py   Tab "OP create" box and palette
 sulfur/ui/editor.py       node canvas: nodes, pins, wires, selection, copy/paste, context menus
 sulfur/ui/parametros.py   right panel: viewer and parameter widgets
 sulfur/ui/exportar.py     ffmpeg export (Exportacion + export window)
+coordinacion/             team coordination server (MCP + REST for hooks) and its Claude Code hooks
 ```
 
 **Adding a node = adding one file.** Create `sulfur/nodes/<family>/<name>.py` with an `@register`
