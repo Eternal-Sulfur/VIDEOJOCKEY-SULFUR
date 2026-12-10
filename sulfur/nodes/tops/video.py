@@ -1,7 +1,40 @@
 """SULFUR - top.video node."""
-import threading, time
+import os, threading, time
+import numpy as np
 from ...engine.core import P, register
 from ._base import _VideoBase
+
+IMAGENES = (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp", ".tga", ".exr", ".hdr", ".psd")
+VIDEOS = ("*.mp4", "*.mov", "*.avi", "*.mkv", "*.webm", "*.gif", "*.m4v", "*.wmv", "*.mpg")
+
+
+class _Imagen:
+    """Imagen fija (PNG, JPG...) con la misma interfaz que _Lector: un solo cuadro.
+    Se lee con Pillow (OpenCV no abre bien PNG como video y falla con rutas con tildes en Windows).
+    Conserva la transparencia: devuelve BGRA con alfa premultiplicado."""
+    def __init__(self, path):
+        from PIL import Image, ImageOps
+        im = ImageOps.exif_transpose(Image.open(path))
+        tiene_alfa = im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info)
+        if im.mode in ("I;16", "I;16B", "I;16L", "I"):
+            im = im.point(lambda v: v / 256).convert("L")
+        im = im.convert("RGBA" if tiene_alfa else "RGB")
+        a = np.asarray(im)
+        if tiene_alfa:
+            a = a.astype(np.float32)
+            a[..., :3] *= a[..., 3:4] / 255.0
+            a = (a + 0.5).astype(np.uint8)[..., [2, 1, 0, 3]]
+        else:
+            a = a[..., ::-1]
+        self.frame = np.ascontiguousarray(a)
+        self.n, self.vfps = 1, 30.0
+        self.frame_idx, self.target = 0, 0
+
+    def get(self, idx):
+        return self.frame
+
+    def close(self):
+        pass
 
 
 class _Lector:
@@ -12,7 +45,9 @@ class _Lector:
         self.cap = cv2.VideoCapture(path)
         if not self.cap.isOpened():
             raise IOError(f"could not open {path}")
-        self.n = int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 1
+        n = self.cap.get(cv2.CAP_PROP_FRAME_COUNT)
+        # algunos formatos reportan 0 o un número absurdo (negativo); entonces se trata como 1 cuadro
+        self.n = int(n) if 0 < n < 1e9 else 1
         self.vfps = self.cap.get(cv2.CAP_PROP_FPS) or 30.0
         self.cur = -1
         self.frame = None
@@ -72,11 +107,11 @@ class MovieIn(_VideoBase):
     TYPE, LABEL, CAT = "top.video", "Movie File In", "Generators"
     BASE = "moviefilein"
     ORDER = 50
-    HELP = ("Plays a video file. Play Mode works like TouchDesigner: Sequential (its own clock, with Speed), "
+    HELP = ("Plays a video file or shows an image (PNG with transparency, JPG...). Play Mode works like TouchDesigner: Sequential (its own clock, with Speed), "
             "Specify Index (you drive the frame with Index, e.g. from an LFO) or Locked to Timeline. "
             "Channels for expressions: frames, fps, index, seconds, progress.")
     PARAMS = [
-        P("archivo", "file", "", "File", filetypes=["*.mp4", "*.mov", "*.avi", "*.mkv", "*.webm", "*.*"], page="Play"),
+        P("archivo", "file", "", "File", filetypes=list(VIDEOS) + ["*" + e for e in IMAGENES] + ["*.*"], page="Play"),
         P("modo_play", "menu", "secuencial", "Play Mode", options=PLAY,
           option_labels=["Sequential", "Specify Index", "Locked to Timeline"], page="Play"),
         P("play", "bool", True, "Play", page="Play", enable_if=("modo_play", ["secuencial"])),
@@ -149,9 +184,15 @@ class MovieIn(_VideoBase):
             if self.lector:
                 self.lector.close()
             self.lector, self._path = None, path
+            if getattr(self, "src", None) is not None:      # no dejar la imagen del archivo anterior
+                self.gpu.idle()
+                self.src.release()
+                self.src = None
             self.cabezal = 0.0
+            self._last_idx = -1
             if path:
-                self.lector = _Lector(path)
+                es_imagen = os.path.splitext(path)[1].lower() in IMAGENES
+                self.lector = _Imagen(path) if es_imagen else _Lector(path)
         L = self.lector
         if L is None:
             self._fit()

@@ -186,8 +186,7 @@ void main(){ vec2 uv = vUV.st; vec2 o = uTDOutputInfo.res.zw; float ra = (uSrc.x
  vec2 p = (uv-0.5)*s+0.5;
  if(uEspejo==1) p.x = 1.0-p.x;
  if(any(lessThan(p, vec2(0.0))) || any(greaterThan(p, vec2(1.0)))) { fragColor = vec4(0.0); return; }
- vec3 c = texture(sTD2DInputs[0], vec2(p.x, 1.0-p.y)).rgb;
- fragColor = TDOutputSwizzle(vec4(c, 1.0)); }"""
+ fragColor = TDOutputSwizzle(texture(sTD2DInputs[0], vec2(p.x, 1.0-p.y))); }  // alfa: 1 en video, real en PNG"""
 
 
 class _VideoBase(TOPBase):
@@ -197,12 +196,17 @@ class _VideoBase(TOPBase):
 
     def _upload(self, fr):
         h, w = fr.shape[:2]
+        c = fr.shape[2] if fr.ndim == 3 else 1
+        if c == 1:
+            fr = np.repeat(fr.reshape(h, w, 1), 3, axis=2)
+            c = 3
         src = getattr(self, "src", None)
-        if src is None or src.size != (w, h):
+        if src is None or src.size != (w, h) or src.components != c:
             if src is not None:
+                self.gpu.idle()
                 src.release()
-            self.src = self.ctx.texture((w, h), 3, dtype="f1", alignment=1)
-            self.src.swizzle = "BGR1"
+            self.src = self.ctx.texture((w, h), c, dtype="f1", alignment=1)
+            self.src.swizzle = "BGRA" if c == 4 else "BGR1"
             self.src.filter = (moderngl.LINEAR, moderngl.LINEAR)
         self.src.write(np.ascontiguousarray(fr).tobytes())
 
