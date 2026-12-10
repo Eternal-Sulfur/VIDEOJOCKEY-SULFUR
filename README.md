@@ -73,14 +73,14 @@ Everything is processed in 16-bit floating point, so bloom and feedback never cl
 ```
 sulfur/engine/core.py   graph, parameters, expressions, save/open
 sulfur/engine/gpu.py    OpenGL helpers and the TD-compatible GLSL header
-sulfur/nodes/*.py       one file per node family
-sulfur/i18n.py          interface texts
-sulfur/app.py           interface (Dear ImGui), projector and export
+sulfur/nodes/<family>/  one file per node: tops/ (images), values/, dats/, scene3d/
+sulfur/app.py           main window and loop
+sulfur/ui/*.py          interface by area: editor, node box, parameters, menus, projector, export...
 demos/                  example projects
-herramientas/           example builder
+herramientas/           example builder and render fingerprint (huella.py)
 ```
 
-To make a new node, subclass `ShaderTOP`, write its `SRC` in TD-style GLSL and declare its `PARAMS`. It shows up in the library automatically.
+To make a new node, add one file under `sulfur/nodes/<family>/`: subclass `ShaderTOP`, write its `SRC` in TD-style GLSL and declare its `PARAMS`. It shows up in the library automatically (see CLAUDE.md for a template).
 
 ## Error log
 

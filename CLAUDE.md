@@ -2,8 +2,32 @@
 
 SULFUR is an open source (MIT), node-based live-visuals app for VJs: a lighter mix of TouchDesigner
 (nodes, TD-compatible GLSL, Python expressions) and Resolume (projector output, lossless export).
-Owner: Eternal-Sulfur, a Colombian VJ who speaks **Spanish**: talk to him in Spanish. The **app's
-interface must stay in English**.
+Team: **Andrés** and **Fabián**, Colombian VJs who speak **Spanish**: talk to them in Spanish. Each one
+works with his own Claude. The **app's interface must stay in English**. The repo belongs to the shared
+Eternal-Sulfur account; each person commits with his own git name.
+
+## Working rules (two people, two Claudes)
+
+**Zones.** Each person owns a part of the roadmap, so the two rarely touch the same files:
+
+| Zone | Owner | Files |
+|---|---|---|
+| Phase 2: show mode, MIDI/OSC, Audio node, ready-made effects | Fabián | `sulfur/nodes/tops/visualizador.py` (the Audio node replaces `AudioFalso`), the future show-mode UI module, new effect nodes |
+| Phase 3: blob tracking, MediaPipe, Pixel Sort, Datamosh (left arrow panel) | Andrés | new tracking/glitch node files, the left library panel |
+| Shared | both | `sulfur/engine/*`, the base UI (`sulfur/app.py`, `sulfur/ui/*`), every `_base.py`, `CLAUDE.md`, `requirements.txt` |
+
+**Before you start a session:** `git fetch` and `git pull` on your branch; check open issues and PRs.
+
+**Claiming work (GitHub is the coordination channel):**
+- One issue per task, labeled `fase-2` or `fase-3`, assigned to whoever takes it.
+- One branch per task. Open a **draft PR** as soon as the branch has its first commit, so the other
+  side can see which files you are touching. Nothing goes straight to `main` (it is protected).
+- Before touching a **shared** file, comment on an issue labeled `toca-compartido` saying which file and
+  why. If the other person has an open PR touching it, coordinate first.
+- Use `gh api repos/Eternal-Sulfur/VIDEOJOCKEY-SULFUR/...` (REST). Fabián's environment cannot use the
+  GraphQL API, so avoid `gh pr list`/`gh issue list` style commands in shared scripts.
+
+**Refactors:** prove they change nothing with `herramientas/huella.py` (see "Running and testing").
 
 ## Where we are
 
@@ -67,7 +91,7 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
 - Check webcam (`cv2.CAP_DSHOW`), projector window and DPI scaling.
 - Check Visualizer speed on an Intel iGPU (there is an "Internal resolution: half" option).
 
-**Phase 2: effects library and show mode**
+**Phase 2: effects library and show mode** (zone: Fabián)
 - Ready-made effects with knobs: analog glitch, VHS, strobe synced to BPM, film grain, chromatic
   aberration, lens distortion, pixelate/posterize, Rutt-Etra scanlines.
 - "Show" view (Resolume-like): layers with opacity and blend mode, clip grid per layer (videos,
@@ -76,7 +100,7 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
 - **Audio node:** device in and file in, with bass/mid/treble, beat, envelope and BPM detection.
   Wire it into the Visualizer (replace `AudioFalso`; feed a real waveform texture).
 
-**Phase 3: tracking and heavy effects** (these go in the left arrow panel)
+**Phase 3: tracking and heavy effects** (zone: Andrés; these go in the left arrow panel)
 - Blob tracking node: threshold, min size, preview; outputs positions as channels.
 - Hands and Body nodes (MediaPipe).
 - GPU Pixel Sort and Datamosh nodes.
@@ -99,6 +123,11 @@ python -m sulfur [project.sulfur]          # app (needs requirements.txt)
 python herramientas/crear_demos.py          # regenerate demos/*.sulfur
 ```
 
+- **Render fingerprint** (use it to prove a refactor changes nothing):
+  `python herramientas/huella.py . before.npz` on the old code, the same on the new code, then
+  `python herramientas/huella.py --compare before.npz after.npz`. It cooks every demo and every node
+  type headless with fixed seeds and compares all outputs (float16 tolerance). Run both on the same
+  machine. `webcam_to_particles` reports a camera error when there is no webcam; that is expected.
 - **Headless engine tests** need no window: `moderngl.create_context(standalone=True, backend='egl')`,
   then `Graph(GPU(ctx))`, add/connect nodes, `g.advance(1/30); g.cook_all()`, and read
   `node.output_tex()`.
@@ -112,21 +141,67 @@ python herramientas/crear_demos.py          # regenerate demos/*.sulfur
 ## Code map and conventions
 
 ```
-sulfur/engine/core.py    Node, P (param spec), Graph (cook, expressions, snapshot/apply_snapshot, save/load)
-sulfur/engine/gpu.py     GPU helpers, TD-compatible GLSL header, quad, run(), matrices
-sulfur/nodes/tops.py     2D nodes (TOPBase, ShaderTOP: write SRC in TD-style GLSL + PARAMS)
-sulfur/nodes/values.py   value (CHOP-like) and DAT nodes
-sulfur/nodes/scene3d.py  Geometry, Camera, Light, Render, Particles
-sulfur/nodes/visualizador.py  MilkDrop-style Visualizer
-sulfur/i18n.py           ALL user-visible text (English) for nodes, params, options, categories
-sulfur/app.py            UI, node editor, Tab dialog, undo, projector window, export
+sulfur/engine/core.py     Node, P (param spec), Graph (cook, expressions, snapshot/apply_snapshot, save/load)
+sulfur/engine/gpu.py      GPU helpers, TD-compatible GLSL header, quad, run(), matrices
+sulfur/nodes/__init__.py  imports every node module automatically and sorts the node box by ORDER
+sulfur/nodes/tops/        2D image nodes, one per file (_base.py: TOPBase, ShaderTOP, copiar, _VideoBase)
+sulfur/nodes/tops/visualizador.py  MilkDrop-style Visualizer (Fabián's zone)
+sulfur/nodes/values/      value (CHOP-like) nodes (_base.py: ValBase)
+sulfur/nodes/dats/        data nodes (_base.py: DatBase)
+sulfur/nodes/scene3d/     Geometry, Camera, Light, Render, Particles (_base.py: mesh builders)
+sulfur/app.py             App: window, main loop, theme. All UI state lives here (App.__init__)
+sulfur/ui/comun.py        shared UI constants: formats, resolutions, keys, small shaders, paths
+sulfur/ui/proyecto.py     new / open / save / autosave
+sulfur/ui/historial.py    undo / redo
+sulfur/ui/proyector.py    projector window
+sulfur/ui/menus.py        menu bar, global shortcuts, status bar, messages
+sulfur/ui/caja_nodos.py   Tab "OP create" box and palette
+sulfur/ui/editor.py       node canvas: nodes, pins, wires, selection, copy/paste, context menus
+sulfur/ui/parametros.py   right panel: viewer and parameter widgets
+sulfur/ui/exportar.py     ffmpeg export (Exportacion + export window)
 ```
 
-- **Internal ids are Spanish, UI is English.** Node `TYPE`s (`top.ruido`), parameter keys and menu
-  option *values* stay Spanish so saved projects keep loading. Every new node, parameter label,
-  page, category, input label or menu option needs an English entry in `sulfur/i18n.py`
-  (`NODES`, `LABELS`, `PAGES`, `CATS`, `INPUTS`, `OPTIONS`). Channel names are English directly
-  in code (`seconds`, `count`…).
+**Adding a node = adding one file.** Create `sulfur/nodes/<family>/<name>.py` with an `@register`
+class; nothing else needs editing. Template:
+
+```python
+from ...engine.core import P, TOP, register
+from ._base import ShaderTOP
+
+
+@register
+class Pixelado(ShaderTOP):
+    TYPE, LABEL, CAT = "top.pixelado", "Pixelate", "Filters"   # TYPE: internal id, never change it
+    BASE = "pixelate"            # default node name (pixelate1, pixelate2...)
+    ORDER = 175                  # position in the node box (lower first; omit it to go last)
+    HELP = "Big square pixels."
+    INPUTS = [("Input", TOP)]
+    PARAMS = [P("tamano", "float", 16.0, "Size", 1, 200),
+              P("modo", "menu", "cuadrado", "Mode", options=["cuadrado", "circulo"],
+                option_labels=["square", "circle"])]
+    SRC = """uniform float uTam; out vec4 fragColor; ..."""
+
+    def uniforms(self):
+        return {"uTam": self.p("tamano")}
+```
+
+- **Internal ids are Spanish, UI is English, both live in the node file.** `TYPE`, parameter keys and
+  menu option *values* (`options=`) stay Spanish so saved projects keep loading. What the user sees is
+  English, written directly in the node: `LABEL`, `HELP`, `CAT`, input labels, the `P` label and
+  `page`, and `option_labels=` (same order as `options`; omit it if the values are already fine to
+  show). There is no i18n.py any more. Channel names are English directly in code (`seconds`,
+  `count`…).
+- Categories (`CAT`) in use: Generators, Filters, Compositing, 3D, Code, Output, Values, Data.
+- Code used by several nodes of a family goes in that family's `_base.py` (shared file: announce it).
+  Code used by one node stays in that node's file.
+- Don't name a node file after a standard module (that is why the Math node is `values/math_op.py`).
+- **PyInstaller:** node discovery uses `pkgutil`, which cannot see modules inside a frozen `.exe`.
+  Package with `--collect-submodules sulfur.nodes`.
+- **UI mixins:** each `sulfur/ui/*.py` module is a mixin class with methods of `App`; they all share
+  the same `self`. New UI areas (e.g. the show mode) go in a new module added to `App`'s bases.
+  Create new state in `App.__init__`, not inside a mixin, so it is easy to find.
+- `OpenGL.ERROR_CHECKING = False` is set in `sulfur/app.py` and `sulfur/ui/__init__.py`, before
+  `OpenGL.GL` is imported anywhere.
 - Call `self.gpu.idle()` before releasing any framebuffer/texture. moderngl re-binds the last-used
   FBO after creating a new one, and a deleted one triggers GL_INVALID_OPERATION.
 - When setting GLSL float-array uniforms, slice to `prog[name].array_length`, because the compiler
@@ -137,7 +212,6 @@ sulfur/app.py            UI, node editor, Tab dialog, undo, projector window, ex
 - Editor buttons are configured in `App.__init__` (`navigate_button_index=0`,
   `select_button_index=1`, `context_menu_button_index=1`). Don't change them without asking the
   owner; he chose this TD-like scheme.
-- PyOpenGL error checking is disabled on purpose (`OpenGL.ERROR_CHECKING = False`).
 - Textures are float16 RGBA and premultiplied alpha. GL row 0 is the bottom, so the UI shows
   images with uv (0,1)-(1,0).
 - Undo snapshots are taken automatically when no widget is active and no mouse button is down
