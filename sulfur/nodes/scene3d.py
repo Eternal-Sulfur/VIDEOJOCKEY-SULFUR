@@ -7,6 +7,8 @@ from ..engine.gpu import perspective, look_at, trs, mat_bytes
 from .tops import TOPBase
 
 FUENTES = ["esfera", "caja", "toro", "plano", "cilindro", "hélice ADN", "maniquí meditando", "maniquí de pie", "archivo"]
+# what the user sees (same order); the Spanish values above are what projects save
+FUENTES_EN = ["sphere", "box", "torus", "plane", "cylinder", "DNA helix", "mannequin meditating", "mannequin standing", "file"]
 
 
 # ======================================================================= mallas
@@ -144,22 +146,23 @@ void main(){ vec3 N = normalize(wN); if(!gl_FrontFacing) N = -N; vec3 V = normal
 
 @register
 class Geometria(Node):
-    TYPE, LABEL, CAT, OUT = "geo.geometria", "Geometría", "3D", GEO
-    HELP = "Una malla 3D: primitivas, una figura humana de prueba o tu archivo (.obj .glb .stl .ply)."
+    TYPE, LABEL, CAT, OUT = "geo.geometria", "Geometry", "3D", GEO
+    BASE = "geo"
+    HELP = "A 3D mesh: primitives, a test human figure or your file (.obj .glb .stl .ply)."
     PARAMS = [
-        P("fuente", "menu", "esfera", "Fuente", options=FUENTES),
-        P("archivo", "file", "", "Archivo 3D", filetypes=["*.obj", "*.glb", "*.gltf", "*.stl", "*.ply", "*.off"]),
-        P("normalizar", "bool", True, "Centrar y ajustar tamaño"), P("tamano", "float", 2.0, "Tamaño", 0.1, 10),
-        P("trasladar", "xyz", [0, 0, 0], "Trasladar", page="Transformar"),
-        P("rotar", "xyz", [0, 0, 0], "Rotar (°)", page="Transformar"),
-        P("escala", "float", 1.0, "Escala", 0.01, 10, page="Transformar"),
-        P("girar", "xyz", [0, 0, 0], "Girar (°/s)", page="Transformar"),
-        P("modo", "menu", "sólido", "Dibujo", options=["sólido", "alambre", "puntos", "oculto"], page="Material"),
+        P("fuente", "menu", "esfera", "Source", options=FUENTES, option_labels=FUENTES_EN),
+        P("archivo", "file", "", "3D file", filetypes=["*.obj", "*.glb", "*.gltf", "*.stl", "*.ply", "*.off"]),
+        P("normalizar", "bool", True, "Center and fit size"), P("tamano", "float", 2.0, "Size", 0.1, 10),
+        P("trasladar", "xyz", [0, 0, 0], "Translate", page="Transform"),
+        P("rotar", "xyz", [0, 0, 0], "Rotate (deg)", page="Transform"),
+        P("escala", "float", 1.0, "Scale", 0.01, 10, page="Transform"),
+        P("girar", "xyz", [0, 0, 0], "Spin (deg/s)", page="Transform"),
+        P("modo", "menu", "sólido", "Draw as", options=["sólido", "alambre", "puntos", "oculto"], page="Material", option_labels=["solid", "wireframe", "points", "hidden"]),
         P("color", "rgba", [0.8, 0.8, 0.85, 1.0], "Color", page="Material"),
-        P("emisivo", "float", 0.0, "Emisivo (brillo propio)", 0, 10, page="Material"),
-        P("especular", "float", 0.4, "Especular", 0, 2, page="Material"),
-        P("brillo", "float", 32.0, "Dureza del brillo", 1, 256, page="Material"),
-        P("tam_punto", "float", 2.0, "Tamaño de punto", 1, 20, page="Material"),
+        P("emisivo", "float", 0.0, "Emissive (self glow)", 0, 10, page="Material"),
+        P("especular", "float", 0.4, "Specular", 0, 2, page="Material"),
+        P("brillo", "float", 32.0, "Shininess", 1, 256, page="Material"),
+        P("tam_punto", "float", 2.0, "Point size", 1, 20, page="Material"),
     ]
 
     def __init__(self, *a):
@@ -241,13 +244,14 @@ class Geometria(Node):
 # ======================================================================= Cámara y Luz
 @register
 class Camara3D(Node):
-    TYPE, LABEL, CAT, OUT = "geo.camara", "Cámara 3D", "3D", CAM
-    HELP = "Cámara en órbita alrededor de un objetivo. 'Girar' la hace dar vueltas sola."
+    TYPE, LABEL, CAT, OUT = "geo.camara", "Camera", "3D", CAM
+    BASE = "cam"
+    HELP = "Orbit camera around a target. 'Spin' makes it circle on its own."
     PARAMS = [
-        P("distancia", "float", 4.0, "Distancia", 0.2, 50), P("azimut", "float", 0.0, "Azimut (°)", -180, 180),
-        P("elevacion", "float", 8.0, "Elevación (°)", -89, 89), P("objetivo", "xyz", [0, 0, 0], "Mirar a"),
-        P("girar", "float", 0.0, "Girar (°/s)", -90, 90), P("fov", "float", 40.0, "Campo de visión (°)", 5, 120),
-        P("cerca", "float", 0.05, "Plano cercano", 0.001, 10), P("lejos", "float", 200.0, "Plano lejano", 1, 5000),
+        P("distancia", "float", 4.0, "Distance", 0.2, 50), P("azimut", "float", 0.0, "Azimuth (deg)", -180, 180),
+        P("elevacion", "float", 8.0, "Elevation (deg)", -89, 89), P("objetivo", "xyz", [0, 0, 0], "Look at"),
+        P("girar", "float", 0.0, "Spin (deg/s)", -90, 90), P("fov", "float", 40.0, "Field of view (deg)", 5, 120),
+        P("cerca", "float", 0.05, "Near plane", 0.001, 10), P("lejos", "float", 200.0, "Far plane", 1, 5000),
     ]
 
     def eye(self):
@@ -266,13 +270,14 @@ class Camara3D(Node):
 
 @register
 class Luz(Node):
-    TYPE, LABEL, CAT, OUT = "geo.luz", "Luz", "3D", LUZ
-    HELP = "Luz direccional (como el sol) o puntual (como un bombillo)."
+    TYPE, LABEL, CAT, OUT = "geo.luz", "Light", "3D", LUZ
+    BASE = "light"
+    HELP = "Directional light (like the sun) or point light (like a bulb)."
     PARAMS = [
-        P("tipo", "menu", "direccional", "Tipo", options=["direccional", "puntual"]),
-        P("color", "rgb", [1, 1, 1], "Color"), P("intensidad", "float", 1.0, "Intensidad", 0, 10),
-        P("azimut", "float", 35.0, "Azimut (°)", -180, 180), P("elevacion", "float", 40.0, "Elevación (°)", -90, 90),
-        P("posicion", "xyz", [2, 2, 2], "Posición (puntual)"),
+        P("tipo", "menu", "direccional", "Type", options=["direccional", "puntual"], option_labels=["directional", "point"]),
+        P("color", "rgb", [1, 1, 1], "Color"), P("intensidad", "float", 1.0, "Intensity", 0, 10),
+        P("azimut", "float", 35.0, "Azimuth (deg)", -180, 180), P("elevacion", "float", 40.0, "Elevation (deg)", -90, 90),
+        P("posicion", "xyz", [2, 2, 2], "Position (point)"),
     ]
 
     def data(self):
@@ -291,11 +296,12 @@ class _RC:
 
 @register
 class Render(TOPBase):
-    TYPE, LABEL, CAT = "top.render", "Render 3D", "3D"
-    HELP = "Dibuja geometrías y partículas con una cámara y luces. Sin cámara o sin luz usa unas por defecto."
-    INPUTS = [("Objeto 1", OBJ3D), ("Objeto 2", OBJ3D), ("Objeto 3", OBJ3D), ("Objeto 4", OBJ3D),
-              ("Cámara", CAM), ("Luz 1", LUZ), ("Luz 2", LUZ)]
-    PARAMS = [P("fondo", "rgba", [0, 0, 0, 0], "Fondo"), P("ambiente", "rgb", [0.15, 0.15, 0.18], "Luz ambiente"),
+    TYPE, LABEL, CAT = "top.render", "Render", "3D"
+    BASE = "render"
+    HELP = "Draws geometry and particles with a camera and lights. Uses defaults if none are connected."
+    INPUTS = [("Object 1", OBJ3D), ("Object 2", OBJ3D), ("Object 3", OBJ3D), ("Object 4", OBJ3D),
+              ("Camera", CAM), ("Light 1", LUZ), ("Light 2", LUZ)]
+    PARAMS = [P("fondo", "rgba", [0, 0, 0, 0], "Background"), P("ambiente", "rgb", [0.15, 0.15, 0.18], "Ambient light"),
               P("antialias", "bool", True, "Antialias (MSAA x4)")]
 
     def _ms(self):
@@ -447,42 +453,43 @@ void main(){ float a = vCol.a;
 
 @register
 class Particulas(Node):
-    TYPE, LABEL, CAT, OUT = "geo.particulas", "Partículas", "3D", PRT
-    HELP = ("Convierte una Geometría (o un video/imagen) en partículas en la GPU. Las partículas se pegan a la "
-            "superficie y se pueden desprender con ruido y viento. Conéctalo a un Render 3D.")
-    INPUTS = [("Geometría", GEO), ("Imagen", TOP)]
+    TYPE, LABEL, CAT, OUT = "geo.particulas", "Particles", "3D", PRT
+    BASE = "particles"
+    HELP = ("Turns a Geometry (or a video/image) into GPU particles. They stick to the surface and can "
+            "break away with noise and wind. Connect it to a Render.")
+    INPUTS = [("Geometry", GEO), ("Image", TOP)]
     PARAMS = [
-        P("fuente", "menu", "geometría", "Fuente", options=["geometría", "imagen"], page="Emisión"),
-        P("cantidad", "int", 150000, "Cantidad", 1000, 1000000, page="Emisión"),
-        P("semilla", "int", 1, "Semilla", 0, 999, page="Emisión"),
-        P("profundidad", "float", 0.4, "Relieve por brillo (imagen)", -2, 2, page="Emisión"),
-        P("tam_imagen", "float", 2.0, "Tamaño del plano (imagen)", 0.1, 10, page="Emisión"),
-        P("umbral", "float", 0.05, "Ocultar oscuros (imagen)", 0, 1, page="Emisión"),
-        P("reiniciar", "button", None, "Reiniciar", page="Emisión"),
-        P("retorno", "float", 60.0, "Fuerza de retorno", 0, 400, page="Fuerzas"),
-        P("vibracion", "float", 0.6, "Vibración pegadas", 0, 10, page="Fuerzas"),
-        P("turbulencia", "float", 1.2, "Turbulencia", 0, 10, page="Fuerzas"),
-        P("escala_ruido", "float", 1.5, "Escala del ruido", 0.05, 10, page="Fuerzas"),
-        P("vel_ruido", "float", 0.3, "Velocidad del ruido", 0, 5, page="Fuerzas"),
-        P("viento", "xyz", [0, 0.6, 0], "Viento", -5, 5, page="Fuerzas"),
-        P("gravedad", "float", 0.0, "Gravedad", -5, 5, page="Fuerzas"),
-        P("arrastre", "float", 0.8, "Arrastre", 0, 10, page="Fuerzas"),
-        P("desprender", "float", 0.0, "Desprender (0-1)", 0, 1, page="Desprender"),
-        P("eje", "menu", "Y", "Eje de la zona", options=["Y", "X", "Z"], page="Desprender"),
-        P("desde", "float", 0.8, "Zona desde (0 abajo, 1 arriba)", 0, 1, page="Desprender"),
-        P("suavidad", "float", 0.05, "Suavidad de zona", 0, 0.5, page="Desprender"),
-        P("invertir", "bool", False, "Invertir zona", page="Desprender"),
-        P("vida", "float", 3.0, "Vida (s)", 0.1, 20, page="Desprender"),
-        P("dibujo", "menu", "hebras", "Dibujo", options=["hebras", "puntos"], page="Dibujo"),
-        P("estela", "int", 8, "Largo de hebra (cuadros)", 2, 16, page="Dibujo"),
-        P("cola", "float", 0.15, "Opacidad de la cola", 0, 1, page="Dibujo"),
-        P("tamano", "float", 1.5, "Tamaño de punto", 0.5, 20, page="Dibujo"),
-        P("color", "rgb", [0.95, 0.75, 0.45], "Color", page="Dibujo"),
-        P("color2", "rgb", [1.0, 0.95, 0.85], "Color al desprenderse", page="Dibujo"),
-        P("opacidad", "float", 0.5, "Opacidad", 0, 1, page="Dibujo"),
-        P("mezcla", "menu", "aditiva", "Mezcla", options=["aditiva", "tinta", "normal"], page="Dibujo"),
-        P("color_imagen", "bool", True, "Color de la imagen", page="Dibujo"),
-        P("desvanecer", "bool", True, "Desvanecer al morir", page="Dibujo"),
+        P("fuente", "menu", "geometría", "Source", options=["geometría", "imagen"], page="Emit", option_labels=["geometry", "image"]),
+        P("cantidad", "int", 150000, "Amount", 1000, 1000000, page="Emit"),
+        P("semilla", "int", 1, "Seed", 0, 999, page="Emit"),
+        P("profundidad", "float", 0.4, "Depth from brightness (image)", -2, 2, page="Emit"),
+        P("tam_imagen", "float", 2.0, "Plane size (image)", 0.1, 10, page="Emit"),
+        P("umbral", "float", 0.05, "Hide darks (image)", 0, 1, page="Emit"),
+        P("reiniciar", "button", None, "Reset", page="Emit"),
+        P("retorno", "float", 60.0, "Return force", 0, 400, page="Forces"),
+        P("vibracion", "float", 0.6, "Jitter (attached)", 0, 10, page="Forces"),
+        P("turbulencia", "float", 1.2, "Turbulence", 0, 10, page="Forces"),
+        P("escala_ruido", "float", 1.5, "Noise scale", 0.05, 10, page="Forces"),
+        P("vel_ruido", "float", 0.3, "Noise speed", 0, 5, page="Forces"),
+        P("viento", "xyz", [0, 0.6, 0], "Wind", -5, 5, page="Forces"),
+        P("gravedad", "float", 0.0, "Gravity", -5, 5, page="Forces"),
+        P("arrastre", "float", 0.8, "Drag", 0, 10, page="Forces"),
+        P("desprender", "float", 0.0, "Break away (0-1)", 0, 1, page="Break away"),
+        P("eje", "menu", "Y", "Zone axis", options=["Y", "X", "Z"], page="Break away"),
+        P("desde", "float", 0.8, "Zone from (0 bottom, 1 top)", 0, 1, page="Break away"),
+        P("suavidad", "float", 0.05, "Zone softness", 0, 0.5, page="Break away"),
+        P("invertir", "bool", False, "Invert zone", page="Break away"),
+        P("vida", "float", 3.0, "Life (s)", 0.1, 20, page="Break away"),
+        P("dibujo", "menu", "hebras", "Draw as", options=["hebras", "puntos"], page="Draw", option_labels=["strands", "points"]),
+        P("estela", "int", 8, "Strand length (frames)", 2, 16, page="Draw"),
+        P("cola", "float", 0.15, "Tail opacity", 0, 1, page="Draw"),
+        P("tamano", "float", 1.5, "Point size", 0.5, 20, page="Draw"),
+        P("color", "rgb", [0.95, 0.75, 0.45], "Color", page="Draw"),
+        P("color2", "rgb", [1.0, 0.95, 0.85], "Color when free", page="Draw"),
+        P("opacidad", "float", 0.5, "Opacity", 0, 1, page="Draw"),
+        P("mezcla", "menu", "aditiva", "Mix", options=["aditiva", "tinta", "normal"], page="Draw", option_labels=["additive", "ink", "normal"]),
+        P("color_imagen", "bool", True, "Color from image", page="Draw"),
+        P("desvanecer", "bool", True, "Fade out at death", page="Draw"),
     ]
 
     def __init__(self, *a):

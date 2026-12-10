@@ -13,7 +13,6 @@ import imgui_bundle
 from .engine.core import Graph, REGISTRY, FAMILIA_COLOR, acepta, TOP, VAL, GEO, PRT, CAM, LUZ, DAT
 from .engine.gpu import GPU
 from . import nodes  # noqa: registers nodes
-from . import i18n
 
 log = logging.getLogger("sulfur")
 ImVec2, ImVec4 = imgui.ImVec2, imgui.ImVec4
@@ -1499,7 +1498,7 @@ class App:
                 ch, nv = imgui.checkbox(lab, bool(v))
             elif k == "menu":
                 idx = p.options.index(v) if v in p.options else 0
-                ch, i = imgui.combo(lab, idx, [i18n.opt(o) for o in p.options])
+                ch, i = imgui.combo(lab, idx, p.option_labels)
                 nv = p.options[i]
             elif k == "str":
                 ch, nv = imgui.input_text(lab, str(v or ""))

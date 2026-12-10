@@ -72,8 +72,9 @@ def copiar(gpu, src, fbo, flip=False):
 # ======================================================================= generadores
 @register
 class Constante(ShaderTOP):
-    TYPE, LABEL, CAT = "top.constante", "Constante", "Generar"
-    HELP = "Un color sólido."
+    TYPE, LABEL, CAT = "top.constante", "Constant", "Generators"
+    BASE = "constant"
+    HELP = "A solid color."
     PARAMS = [P("color", "rgba", [0.1, 0.1, 0.1, 1.0], "Color")]
     SRC = """uniform vec4 uColor; out vec4 fragColor;
 void main(){ fragColor = TDOutputSwizzle(vec4(uColor.rgb*uColor.a, uColor.a)); }"""
@@ -84,14 +85,15 @@ void main(){ fragColor = TDOutputSwizzle(vec4(uColor.rgb*uColor.a, uColor.a)); }
 
 @register
 class Rampa(ShaderTOP):
-    TYPE, LABEL, CAT = "top.rampa", "Rampa", "Generar"
-    HELP = "Degradado lineal, radial o circular entre dos colores."
+    TYPE, LABEL, CAT = "top.rampa", "Ramp", "Generators"
+    BASE = "ramp"
+    HELP = "Linear, radial or circular gradient between two colors."
     PARAMS = [
-        P("tipo", "menu", "lineal", "Tipo", options=["lineal", "radial", "circular"]),
+        P("tipo", "menu", "lineal", "Type", options=["lineal", "radial", "circular"], option_labels=["linear", "radial", "circular"]),
         P("a", "rgba", [0, 0, 0, 1], "Color A"), P("b", "rgba", [1, 1, 1, 1], "Color B"),
-        P("angulo", "float", 90.0, "Ángulo", -180, 180),
-        P("centro", "xy", [0.5, 0.5], "Centro"),
-        P("repetir", "float", 1.0, "Repetir", 1, 10), P("fase", "float", 0.0, "Fase", -1, 1),
+        P("angulo", "float", 90.0, "Angle", -180, 180),
+        P("centro", "xy", [0.5, 0.5], "Center"),
+        P("repetir", "float", 1.0, "Repeat", 1, 10), P("fase", "float", 0.0, "Phase", -1, 1),
     ]
     SRC = """uniform vec4 uA, uB; uniform int uTipo; uniform vec2 uCentro; uniform float uFase, uRep, uAng;
 out vec4 fragColor;
@@ -113,14 +115,15 @@ void main(){ vec2 uv = vUV.st; float asp = uTDOutputInfo.res.z/uTDOutputInfo.res
 
 @register
 class Ruido(ShaderTOP):
-    TYPE, LABEL, CAT = "top.ruido", "Ruido", "Generar"
-    HELP = "Ruido simplex fractal animado."
+    TYPE, LABEL, CAT = "top.ruido", "Noise", "Generators"
+    BASE = "noise"
+    HELP = "Animated fractal simplex noise."
     PARAMS = [
-        P("escala", "float", 3.0, "Escala", 0.1, 30), P("octavas", "int", 4, "Octavas", 1, 8),
-        P("rugosidad", "float", 0.5, "Rugosidad", 0, 1), P("velocidad", "float", 0.2, "Velocidad", 0, 3),
-        P("amplitud", "float", 1.0, "Amplitud", 0, 3), P("offset", "float", 0.5, "Offset", -1, 2),
-        P("desplazar", "xy", [0, 0], "Desplazar"), P("semilla", "float", 0.0, "Semilla", 0, 100),
-        P("color", "bool", False, "En color"),
+        P("escala", "float", 3.0, "Scale", 0.1, 30), P("octavas", "int", 4, "Octaves", 1, 8),
+        P("rugosidad", "float", 0.5, "Roughness", 0, 1), P("velocidad", "float", 0.2, "Speed", 0, 3),
+        P("amplitud", "float", 1.0, "Amplitude", 0, 3), P("offset", "float", 0.5, "Offset", -1, 2),
+        P("desplazar", "xy", [0, 0], "Offset"), P("semilla", "float", 0.0, "Seed", 0, 100),
+        P("color", "bool", False, "Color"),
     ]
     SRC = """uniform float uEsc, uVel, uAmp, uOff, uOct, uRug, uSem; uniform int uColor; uniform vec2 uDesp;
 out vec4 fragColor;
@@ -157,18 +160,19 @@ def _buscar_fuente(path, size):
 
 @register
 class Texto(TOPBase):
-    TYPE, LABEL, CAT = "top.texto", "Texto", "Generar"
-    HELP = "Escribe texto. Conecta un DAT de texto para usar su contenido."
-    INPUTS = [("Texto DAT", DAT)]
+    TYPE, LABEL, CAT = "top.texto", "Text", "Generators"
+    BASE = "text"
+    HELP = "Draws text. Connect a Text DAT to use its contents."
+    INPUTS = [("Text DAT", DAT)]
     DTYPE = "f1"
     PARAMS = [
-        P("texto", "text", "SULFUR", "Texto"),
-        P("fuente", "file", "", "Fuente (.ttf)", filetypes=["*.ttf", "*.otf"]),
-        P("tamano", "float", 160.0, "Tamaño", 8, 800),
-        P("color", "rgba", [1, 1, 1, 1], "Color"), P("fondo", "rgba", [0, 0, 0, 0], "Fondo"),
-        P("posicion", "xy", [0.5, 0.5], "Posición"),
-        P("alinear", "menu", "centro", "Alinear", options=["izquierda", "centro", "derecha"]),
-        P("interlineado", "float", 1.1, "Interlineado", 0.5, 3),
+        P("texto", "text", "SULFUR", "Text"),
+        P("fuente", "file", "", "Font (.ttf)", filetypes=["*.ttf", "*.otf"]),
+        P("tamano", "float", 160.0, "Size", 8, 800),
+        P("color", "rgba", [1, 1, 1, 1], "Color"), P("fondo", "rgba", [0, 0, 0, 0], "Background"),
+        P("posicion", "xy", [0.5, 0.5], "Position"),
+        P("alinear", "menu", "centro", "Align", options=["izquierda", "centro", "derecha"], option_labels=["left", "center", "right"]),
+        P("interlineado", "float", 1.1, "Line spacing", 0.5, 3),
     ]
 
     def cook(self):
@@ -298,15 +302,16 @@ class _VideoBase(TOPBase):
 
 @register
 class MovieIn(_VideoBase):
-    TYPE, LABEL, CAT = "top.video", "Movie In (video)", "Generar"
-    HELP = "Reproduce un archivo de video en bucle."
+    TYPE, LABEL, CAT = "top.video", "Movie File In", "Generators"
+    BASE = "moviefilein"
+    HELP = "Plays a video file in a loop."
     PARAMS = [
-        P("archivo", "file", "", "Archivo", filetypes=["*.mp4", "*.mov", "*.avi", "*.mkv", "*.webm", "*.*"]),
-        P("velocidad", "float", 1.0, "Velocidad", -2, 4), P("bucle", "bool", True, "Bucle"),
-        P("pausa", "bool", False, "Pausa"),
-        P("ajuste", "menu", "llenar", "Ajuste", options=["llenar", "encajar", "estirar"]),
-        P("inicio", "float", 0.0, "Inicio (s)", 0, 600),
-        P("reiniciar", "button", None, "Reiniciar"),
+        P("archivo", "file", "", "File", filetypes=["*.mp4", "*.mov", "*.avi", "*.mkv", "*.webm", "*.*"]),
+        P("velocidad", "float", 1.0, "Speed", -2, 4), P("bucle", "bool", True, "Loop"),
+        P("pausa", "bool", False, "Pause"),
+        P("ajuste", "menu", "llenar", "Fit", options=["llenar", "encajar", "estirar"], option_labels=["fill", "fit inside", "stretch"]),
+        P("inicio", "float", 0.0, "Start (s)", 0, 600),
+        P("reiniciar", "button", None, "Reset"),
     ]
 
     def __init__(self, *a):
@@ -352,13 +357,14 @@ class MovieIn(_VideoBase):
 
 @register
 class Camara(_VideoBase):
-    TYPE, LABEL, CAT = "top.camara", "Cámara web", "Generar"
-    HELP = "Entrada de cámara web o capturadora."
+    TYPE, LABEL, CAT = "top.camara", "Webcam", "Generators"
+    BASE = "webcam"
+    HELP = "Webcam or capture card input."
     PARAMS = [
-        P("dispositivo", "int", 0, "Dispositivo", 0, 8),
-        P("resolucion", "menu", "1280x720", "Resolución", options=["640x480", "1280x720", "1920x1080"]),
-        P("ajuste", "menu", "llenar", "Ajuste", options=["llenar", "encajar", "estirar"]),
-        P("espejo", "bool", True, "Espejo"),
+        P("dispositivo", "int", 0, "Device", 0, 8),
+        P("resolucion", "menu", "1280x720", "Resolution", options=["640x480", "1280x720", "1920x1080"]),
+        P("ajuste", "menu", "llenar", "Fit", options=["llenar", "encajar", "estirar"], option_labels=["fill", "fit inside", "stretch"]),
+        P("espejo", "bool", True, "Mirror"),
     ]
 
     def __init__(self, *a):
@@ -418,15 +424,16 @@ class Camara(_VideoBase):
 # ======================================================================= filtros
 @register
 class Nivel(ShaderTOP):
-    TYPE, LABEL, CAT = "top.nivel", "Nivel (color)", "Filtros"
-    HELP = "Brillo, contraste, gamma, saturación, tono, invertir y opacidad."
-    INPUTS = [("Entrada", TOP)]
+    TYPE, LABEL, CAT = "top.nivel", "Level", "Filters"
+    BASE = "level"
+    HELP = "Brightness, contrast, gamma, saturation, hue, invert and opacity."
+    INPUTS = [("Input", TOP)]
     PARAMS = [
-        P("brillo", "float", 1.0, "Brillo", 0, 3), P("contraste", "float", 1.0, "Contraste", 0, 3),
-        P("gamma", "float", 1.0, "Gamma", 0.1, 4), P("saturacion", "float", 1.0, "Saturación", 0, 3),
-        P("tono", "float", 0.0, "Tono", -0.5, 0.5), P("negro", "float", 0.0, "Nivel negro", 0, 1),
-        P("blanco", "float", 1.0, "Nivel blanco", 0, 1), P("invertir", "bool", False, "Invertir"),
-        P("opacidad", "float", 1.0, "Opacidad", 0, 1),
+        P("brillo", "float", 1.0, "Brightness", 0, 3), P("contraste", "float", 1.0, "Contrast", 0, 3),
+        P("gamma", "float", 1.0, "Gamma", 0.1, 4), P("saturacion", "float", 1.0, "Saturation", 0, 3),
+        P("tono", "float", 0.0, "Hue", -0.5, 0.5), P("negro", "float", 0.0, "Black level", 0, 1),
+        P("blanco", "float", 1.0, "White level", 0, 1), P("invertir", "bool", False, "Invert"),
+        P("opacidad", "float", 1.0, "Opacity", 0, 1),
     ]
     SRC = """uniform float uB, uC, uG, uS, uH, uN, uW, uO; uniform int uInv; out vec4 fragColor;
 void main(){ vec4 c = texture(sTD2DInputs[0], vUV.st); float a = c.a;
@@ -446,14 +453,15 @@ void main(){ vec4 c = texture(sTD2DInputs[0], vUV.st); float a = c.a;
 
 @register
 class Umbral(ShaderTOP):
-    TYPE, LABEL, CAT = "top.umbral", "Umbral (threshold)", "Filtros"
-    HELP = "Separa claros y oscuros. Salida en blanco y negro o como recorte con alfa."
-    INPUTS = [("Entrada", TOP)]
+    TYPE, LABEL, CAT = "top.umbral", "Threshold", "Filters"
+    BASE = "thresh"
+    HELP = "Splits lights from darks. Outputs black & white or a cutout with alpha."
+    INPUTS = [("Input", TOP)]
     PARAMS = [
-        P("umbral", "float", 0.5, "Umbral", 0, 1), P("suavidad", "float", 0.02, "Suavidad", 0, 0.5),
-        P("canal", "menu", "luma", "Canal", options=["luma", "rojo", "verde", "azul", "alfa"]),
-        P("salida", "menu", "blanco y negro", "Salida", options=["blanco y negro", "recorte", "máscara alfa"]),
-        P("invertir", "bool", False, "Invertir"),
+        P("umbral", "float", 0.5, "Threshold", 0, 1), P("suavidad", "float", 0.02, "Softness", 0, 0.5),
+        P("canal", "menu", "luma", "Channel", options=["luma", "rojo", "verde", "azul", "alfa"], option_labels=["luma", "red", "green", "blue", "alpha"]),
+        P("salida", "menu", "blanco y negro", "Output", options=["blanco y negro", "recorte", "máscara alfa"], option_labels=["black & white", "cutout", "alpha mask"]),
+        P("invertir", "bool", False, "Invert"),
     ]
     SRC = """uniform float uU, uS; uniform int uCanal, uSal, uInv; out vec4 fragColor;
 void main(){ vec4 c = texture(sTD2DInputs[0], vUV.st); vec3 rgb = c.a > 1e-5 ? c.rgb/c.a : c.rgb;
@@ -469,14 +477,15 @@ void main(){ vec4 c = texture(sTD2DInputs[0], vUV.st); vec3 rgb = c.a > 1e-5 ? c
 
 @register
 class Key(ShaderTOP):
-    TYPE, LABEL, CAT = "top.key", "Key (croma / luma)", "Filtros"
-    HELP = "Recorta por color (pantalla verde) o por brillo, dejando alfa limpio."
-    INPUTS = [("Entrada", TOP)]
+    TYPE, LABEL, CAT = "top.key", "Key (chroma / luma)", "Filters"
+    BASE = "key"
+    HELP = "Keys out a color (green screen) or brightness, leaving a clean alpha."
+    INPUTS = [("Input", TOP)]
     PARAMS = [
-        P("modo", "menu", "croma", "Modo", options=["croma", "luma"]),
-        P("color", "rgb", [0.1, 0.8, 0.2], "Color a quitar"),
-        P("tolerancia", "float", 0.15, "Tolerancia", 0, 1), P("suavidad", "float", 0.08, "Suavidad", 0, 0.5),
-        P("despill", "float", 0.5, "Quitar reflejo", 0, 1), P("invertir", "bool", False, "Invertir"),
+        P("modo", "menu", "croma", "Mode", options=["croma", "luma"], option_labels=["chroma", "luma"]),
+        P("color", "rgb", [0.1, 0.8, 0.2], "Key color"),
+        P("tolerancia", "float", 0.15, "Tolerance", 0, 1), P("suavidad", "float", 0.08, "Softness", 0, 0.5),
+        P("despill", "float", 0.5, "Despill", 0, 1), P("invertir", "bool", False, "Invert"),
     ]
     SRC = """uniform vec3 uK; uniform float uT, uS, uD; uniform int uModo, uInv; out vec4 fragColor;
 vec2 cbcr(vec3 c){ return vec2(-0.1687*c.r - 0.3313*c.g + 0.5*c.b, 0.5*c.r - 0.4187*c.g - 0.0813*c.b); }
@@ -496,17 +505,19 @@ void main(){ vec4 c = texture(sTD2DInputs[0], vUV.st); vec3 rgb = c.a > 1e-5 ? c
 
 MODOS_COMP = ["sobre", "suma", "multiplicar", "pantalla", "diferencia", "resta", "aclarar", "oscurecer",
               "superponer", "mezcla"]
+MODOS_COMP_EN = ["over", "add", "multiply", "screen", "difference", "subtract", "lighten", "darken", "overlay", "mix"]
 
 
 @register
 class Composicion(ShaderTOP):
-    TYPE, LABEL, CAT = "top.comp", "Composición", "Combinar"
-    HELP = "Combina el Frente sobre el Fondo con modos de fusión (sobre, suma, multiplicar...)."
-    INPUTS = [("Fondo", TOP), ("Frente", TOP)]
+    TYPE, LABEL, CAT = "top.comp", "Composite", "Compositing"
+    BASE = "comp"
+    HELP = "Layers the Foreground over the Background with blend modes (over, add, multiply...)."
+    INPUTS = [("Background", TOP), ("Foreground", TOP)]
     PARAMS = [
-        P("modo", "menu", "sobre", "Modo", options=MODOS_COMP),
-        P("opacidad", "float", 1.0, "Opacidad frente", 0, 1),
-        P("mezcla", "float", 0.5, "Mezcla (modo mezcla)", 0, 1),
+        P("modo", "menu", "sobre", "Mode", options=MODOS_COMP, option_labels=MODOS_COMP_EN),
+        P("opacidad", "float", 1.0, "Foreground opacity", 0, 1),
+        P("mezcla", "float", 0.5, "Mix (mix mode)", 0, 1),
     ]
     SRC = """uniform int uModo; uniform float uO, uM; out vec4 fragColor;
 void main(){ vec4 A = texture(sTD2DInputs[0], vUV.st); vec4 B = texture(sTD2DInputs[1], vUV.st);
@@ -532,13 +543,14 @@ void main(){ vec4 A = texture(sTD2DInputs[0], vUV.st); vec4 B = texture(sTD2DInp
 
 @register
 class Transformar(ShaderTOP):
-    TYPE, LABEL, CAT = "top.transformar", "Transformar", "Filtros"
-    HELP = "Mover, escalar y rotar la imagen."
-    INPUTS = [("Entrada", TOP)]
+    TYPE, LABEL, CAT = "top.transformar", "Transform", "Filters"
+    BASE = "transform"
+    HELP = "Move, scale and rotate the image."
+    INPUTS = [("Input", TOP)]
     PARAMS = [
-        P("trasladar", "xy", [0, 0], "Trasladar"), P("escala", "xy", [1, 1], "Escala"),
-        P("rotar", "float", 0.0, "Rotar", -180, 180), P("pivote", "xy", [0.5, 0.5], "Pivote"),
-        P("borde", "menu", "transparente", "Borde", options=["transparente", "repetir", "espejo", "estirar"]),
+        P("trasladar", "xy", [0, 0], "Translate"), P("escala", "xy", [1, 1], "Scale"),
+        P("rotar", "float", 0.0, "Rotate", -180, 180), P("pivote", "xy", [0.5, 0.5], "Pivot"),
+        P("borde", "menu", "transparente", "Extend", options=["transparente", "repetir", "espejo", "estirar"], option_labels=["transparent", "repeat", "mirror", "stretch"]),
     ]
     SRC = """uniform vec2 uT, uS, uP; uniform float uR; uniform int uBorde; out vec4 fragColor;
 void main(){ float asp = uTDOutputInfo.res.z/uTDOutputInfo.res.w; vec2 p = vUV.st - uP - uT; p.x *= asp;
@@ -555,13 +567,14 @@ void main(){ float asp = uTDOutputInfo.res.z/uTDOutputInfo.res.w; vec2 p = vUV.s
 
 @register
 class Espejo(ShaderTOP):
-    TYPE, LABEL, CAT = "top.espejo", "Espejo / caleidoscopio", "Filtros"
-    HELP = "Refleja la imagen o la convierte en caleidoscopio."
-    INPUTS = [("Entrada", TOP)]
+    TYPE, LABEL, CAT = "top.espejo", "Mirror / Kaleidoscope", "Filters"
+    BASE = "mirror"
+    HELP = "Mirrors the image or turns it into a kaleidoscope."
+    INPUTS = [("Input", TOP)]
     PARAMS = [
-        P("modo", "menu", "horizontal", "Modo", options=["horizontal", "vertical", "cuatro", "caleidoscopio"]),
-        P("lado", "bool", False, "Invertir lado"), P("segmentos", "int", 6, "Segmentos", 2, 24),
-        P("rotar", "float", 0.0, "Rotar", -180, 180), P("centro", "xy", [0.5, 0.5], "Centro"),
+        P("modo", "menu", "horizontal", "Mode", options=["horizontal", "vertical", "cuatro", "caleidoscopio"], option_labels=["horizontal", "vertical", "four", "kaleidoscope"]),
+        P("lado", "bool", False, "Flip side"), P("segmentos", "int", 6, "Segments", 2, 24),
+        P("rotar", "float", 0.0, "Rotate", -180, 180), P("centro", "xy", [0.5, 0.5], "Center"),
     ]
     SRC = """uniform int uModo, uLado; uniform float uSeg, uRot; uniform vec2 uC; out vec4 fragColor;
 void main(){ vec2 uv = vUV.st; float asp = uTDOutputInfo.res.z/uTDOutputInfo.res.w;
@@ -587,11 +600,12 @@ void main(){ vec2 px = uTDOutputInfo.res.xy; vec4 s = vec4(0.0); float wsum = 0.
 
 @register
 class Desenfoque(TOPBase):
-    TYPE, LABEL, CAT = "top.desenfoque", "Desenfoque (blur)", "Filtros"
-    HELP = "Desenfoque gaussiano."
-    INPUTS = [("Entrada", TOP)]
-    PARAMS = [P("radio", "float", 10.0, "Radio (px)", 0, 100), P("direccion", "menu", "ambas", "Dirección",
-                                                                    options=["ambas", "horizontal", "vertical"])]
+    TYPE, LABEL, CAT = "top.desenfoque", "Blur", "Filters"
+    BASE = "blur"
+    HELP = "Gaussian blur."
+    INPUTS = [("Input", TOP)]
+    PARAMS = [P("radio", "float", 10.0, "Radius (px)", 0, 100), P("direccion", "menu", "ambas", "Direction",
+                                                                    options=["ambas", "horizontal", "vertical"], option_labels=["both", "horizontal", "vertical"])]
 
     def cook(self):
         src = self.input_tex(0)
@@ -634,14 +648,15 @@ void main(){ vec4 c = texture(sTD2DInputs[0], vUV.st); vec3 b = texture(sTD2DInp
 
 @register
 class Bloom(TOPBase):
-    TYPE, LABEL, CAT = "top.bloom", "Bloom (resplandor)", "Filtros"
-    HELP = "Resplandor de las zonas brillantes, en coma flotante (no se quema)."
-    INPUTS = [("Entrada", TOP)]
+    TYPE, LABEL, CAT = "top.bloom", "Bloom", "Filters"
+    BASE = "bloom"
+    HELP = "Glow around bright areas, in floating point (never clips)."
+    INPUTS = [("Input", TOP)]
     PARAMS = [
-        P("umbral", "float", 0.6, "Umbral", 0, 2), P("suavidad", "float", 0.2, "Suavidad", 0, 1),
-        P("intensidad", "float", 1.0, "Intensidad", 0, 5), P("tamano", "int", 6, "Tamaño", 1, 8),
-        P("difusion", "float", 1.0, "Difusión", 0.5, 2), P("tinte", "rgb", [1, 1, 1], "Tinte"),
-        P("solo_bloom", "bool", False, "Ver solo el bloom"),
+        P("umbral", "float", 0.6, "Threshold", 0, 2), P("suavidad", "float", 0.2, "Softness", 0, 1),
+        P("intensidad", "float", 1.0, "Intensity", 0, 5), P("tamano", "int", 6, "Size", 1, 8),
+        P("difusion", "float", 1.0, "Spread", 0.5, 2), P("tinte", "rgb", [1, 1, 1], "Tint"),
+        P("solo_bloom", "bool", False, "Bloom only"),
     ]
 
     def cook(self):
@@ -698,13 +713,14 @@ void main(){ vec2 uv = vUV.st; vec2 px = uTDOutputInfo.res.xy;
 
 @register
 class RGBRetraso(TOPBase):
-    TYPE, LABEL, CAT = "top.rgbdelay", "RGB Delay", "Filtros"
-    HELP = "Separa los canales rojo y azul en el tiempo y en el espacio."
-    INPUTS = [("Entrada", TOP)]
+    TYPE, LABEL, CAT = "top.rgbdelay", "RGB Delay", "Filters"
+    BASE = "rgbdelay"
+    HELP = "Splits the red and blue channels in time and space."
+    INPUTS = [("Input", TOP)]
     PARAMS = [
-        P("retraso", "int", 4, "Retraso (cuadros)", 0, 15),
-        P("desp_rojo", "xy", [6, 0], "Desplazar rojo (px)"), P("desp_azul", "xy", [-6, 0], "Desplazar azul (px)"),
-        P("mezcla", "float", 1.0, "Mezcla", 0, 1),
+        P("retraso", "int", 4, "Delay (frames)", 0, 15),
+        P("desp_rojo", "xy", [6, 0], "Red offset (px)"), P("desp_azul", "xy", [-6, 0], "Blue offset (px)"),
+        P("mezcla", "float", 1.0, "Mix", 0, 1),
     ]
 
     def __init__(self, *a):
@@ -754,15 +770,17 @@ void main(){ float asp = uTDOutputInfo.res.z/uTDOutputInfo.res.w; vec2 p = vUV.s
 
 @register
 class Feedback(TOPBase):
-    TYPE, LABEL, CAT = "top.feedback", "Feedback", "Combinar"
-    HELP = ("Devuelve el cuadro anterior de lo que le conectes. Úsalo dentro de un bucle: "
-            "Composición(Fondo=video, Frente=feedback) → feedback. Trae zoom, giro y decaimiento integrados.")
-    INPUTS = [("Fuente (cuadro anterior)", TOP)]
+    TYPE, LABEL, CAT = "top.feedback", "Feedback", "Compositing"
+    BASE = "feedback"
+    HELP = ("Outputs the previous frame of whatever you connect. Use it in a loop: "
+            "Composite(Background=video, Foreground=feedback) -> feedback. "
+            "Zoom, rotation and decay built in.")
+    INPUTS = [("Source (previous frame)", TOP)]
     COOK_INPUTS = False
     PARAMS = [
-        P("decaimiento", "float", 0.92, "Decaimiento", 0, 1.0), P("zoom", "float", 1.01, "Zoom", 0.8, 1.2),
-        P("rotar", "float", 0.0, "Rotar (°/cuadro)", -10, 10), P("desplazar", "xy", [0, 0], "Desplazar"),
-        P("tinte", "rgb", [1, 1, 1], "Tinte"), P("reiniciar", "button", None, "Reiniciar"),
+        P("decaimiento", "float", 0.92, "Decay", 0, 1.0), P("zoom", "float", 1.01, "Zoom", 0.8, 1.2),
+        P("rotar", "float", 0.0, "Rotate (deg/frame)", -10, 10), P("desplazar", "xy", [0, 0], "Offset"),
+        P("tinte", "rgb", [1, 1, 1], "Tint"), P("reiniciar", "button", None, "Reset"),
     ]
 
     def on_button(self, name):
@@ -792,12 +810,13 @@ class Feedback(TOPBase):
 
 @register
 class Bordes(ShaderTOP):
-    TYPE, LABEL, CAT = "top.bordes", "Bordes (edge)", "Filtros"
-    HELP = "Detecta contornos."
-    INPUTS = [("Entrada", TOP)]
-    PARAMS = [P("fuerza", "float", 2.0, "Fuerza", 0, 10), P("grosor", "float", 1.0, "Grosor", 0.5, 5),
+    TYPE, LABEL, CAT = "top.bordes", "Edge", "Filters"
+    BASE = "edge"
+    HELP = "Detects outlines."
+    INPUTS = [("Input", TOP)]
+    PARAMS = [P("fuerza", "float", 2.0, "Strength", 0, 10), P("grosor", "float", 1.0, "Width", 0.5, 5),
               P("color", "rgb", [1, 1, 1], "Color"),
-              P("mezcla", "float", 0.0, "Sobre original", 0, 1)]
+              P("mezcla", "float", 0.0, "Over original", 0, 1)]
     SRC = """uniform float uF, uG, uM; uniform vec3 uCol; out vec4 fragColor;
 float L(vec2 o){ return sf_luma(texture(sTD2DInputs[0], vUV.st + o*uTDOutputInfo.res.xy*uG).rgb); }
 void main(){ float gx = -L(vec2(-1,-1)) - 2.0*L(vec2(-1,0)) - L(vec2(-1,1)) + L(vec2(1,-1)) + 2.0*L(vec2(1,0)) + L(vec2(1,1));
@@ -811,11 +830,12 @@ void main(){ float gx = -L(vec2(-1,-1)) - 2.0*L(vec2(-1,0)) - L(vec2(-1,1)) + L(
 
 @register
 class Desplazar(ShaderTOP):
-    TYPE, LABEL, CAT = "top.desplazar", "Desplazar (displace)", "Filtros"
-    HELP = "Deforma la Fuente usando los canales rojo/verde del Mapa."
-    INPUTS = [("Fuente", TOP), ("Mapa", TOP)]
-    PARAMS = [P("cantidad", "float", 0.1, "Cantidad", -1, 1), P("centrado", "bool", True, "Mapa centrado en 0.5"),
-              P("borde", "menu", "espejo", "Borde", options=["espejo", "repetir", "estirar"])]
+    TYPE, LABEL, CAT = "top.desplazar", "Displace", "Filters"
+    BASE = "displace"
+    HELP = "Warps the Source using the red/green channels of the Map."
+    INPUTS = [("Source", TOP), ("Map", TOP)]
+    PARAMS = [P("cantidad", "float", 0.1, "Amount", -1, 1), P("centrado", "bool", True, "Map centered at 0.5"),
+              P("borde", "menu", "espejo", "Extend", options=["espejo", "repetir", "estirar"], option_labels=["mirror", "repeat", "stretch"])]
     SRC = """uniform float uA; uniform int uCen, uBorde; out vec4 fragColor;
 void main(){ vec2 m = texture(sTD2DInputs[1], vUV.st).rg; if(uCen==1) m -= 0.5; vec2 p = vUV.st + m*uA;
  if(uBorde==0) p = 1.0 - abs(mod(p, 2.0) - 1.0); else if(uBorde==1) p = fract(p); else p = clamp(p, 0.0, 1.0);
@@ -827,11 +847,12 @@ void main(){ vec2 m = texture(sTD2DInputs[1], vUV.st).rg; if(uCen==1) m -= 0.5; 
 
 @register
 class Lookup(ShaderTOP):
-    TYPE, LABEL, CAT = "top.lookup", "Lookup (colorear)", "Filtros"
-    HELP = "Pinta la imagen según su brillo usando una Rampa conectada o dos colores."
-    INPUTS = [("Entrada", TOP), ("Rampa", TOP)]
-    PARAMS = [P("oscuro", "rgb", [0.05, 0.0, 0.2], "Color oscuro"), P("claro", "rgb", [1.0, 0.8, 0.3], "Color claro"),
-              P("contraste", "float", 1.0, "Contraste", 0, 4), P("desplazar", "float", 0.0, "Desplazar", -1, 1)]
+    TYPE, LABEL, CAT = "top.lookup", "Lookup", "Filters"
+    BASE = "lookup"
+    HELP = "Colors the image by its brightness using a connected Ramp or two colors."
+    INPUTS = [("Input", TOP), ("Ramp", TOP)]
+    PARAMS = [P("oscuro", "rgb", [0.05, 0.0, 0.2], "Dark color"), P("claro", "rgb", [1.0, 0.8, 0.3], "Light color"),
+              P("contraste", "float", 1.0, "Contrast", 0, 4), P("desplazar", "float", 0.0, "Offset", -1, 1)]
     SRC = """uniform vec3 uA, uB; uniform float uC, uD; uniform int uTieneRampa; out vec4 fragColor;
 void main(){ vec4 c = texture(sTD2DInputs[0], vUV.st); float l = sf_luma(c.a > 1e-5 ? c.rgb/c.a : c.rgb);
  l = clamp((l - 0.5)*uC + 0.5 + uD, 0.0, 1.0);
@@ -844,15 +865,17 @@ void main(){ vec4 c = texture(sTD2DInputs[0], vUV.st); float l = sf_luma(c.a > 1
 
 
 CANALES = ["rojo", "verde", "azul", "alfa", "luma", "0", "1"]
+CANALES_EN = ["red", "green", "blue", "alpha", "luma", "0", "1"]
 
 
 @register
 class Canales(ShaderTOP):
-    TYPE, LABEL, CAT = "top.canales", "Canales (reorder)", "Filtros"
-    HELP = "Reordena o reemplaza los canales RGBA."
-    INPUTS = [("Entrada", TOP)]
-    PARAMS = [P("r", "menu", "rojo", "Rojo ←", options=CANALES), P("g", "menu", "verde", "Verde ←", options=CANALES),
-              P("b", "menu", "azul", "Azul ←", options=CANALES), P("a", "menu", "alfa", "Alfa ←", options=CANALES)]
+    TYPE, LABEL, CAT = "top.canales", "Reorder", "Filters"
+    BASE = "reorder"
+    HELP = "Reorders or replaces the RGBA channels."
+    INPUTS = [("Input", TOP)]
+    PARAMS = [P("r", "menu", "rojo", "Red <-", options=CANALES, option_labels=CANALES_EN), P("g", "menu", "verde", "Green <-", options=CANALES, option_labels=CANALES_EN),
+              P("b", "menu", "azul", "Blue <-", options=CANALES, option_labels=CANALES_EN), P("a", "menu", "alfa", "Alpha <-", options=CANALES, option_labels=CANALES_EN)]
     SRC = """uniform ivec4 uSel; out vec4 fragColor;
 float pick(vec4 c, int i){ return i==0?c.r: i==1?c.g: i==2?c.b: i==3?c.a: i==4?sf_luma(c.rgb): i==5?0.0: 1.0; }
 void main(){ vec4 c = texture(sTD2DInputs[0], vUV.st);
@@ -865,10 +888,11 @@ void main(){ vec4 c = texture(sTD2DInputs[0], vUV.st);
 # ======================================================================= utilidades
 @register
 class Selector(TOPBase):
-    TYPE, LABEL, CAT = "top.selector", "Selector (switch)", "Combinar"
-    HELP = "Elige una de sus entradas por índice (se puede animar con una expresión)."
+    TYPE, LABEL, CAT = "top.selector", "Switch", "Compositing"
+    BASE = "switch"
+    HELP = "Picks one of its inputs by index (can be animated with an expression)."
     INPUTS = [("0", TOP), ("1", TOP), ("2", TOP), ("3", TOP)]
-    PARAMS = [P("indice", "int", 0, "Índice", 0, 3)]
+    PARAMS = [P("indice", "int", 0, "Index", 0, 3)]
 
     def cook(self):
         pass
@@ -880,9 +904,10 @@ class Selector(TOPBase):
 
 @register
 class Null(TOPBase):
-    TYPE, LABEL, CAT = "top.null", "Null", "Salida"
-    HELP = "Pasa la imagen sin cambios (punto de referencia)."
-    INPUTS = [("Entrada", TOP)]
+    TYPE, LABEL, CAT = "top.null", "Null", "Output"
+    BASE = "null"
+    HELP = "Passes the image through unchanged (a reference point)."
+    INPUTS = [("Input", TOP)]
 
     def output_tex(self):
         return self.input_tex(0)
@@ -890,10 +915,11 @@ class Null(TOPBase):
 
 @register
 class Salida(TOPBase):
-    TYPE, LABEL, CAT = "top.salida", "Salida (out)", "Salida"
-    HELP = "Lo que llega aquí va al proyector y a la exportación. 'Pantalla' elige a qué salida va."
-    INPUTS = [("Entrada", TOP)]
-    PARAMS = [P("pantalla", "int", 1, "Pantalla", 1, 4)]
+    TYPE, LABEL, CAT = "top.salida", "Out", "Output"
+    BASE = "out"
+    HELP = "Whatever reaches this node goes to the projector and to export. 'Screen' picks which output."
+    INPUTS = [("Input", TOP)]
+    PARAMS = [P("pantalla", "int", 1, "Screen", 1, 4)]
 
     def output_tex(self):
         return self.input_tex(0)
@@ -916,12 +942,13 @@ void main(){
 
 @register
 class GLSL(TOPBase):
-    TYPE, LABEL, CAT = "top.glsl", "GLSL", "Código"
-    HELP = "Shader de píxel propio. Pega tus GLSL de TouchDesigner casi sin cambios."
-    INPUTS = [("Entrada 0", TOP), ("Entrada 1", TOP), ("Entrada 2", TOP), ("Código DAT", DAT)]
-    PARAMS = [P("codigo", "code", GLSL_DEFAULT, "Código")] + [
-        x for i in range(1, 5) for x in (P(f"n{i}", "str", f"u{i}", f"Nombre {i}", page="Uniforms"),
-                                         P(f"v{i}", "xyzw", [1.0, 0.0, 0.0, 0.0], f"Valor {i}", -10, 10, page="Uniforms"))]
+    TYPE, LABEL, CAT = "top.glsl", "GLSL", "Code"
+    BASE = "glsl"
+    HELP = "Your own pixel shader. Paste your TouchDesigner GLSL almost unchanged."
+    INPUTS = [("Input 0", TOP), ("Input 1", TOP), ("Input 2", TOP), ("Code DAT", DAT)]
+    PARAMS = [P("codigo", "code", GLSL_DEFAULT, "Code")] + [
+        x for i in range(1, 5) for x in (P(f"n{i}", "str", f"u{i}", f"Name {i}", page="Uniforms"),
+                                         P(f"v{i}", "xyzw", [1.0, 0.0, 0.0, 0.0], f"Value {i}", -10, 10, page="Uniforms"))]
 
     def cook(self):
         dat = self.inp(3)

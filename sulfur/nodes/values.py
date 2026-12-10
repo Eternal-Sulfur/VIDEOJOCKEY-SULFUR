@@ -6,7 +6,7 @@ from ..engine.core import Node, P, register, VAL, TOP, DAT, _ruido1d
 
 class ValBase(Node):
     OUT = VAL
-    CAT = "Valores"
+    CAT = "Values"
     NAMES = ["v"]
 
     def __init__(self, *a):
@@ -28,27 +28,30 @@ class ValBase(Node):
 
 @register
 class ConstanteV(ValBase):
-    TYPE, LABEL = "val.constante", "Constante"
-    HELP = "Cuatro valores fijos (o expresiones)."
+    TYPE, LABEL = "val.constante", "Constant"
+    BASE = "constant"
+    HELP = "Four fixed values (or expressions)."
     NAMES = ["v1", "v2", "v3", "v4"]
-    PARAMS = [P(f"v{i}", "float", 0.0, f"Valor {i}", -1, 1) for i in range(1, 5)]
+    PARAMS = [P(f"v{i}", "float", 0.0, f"Value {i}", -1, 1) for i in range(1, 5)]
 
     def cook(self):
         self.ch = [float(self.p(f"v{i}")) for i in range(1, 5)]
 
 
 FORMAS = ["seno", "triángulo", "cuadrada", "sierra", "pulso"]
+FORMAS_EN = ["sine", "triangle", "square", "saw", "pulse"]
 
 
 @register
 class LFO(ValBase):
     TYPE, LABEL = "val.lfo", "LFO"
-    HELP = "Oscilador de baja frecuencia: seno, triángulo, cuadrada, sierra o pulso."
+    BASE = "lfo"
+    HELP = "Low frequency oscillator: sine, triangle, square, saw or pulse."
     NAMES = ["lfo"]
     PARAMS = [
-        P("forma", "menu", "seno", "Forma", options=FORMAS), P("frecuencia", "float", 0.5, "Frecuencia (Hz)", 0, 10),
-        P("amplitud", "float", 1.0, "Amplitud", 0, 5), P("offset", "float", 0.0, "Offset", -5, 5),
-        P("fase", "float", 0.0, "Fase", 0, 1), P("ancho", "float", 0.1, "Ancho de pulso", 0.01, 1),
+        P("forma", "menu", "seno", "Waveform", options=FORMAS, option_labels=FORMAS_EN), P("frecuencia", "float", 0.5, "Frequency (Hz)", 0, 10),
+        P("amplitud", "float", 1.0, "Amplitude", 0, 5), P("offset", "float", 0.0, "Offset", -5, 5),
+        P("fase", "float", 0.0, "Phase", 0, 1), P("ancho", "float", 0.1, "Pulse width", 0.01, 1),
         P("bipolar", "bool", True, "Bipolar (-1..1)"),
     ]
 
@@ -77,12 +80,13 @@ class LFO(ValBase):
 
 @register
 class RuidoV(ValBase):
-    TYPE, LABEL = "val.ruido", "Ruido (valor)"
-    HELP = "Valor aleatorio suave que cambia en el tiempo."
+    TYPE, LABEL = "val.ruido", "Noise"
+    BASE = "noise"
+    HELP = "A smooth random value that changes over time."
     NAMES = ["noise"]
-    PARAMS = [P("frecuencia", "float", 0.5, "Frecuencia", 0, 10), P("amplitud", "float", 1.0, "Amplitud", 0, 5),
-              P("offset", "float", 0.0, "Offset", -5, 5), P("octavas", "int", 2, "Octavas", 1, 6),
-              P("semilla", "int", 1, "Semilla", 0, 999), P("canales", "int", 1, "Canales", 1, 8)]
+    PARAMS = [P("frecuencia", "float", 0.5, "Frequency", 0, 10), P("amplitud", "float", 1.0, "Amplitude", 0, 5),
+              P("offset", "float", 0.0, "Offset", -5, 5), P("octavas", "int", 2, "Octaves", 1, 6),
+              P("semilla", "int", 1, "Seed", 0, 999), P("canales", "int", 1, "Channels", 1, 8)]
 
     def cook(self):
         t = self.graph.t * self.p("frecuencia")
@@ -99,21 +103,23 @@ class RuidoV(ValBase):
 
 
 OPS = ["suma", "resta", "multiplicar", "dividir", "máximo", "mínimo", "potencia", "solo A"]
+OPS_EN = ["add", "subtract", "multiply", "divide", "maximum", "minimum", "power", "A only"]
 
 
 @register
 class Math(ValBase):
     TYPE, LABEL = "val.math", "Math"
-    HELP = "Opera A con B, y luego reescala: (x + pre) × ganancia + post, o de un rango a otro."
+    BASE = "math"
+    HELP = "Combines A with B, then rescales: (x + pre) * gain + post, or from one range to another."
     INPUTS = [("A", VAL), ("B", VAL)]
     NAMES = ["m"]
     PARAMS = [
-        P("op", "menu", "solo A", "Operación", options=OPS),
-        P("pre", "float", 0.0, "Sumar antes", -5, 5), P("ganancia", "float", 1.0, "Multiplicar", -10, 10),
-        P("post", "float", 0.0, "Sumar después", -5, 5),
-        P("usar_rango", "bool", False, "Mapear rango", page="Rango"),
-        P("de", "xy", [0, 1], "De (mín, máx)", page="Rango"), P("a", "xy", [0, 1], "A (mín, máx)", page="Rango"),
-        P("recortar", "bool", False, "Recortar al rango", page="Rango"),
+        P("op", "menu", "solo A", "Operation", options=OPS, option_labels=OPS_EN),
+        P("pre", "float", 0.0, "Pre add", -5, 5), P("ganancia", "float", 1.0, "Gain", -10, 10),
+        P("post", "float", 0.0, "Post add", -5, 5),
+        P("usar_rango", "bool", False, "Remap range", page="Range"),
+        P("de", "xy", [0, 1], "From (min, max)", page="Range"), P("a", "xy", [0, 1], "To (min, max)", page="Range"),
+        P("recortar", "bool", False, "Clamp to range", page="Range"),
     ]
 
     def cook(self):
@@ -139,10 +145,11 @@ class Math(ValBase):
 
 @register
 class Tiempo(ValBase):
-    TYPE, LABEL = "val.tiempo", "Tiempo / BPM"
-    HELP = "Segundos, cuadro y pulso al tempo (bpm)."
+    TYPE, LABEL = "val.tiempo", "Time / BPM"
+    BASE = "time"
+    HELP = "Seconds, frame and pulse at a tempo (bpm)."
     NAMES = ["seconds", "frame", "pulse", "beat", "bar"]
-    PARAMS = [P("bpm", "float", 120.0, "BPM", 40, 220), P("tiempos", "int", 4, "Tiempos por compás", 1, 16)]
+    PARAMS = [P("bpm", "float", 120.0, "BPM", 40, 220), P("tiempos", "int", 4, "Beats per bar", 1, 16)]
 
     def cook(self):
         t = self.graph.t
@@ -152,13 +159,14 @@ class Tiempo(ValBase):
 
 @register
 class Contador(ValBase):
-    TYPE, LABEL = "val.contador", "Contador"
-    HELP = "Cuenta cada vez que la entrada (o la tecla) pasa de 0 a 1."
-    INPUTS = [("Disparo", VAL)]
+    TYPE, LABEL = "val.contador", "Count"
+    BASE = "count"
+    HELP = "Counts every time the input (or the key) goes from 0 to 1."
+    INPUTS = [("Trigger", VAL)]
     NAMES = ["count"]
-    PARAMS = [P("tecla", "str", "", "Tecla de disparo"), P("paso", "float", 1.0, "Paso", -10, 10),
-              P("limite", "menu", "sin límite", "Límite", options=["sin límite", "bucle", "detener"]),
-              P("maximo", "float", 8.0, "Máximo", 1, 100), P("reiniciar", "button", None, "Reiniciar")]
+    PARAMS = [P("tecla", "str", "", "Trigger key"), P("paso", "float", 1.0, "Step", -10, 10),
+              P("limite", "menu", "sin límite", "Limit", options=["sin límite", "bucle", "detener"], option_labels=["no limit", "loop", "stop"]),
+              P("maximo", "float", 8.0, "Max", 1, 100), P("reiniciar", "button", None, "Reset")]
 
     def __init__(self, *a):
         super().__init__(*a)
@@ -185,11 +193,12 @@ class Contador(ValBase):
 
 @register
 class Velocidad(ValBase):
-    TYPE, LABEL = "val.velocidad", "Velocidad (speed)"
-    HELP = "Acumula: suma la entrada (o 'valor') por segundo. Útil para girar o avanzar sin saltos."
-    INPUTS = [("Entrada", VAL)]
+    TYPE, LABEL = "val.velocidad", "Speed"
+    BASE = "speed"
+    HELP = "Accumulates: adds the input (or 'value') per second. Great for smooth spinning."
+    INPUTS = [("Input", VAL)]
     NAMES = ["s"]
-    PARAMS = [P("valor", "float", 1.0, "Valor/seg (sin entrada)", -10, 10), P("reiniciar", "button", None, "Reiniciar")]
+    PARAMS = [P("valor", "float", 1.0, "Value/sec (no input)", -10, 10), P("reiniciar", "button", None, "Reset")]
 
     def __init__(self, *a):
         super().__init__(*a)
@@ -208,11 +217,12 @@ class Velocidad(ValBase):
 
 @register
 class Lag(ValBase):
-    TYPE, LABEL = "val.lag", "Lag (suavizar)"
-    HELP = "Suaviza los cambios bruscos, con tiempos de subida y bajada."
-    INPUTS = [("Entrada", VAL)]
+    TYPE, LABEL = "val.lag", "Lag"
+    BASE = "lag"
+    HELP = "Smooths sudden changes, with rise and fall times."
+    INPUTS = [("Input", VAL)]
     NAMES = ["lag"]
-    PARAMS = [P("subida", "float", 0.2, "Subida (s)", 0, 5), P("bajada", "float", 0.5, "Bajada (s)", 0, 5)]
+    PARAMS = [P("subida", "float", 0.2, "Rise (s)", 0, 5), P("bajada", "float", 0.5, "Fall (s)", 0, 5)]
 
     def cook(self):
         c = self.in_chans(0) or [0.0]
@@ -229,12 +239,13 @@ class Lag(ValBase):
 
 @register
 class Limite(ValBase):
-    TYPE, LABEL = "val.limite", "Límite"
-    HELP = "Recorta, repite en bucle o rebota la entrada entre mínimo y máximo."
-    INPUTS = [("Entrada", VAL)]
+    TYPE, LABEL = "val.limite", "Limit"
+    BASE = "limit"
+    HELP = "Clamps, loops or bounces the input between min and max."
+    INPUTS = [("Input", VAL)]
     NAMES = ["l"]
-    PARAMS = [P("modo", "menu", "recortar", "Modo", options=["recortar", "bucle", "zigzag"]),
-              P("minimo", "float", 0.0, "Mínimo", -10, 10), P("maximo", "float", 1.0, "Máximo", -10, 10)]
+    PARAMS = [P("modo", "menu", "recortar", "Mode", options=["recortar", "bucle", "zigzag"], option_labels=["clamp", "loop", "zigzag"]),
+              P("minimo", "float", 0.0, "Min", -10, 10), P("maximo", "float", 1.0, "Max", -10, 10)]
 
     def cook(self):
         a, b = self.p("minimo"), self.p("maximo")
@@ -255,10 +266,11 @@ class Limite(ValBase):
 
 @register
 class Teclado(ValBase):
-    TYPE, LABEL = "val.teclado", "Teclado"
-    HELP = "Un canal por tecla (letras, números, space, up, down, left, right)."
-    PARAMS = [P("teclas", "str", "a s d f", "Teclas"),
-              P("modo", "menu", "mantener", "Modo", options=["mantener", "alternar", "pulso"])]
+    TYPE, LABEL = "val.teclado", "Keyboard In"
+    BASE = "keyboard"
+    HELP = "One channel per key (letters, numbers, space, up, down, left, right)."
+    PARAMS = [P("teclas", "str", "a s d f", "Keys"),
+              P("modo", "menu", "mantener", "Mode", options=["mantener", "alternar", "pulso"], option_labels=["hold", "toggle", "pulse"])]
 
     def __init__(self, *a):
         super().__init__(*a)
@@ -288,9 +300,10 @@ class Teclado(ValBase):
 
 @register
 class Analizar(ValBase):
-    TYPE, LABEL = "val.analizar", "Analizar imagen"
-    HELP = "Brillo promedio y color promedio de una imagen (para que el video controle parámetros)."
-    INPUTS = [("Imagen", TOP)]
+    TYPE, LABEL = "val.analizar", "Analyze"
+    BASE = "analyze"
+    HELP = "Average brightness and color of an image (so video can drive parameters)."
+    INPUTS = [("Image", TOP)]
     NAMES = ["luma", "r", "g", "b", "alpha"]
 
     def cook(self):
@@ -314,7 +327,7 @@ class Analizar(ValBase):
 # ======================================================================= DAT
 class DatBase(Node):
     OUT = DAT
-    CAT = "Datos"
+    CAT = "Data"
     TIME_DEPENDENT = False
 
     def text(self):
@@ -323,9 +336,10 @@ class DatBase(Node):
 
 @register
 class TextoDAT(DatBase):
-    TYPE, LABEL = "dat.texto", "Texto DAT"
-    HELP = "Texto libre: para el nodo Texto, para shaders GLSL o notas."
-    PARAMS = [P("texto", "code", "", "Contenido")]
+    TYPE, LABEL = "dat.texto", "Text DAT"
+    BASE = "textdat"
+    HELP = "Free text: for the Text node, GLSL shaders or notes."
+    PARAMS = [P("texto", "code", "", "Contents")]
 
     def text(self):
         return str(self.p("texto"))
@@ -333,9 +347,10 @@ class TextoDAT(DatBase):
 
 @register
 class TablaDAT(DatBase):
-    TYPE, LABEL = "dat.tabla", "Tabla DAT"
-    HELP = "Tabla separada por comas. En expresiones: op('tabla1')[fila, columna]."
-    PARAMS = [P("texto", "code", "nombre,valor\nvelocidad,0.5\ncolor,1", "Filas (CSV)")]
+    TYPE, LABEL = "dat.tabla", "Table DAT"
+    BASE = "table"
+    HELP = "Comma separated table. In expressions: op('table1')[row, col]."
+    PARAMS = [P("texto", "code", "nombre,valor\nvelocidad,0.5\ncolor,1", "Rows (CSV)")]
 
     def rows(self):
         return [[c.strip() for c in ln.split(",")] for ln in str(self.p("texto")).splitlines() if ln.strip()]
