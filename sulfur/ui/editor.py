@@ -1,0 +1,447 @@
+"""SULFUR - Node editor canvas: nodes, pins, wires, selection, copy/paste and context menus.
+
+Popups are drawn OUTSIDE ed.begin/ed.end (see disparadores_menus / ventanas_editor); inside the
+canvas they would be drawn with the canvas zoom."""
+import json, time
+from imgui_bundle import imgui_node_editor as ed, imgui
+from ..engine.core import DAT, FAMILIA_COLOR, GEO, PRT, TOP, VAL, acepta
+from .comun import ACENTO, ImVec2, ImVec4, col4, pin_in, pin_out
+
+
+class EditorMixin:
+    # --- copiar / pegar / duplicar --------------------------------------
+    def seleccion(self):
+        ids = [x.id() for x in ed.get_selected_nodes()]
+        return [self.graph.nodes[i] for i in ids if i in self.graph.nodes]
+
+    def copiar(self, nodos):
+        if not nodos:
+            return
+        ids = {n.id for n in nodos}
+        datos = [n.to_dict() for n in nodos]
+        for d in datos:
+            d["inputs"] = [s if s in ids else None for s in d["inputs"]]
+        self.copiado = datos
+        self.aviso(f"Copied: {len(datos)} node(s)")
+
+    def pegar(self, datos, pos=None):
+        if not datos:
+            return
+        if isinstance(datos, dict):
+            datos = [datos]
+        x0 = min(d["pos"][0] for d in datos)
+        y0 = min(d["pos"][1] for d in datos)
+        if pos is None:
+            pos = getattr(self, "_mouse_canvas", None) or getattr(self, "_centro", (0, 0))
+        mapa = {}
+        for d in datos:
+            n = self.graph.add(d["type"], pos=(pos[0] + d["pos"][0] - x0, pos[1] + d["pos"][1] - y0))
+            for k, v in d["params"].items():
+                if k in n.vals:
+                    n.vals[k] = json.loads(json.dumps(v))
+            n.exprs = dict(d.get("exprs", {}))
+            mapa[d["id"]] = n
+            self.pend_pos[n.id] = n.pos
+        for d in datos:
+            n = mapa[d["id"]]
+            for i, sid in enumerate(d["inputs"]):
+                if sid in mapa and i < len(n.inputs):
+                    n.inputs[i] = mapa[sid]
+        self._seleccionar = [n.id for n in mapa.values()]
+        self.selected = list(mapa.values())[0]
+
+    def duplicar(self, nodos):
+        if not isinstance(nodos, list):
+            nodos = [nodos]
+        if not nodos:
+            return
+        ids = {n.id for n in nodos}
+        datos = [n.to_dict() for n in nodos]
+        for d in datos:
+            # al duplicar se conservan también las conexiones que vienen de afuera
+            d["inputs"] = [s for s in d["inputs"]]
+        x0 = min(d["pos"][0] for d in datos)
+        y0 = min(d["pos"][1] for d in datos)
+        self.pegar(datos, (x0 + 40, y0 + 80))
+        nuevos = [self.graph.nodes[i] for i in self._seleccionar]
+        orig = {d["id"]: d for d in datos}
+        for n, d in zip(nuevos, datos):
+            for i, sid in enumerate(d["inputs"]):
+                if sid is not None and sid not in ids and sid in self.graph.nodes and n.inputs[i] is None:
+                    n.inputs[i] = self.graph.nodes[sid]
+
+    # ------------------------------------------------------------- editor de nodos
+    def editor(self):
+        g = self.graph
+        io = imgui.get_io()
+        ed.set_current_editor(self.ed)
+        ed.begin("grafo")
+        _m = ed.get_mouse_pos_on_canvas()
+        self._mouse_canvas = (_m.x, _m.y)
+        for nid in self._borrar_pend:
+            ed.delete_node(ed.NodeId(nid))
+        self._borrar_pend = []
+        W = 150 * self.scale
+        self.pin_pos = {}
+        for n in list(g.nodes.values()):
+            if n.id in self.pend_pos:
+                ed.set_node_position(ed.NodeId(n.id), ImVec2(*self.pend_pos.pop(n.id)))
+            self.dibujar_nodo(n, W)
+        for n in g.nodes.values():
+            for i, src in enumerate(n.inputs):
+                if src is not None:
+                    c = FAMILIA_COLOR.get(src.OUT, (1, 1, 1))
+                    ed.link(ed.LinkId(pin_in(n.id, i)), ed.PinId(pin_out(src.id)), ed.PinId(pin_in(n.id, i)),
+                            col4(c, 0.85), 2.0)
+        self.dibujar_cable_pendiente()
+        self.crear_enlaces()
+        self.borrar()
+        self.atajos_editor()
+        self.disparadores_menus()
+        for n in g.nodes.values():
+            p = ed.get_node_position(ed.NodeId(n.id))
+            n.pos = (p.x, p.y)
+        ed.end()
+        wp, wsz = imgui.get_window_pos(), imgui.get_window_size()
+        self.lineas_crt(wp.x, wp.y, wp.x + wsz.x, wp.y + wsz.y, 0.035)
+        editor_hover = imgui.is_window_hovered(imgui.HoveredFlags_.child_windows |
+                                               imgui.HoveredFlags_.allow_when_blocked_by_active_item)
+        self.cables_click(editor_hover)
+        # selección
+        sel = ed.get_selected_nodes()
+        if getattr(self, "_seleccionar", None):
+            ed.clear_selection()
+            for k, nid in enumerate(self._seleccionar):
+                ed.select_node(ed.NodeId(nid), k > 0)
+            self._seleccionar = None
+        elif sel:
+            self.selected = g.nodes.get(sel[0].id(), self.selected)
+        elif editor_hover and imgui.is_mouse_clicked(0) and not ed.get_hovered_node().id():
+            self.selected = None
+            ed.clear_selection()
+        dc = ed.get_double_clicked_node()
+        if dc.id():
+            self.viewer_lock = g.nodes.get(dc.id())
+        if self.navegar:
+            self.navegar -= 1
+            if self.navegar == 0:
+                ed.navigate_to_content(0.0)
+        if editor_hover and not io.want_text_input and not io.key_ctrl:
+            if imgui.is_key_pressed(imgui.Key.f) or imgui.is_key_pressed(imgui.Key.h):
+                if ed.get_selected_object_count() and imgui.is_key_pressed(imgui.Key.f):
+                    ed.navigate_to_selection(True)
+                else:
+                    ed.navigate_to_content()
+        self.ventanas_editor()
+        ed.set_current_editor(None)
+
+    def atajos_editor(self):
+        """Atajos que trabajan sobre la selección del editor (se llaman dentro del lienzo)."""
+        io = imgui.get_io()
+        if io.want_text_input or imgui.is_any_item_active():
+            return
+        ctrl = io.key_ctrl
+        if imgui.is_key_pressed(imgui.Key.escape, False):
+            if self.wire is not None:
+                self.wire = None
+            else:
+                ed.clear_selection()
+                self.selected = None
+        if not ctrl and (imgui.is_key_pressed(imgui.Key.delete, False) or imgui.is_key_pressed(imgui.Key.backspace, False)):
+            for x in ed.get_selected_nodes():
+                ed.delete_node(x)
+            for x in ed.get_selected_links():
+                ed.delete_link(x)
+        if ctrl and imgui.is_key_pressed(imgui.Key.a, False):
+            for k, n in enumerate(self.graph.nodes.values()):
+                ed.select_node(ed.NodeId(n.id), k > 0)
+        if ctrl and imgui.is_key_pressed(imgui.Key.c, False):
+            self.copiar(self.seleccion())
+        if ctrl and imgui.is_key_pressed(imgui.Key.x, False):
+            sel = self.seleccion()
+            self.copiar(sel)
+            for n in sel:
+                ed.delete_node(ed.NodeId(n.id))
+        if ctrl and imgui.is_key_pressed(imgui.Key.v, False) and self.copiado:
+            self.pegar(self.copiado)
+        if ctrl and imgui.is_key_pressed(imgui.Key.d, False):
+            self.duplicar(self.seleccion())
+
+    def dibujar_pin(self, pid, kind, tipo, linked):
+        ed.begin_pin(ed.PinId(pid), kind)
+        ed.pin_pivot_alignment(ImVec2(0.5, 0.5))
+        ed.pin_pivot_size(ImVec2(0, 0))
+        r = 5 * self.scale
+        tl = imgui.get_cursor_screen_pos()
+        imgui.dummy(ImVec2(2 * r, 2 * r))
+        c = tipo[0] if isinstance(tipo, tuple) else tipo
+        col = imgui.get_color_u32(col4(FAMILIA_COLOR.get(c, (1, 1, 1))))
+        dl = imgui.get_window_draw_list()
+        center = ImVec2(tl.x + r, tl.y + r)
+        self.pin_pos[pid] = center
+        resaltar = self.wire is not None and self.wire["pid"] == pid
+        dl.add_circle(center, r, col, 0, 2.0)
+        if linked or resaltar:
+            dl.add_circle_filled(center, r * (0.8 if resaltar else 0.55), col)
+        ed.end_pin()
+
+    def dibujar_nodo(self, n, W):
+        g = self.graph
+        ed.begin_node(ed.NodeId(n.id))
+        imgui.push_id(n.id)
+        imgui.dummy(ImVec2(W, 0))
+        c = FAMILIA_COLOR.get(n.OUT, (1, 1, 1))
+        imgui.text_colored(col4(c), n.name)
+        imgui.same_line()
+        imgui.text_disabled(n.LABEL.split(" (")[0])
+        if n.error:
+            imgui.same_line()
+            imgui.text_colored(ImVec4(1, 0.35, 0.3, 1), "(!)")
+            if imgui.is_item_hovered():
+                imgui.set_tooltip(n.error)
+        for i, (lab, tipo) in enumerate(n.INPUTS):
+            self.dibujar_pin(pin_in(n.id, i), ed.PinKind.input, tipo, n.inputs[i] is not None)
+            imgui.same_line()
+            src = n.inputs[i]
+            imgui.text_disabled(lab if src is None else f"{lab}: {src.name}")
+        # vista previa
+        if n.OUT == TOP:
+            tex = n.output_tex()
+            w, h = g.res
+            th = W * h / w
+            if th > W * 0.9:
+                tw, th = W * 0.9 * w / h, W * 0.9
+            else:
+                tw = W
+            if tex is not None:
+                imgui.image(imgui.ImTextureRef(tex.glo), ImVec2(tw, th), ImVec2(0, 1), ImVec2(1, 0))
+            else:
+                imgui.dummy(ImVec2(tw, th * 0.3))
+        elif n.OUT == VAL:
+            names = n.channel_names()
+            for k, v in list(zip(names, n.channels()))[:5]:
+                imgui.text(f"{k}: {v: .3f}")
+        elif n.OUT == GEO:
+            m = getattr(n, "mesh", None)
+            imgui.text_disabled(f"{len(m.vertices)} vertices" if m is not None else "no mesh")
+        elif n.OUT == PRT:
+            imgui.text_disabled(f"{getattr(n, 'n', 0):,} particles")
+        elif n.OUT == DAT:
+            t = n.text().splitlines()
+            imgui.text_disabled((t[0][:24] + "...") if t else "(empty)")
+        else:
+            imgui.text_disabled(n.LABEL)
+        imgui.begin_horizontal("salida", ImVec2(W, 0))
+        imgui.spring()
+        if n.cook_ms > 2:
+            imgui.text_disabled(f"{n.cook_ms:.1f} ms")
+        self.dibujar_pin(pin_out(n.id), ed.PinKind.output, n.OUT,
+                         any(src is n for m in g.nodes.values() for src in m.inputs))
+        imgui.end_horizontal()
+        imgui.pop_id()
+        ed.end_node()
+
+    def _pin(self, pid):
+        nid, r = divmod(pid, 64)
+        node = self.graph.nodes.get(nid)
+        if node is None:
+            return None
+        if r == 63:
+            return (node, "out", None)
+        return (node, "in", r - 1)
+
+    def conectar_pines(self, pa, pb):
+        """Conecta dos pines (en cualquier orden). Devuelve True si quedó conectado."""
+        if pa[1] == "in":
+            pa, pb = pb, pa
+        if not (pa[1] == "out" and pb[1] == "in") or pa[0] is pb[0]:
+            return False
+        if not acepta(pb[0].INPUTS[pb[2]][1], pa[0].OUT):
+            self.aviso(f"Incompatible types: {pa[0].OUT} does not fit '{pb[0].INPUTS[pb[2]][0]}'")
+            return False
+        return self.graph.connect(pa[0], pb[0], pb[2])
+
+    # --- cables: arrastrar con clic izquierdo o clic-clic con clic derecho ----
+    def dibujar_cable_pendiente(self):
+        w = self.wire
+        if w is None:
+            return
+        p0 = self.pin_pos.get(w["pid"])
+        if p0 is None:
+            self.wire = None
+            return
+        p1 = ed.get_mouse_pos_on_canvas()
+        dx = max(40.0, abs(p1.x - p0.x) * 0.5)
+        s = 1 if w["kind"] == "out" else -1
+        col = imgui.get_color_u32(ImVec4(*ACENTO))
+        imgui.get_window_draw_list().add_bezier_cubic(p0, ImVec2(p0.x + dx * s, p0.y), ImVec2(p1.x - dx * s, p1.y),
+                                                      p1, col, 2.5)
+
+    def cables_click(self, hover):
+        """Clic derecho en un conector inicia un cable; el siguiente clic (sobre un conector, un nodo
+        o el fondo) lo termina. Clic derecho en una entrada conectada levanta ese cable."""
+        if not hover or imgui.is_popup_open("", imgui.PopupFlags_.any_popup_id):
+            return
+        hp = ed.get_hovered_pin().id()
+        hn = ed.get_hovered_node().id()
+        der, izq = imgui.is_mouse_clicked(1), imgui.is_mouse_clicked(0)
+        if self.wire is None:
+            if der and hp:
+                pp = self._pin(hp)
+                if pp is None:
+                    return
+                node, kind, idx = pp
+                if kind == "in" and node.inputs[idx] is not None:
+                    src = node.inputs[idx]
+                    self.graph.disconnect(node, idx)
+                    self.wire = {"node": src, "kind": "out", "idx": None, "pid": pin_out(src.id)}
+                else:
+                    self.wire = {"node": node, "kind": kind, "idx": idx, "pid": hp}
+                self._cable_t = time.time()
+            return
+        if not (der or izq):
+            return
+        w = self.wire
+        self.wire = None
+        self._cable_t = time.time()
+        origen = (w["node"], w["kind"], w["idx"])
+        if hp and hp != w["pid"]:
+            pp = self._pin(hp)
+            if pp:
+                self.conectar_pines(origen, pp)
+        elif hn and hn != w["node"].id:
+            dst = self.graph.nodes.get(hn)
+            if dst is not None:
+                if w["kind"] == "out":
+                    self.auto_conectar(w["node"], dst)
+                else:
+                    self.conectar_pines(origen, (dst, "out", None))
+        elif not hp and not hn:
+            # en el fondo: abrir el cuadro de nodos y conectar el nuevo
+            self.abrir_dialogo(desde=w["node"] if w["kind"] == "out" else None,
+                               hacia=(w["node"], w["idx"]) if w["kind"] == "in" else None)
+
+    def crear_enlaces(self):
+        if ed.begin_create(ImVec4(*ACENTO), 2.0):
+            a, b = ed.PinId(), ed.PinId()
+            if ed.query_new_link(a, b):
+                pa, pb = self._pin(a.id()), self._pin(b.id())
+                if pa and pb:
+                    if pa[1] == "in":
+                        pa, pb = pb, pa
+                    ok = pa[1] == "out" and pb[1] == "in" and pa[0] is not pb[0]
+                    if ok:
+                        ok = acepta(pb[0].INPUTS[pb[2]][1], pa[0].OUT)
+                    if not ok:
+                        ed.reject_new_item(ImVec4(1, 0.3, 0.3, 1), 2.0)
+                    elif ed.accept_new_item():
+                        self.graph.connect(pa[0], pb[0], pb[2])
+            p = ed.PinId()
+            if ed.query_new_node(p):
+                if ed.accept_new_item():
+                    pp = self._pin(p.id())
+                    hn = ed.get_hovered_node().id()
+                    if pp and hn and hn != pp[0].id and hn in self.graph.nodes:
+                        # soltar sobre el cuerpo de un nodo conecta a su primera entrada libre
+                        dst = self.graph.nodes[hn]
+                        if pp[1] == "out":
+                            self.auto_conectar(pp[0], dst)
+                        else:
+                            self.conectar_pines(pp, (dst, "out", None))
+                    elif pp:
+                        self.abrir_dialogo(desde=pp[0] if pp[1] == "out" else None,
+                                           hacia=(pp[0], pp[2]) if pp[1] == "in" else None)
+            ed.end_create()
+
+    def borrar(self):
+        if ed.begin_delete():
+            lid = ed.LinkId()
+            while ed.query_deleted_link(lid):
+                if ed.accept_deleted_item():
+                    pp = self._pin(lid.id())
+                    if pp and pp[1] == "in":
+                        self.graph.disconnect(pp[0], pp[2])
+            nid = ed.NodeId()
+            while ed.query_deleted_node(nid):
+                if ed.accept_deleted_item():
+                    n = self.graph.nodes.get(nid.id())
+                    if n is not None:
+                        if self.selected is n:
+                            self.selected = None
+                        if self.viewer_lock is n:
+                            self.viewer_lock = None
+                        if self.wire is not None and self.wire["node"] is n:
+                            self.wire = None
+                        self.graph.remove(n)
+        ed.end_delete()
+
+    def disparadores_menus(self):
+        """Se llama dentro del lienzo: detecta qué menú abrir (los menús se dibujan fuera)."""
+        io = imgui.get_io()
+        reciente = time.time() - getattr(self, "_cable_t", 0) < 0.4
+        hover = imgui.is_window_hovered(imgui.HoveredFlags_.child_windows |
+                                        imgui.HoveredFlags_.allow_when_blocked_by_active_item)
+        if self.wire is None and not reciente:
+            if ed.show_background_context_menu():
+                self.abrir_dialogo(pos=ed.get_mouse_pos_on_canvas())
+            nid = ed.NodeId()
+            if ed.show_node_context_menu(nid):
+                self._menu_nodo = self.graph.nodes.get(nid.id())
+                self._abrir_menu = "nodo"
+            lid = ed.LinkId()
+            if ed.show_link_context_menu(lid):
+                self._menu_link = lid.id()
+                self._abrir_menu = "enlace"
+        if hover and imgui.is_key_pressed(imgui.Key.tab, False) and not io.want_text_input \
+                and not imgui.is_any_item_active():
+            w = self.wire
+            self.wire = None
+            self.abrir_dialogo(desde=w["node"] if w and w["kind"] == "out" else None,
+                               hacia=(w["node"], w["idx"]) if w and w["kind"] == "in" else None,
+                               pos=ed.get_mouse_pos_on_canvas())
+        try:
+            ws = imgui.get_window_pos()
+            sz = imgui.get_window_size()
+            c = ed.screen_to_canvas(ImVec2(ws.x + sz.x * 0.4, ws.y + sz.y * 0.4))
+            self._centro = (c.x, c.y)
+        except Exception:
+            pass
+
+    def ventanas_editor(self):
+        s = self.scale
+        if getattr(self, "_abrir_op", False):
+            imgui.open_popup("op_crear")
+            self._abrir_op = False
+        if getattr(self, "_abrir_menu", None):
+            imgui.open_popup(self._abrir_menu)
+            self._abrir_menu = None
+        imgui.set_next_window_size(ImVec2(1080 * s, 0))
+        imgui.set_next_window_bg_alpha(1.0)
+        if imgui.begin_popup("op_crear"):
+            self.dialogo_nodos()
+            imgui.end_popup()
+        imgui.set_next_window_bg_alpha(1.0)
+        if imgui.begin_popup("nodo"):
+            n = getattr(self, "_menu_nodo", None)
+            if n is not None:
+                imgui.text_disabled(n.name)
+                if imgui.menu_item_simple("Pin to viewer"):
+                    self.viewer_lock = n
+                if imgui.menu_item_simple("Duplicate", "Ctrl+D"):
+                    self.duplicar([n])
+                if imgui.menu_item_simple("Copy", "Ctrl+C"):
+                    self.copiar([n])
+                if imgui.menu_item_simple("Disconnect inputs"):
+                    for i in range(len(n.inputs)):
+                        n.inputs[i] = None
+                    self.graph.version += 1
+                if imgui.menu_item_simple("Delete", "Del"):
+                    self._borrar_pend.append(n.id)
+            imgui.end_popup()
+        imgui.set_next_window_bg_alpha(1.0)
+        if imgui.begin_popup("enlace"):
+            if imgui.menu_item_simple("Delete wire"):
+                pp = self._pin(self._menu_link)
+                if pp and pp[1] == "in":
+                    self.graph.disconnect(pp[0], pp[2])
+            imgui.end_popup()

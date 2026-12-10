@@ -23,12 +23,19 @@ def acepta(tipo_entrada, tipo_salida):
 # ---------------------------------------------------------------- parámetros
 class P:
     """Definición de un parámetro.
-    tipos: float int bool menu str text file rgb rgba xyz xy button"""
+    tipos: float int bool menu str text file rgb rgba xyz xy button
+
+    label, page y option_labels son lo que ve el usuario (en inglés).
+    options son los valores internos (en español) que se guardan en los .sulfur: no cambiarlos.
+    option_labels va en el mismo orden que options; si se omite, se muestran los valores tal cual."""
     def __init__(self, name, kind, default=None, label=None, lo=0.0, hi=1.0, options=None,
-                 page="Principal", help="", clamp=False, filetypes=None):
+                 page="Main", help="", clamp=False, filetypes=None, option_labels=None):
         self.name, self.kind, self.default = name, kind, default
         self.label = label or name
         self.lo, self.hi, self.options, self.page, self.help = lo, hi, options or [], page, help
+        self.option_labels = list(option_labels) if option_labels else list(self.options)
+        if len(self.option_labels) != len(self.options):
+            raise ValueError(f"P('{name}'): option_labels needs one label per option")
         self.clamp = clamp
         self.filetypes = filetypes or []
 
