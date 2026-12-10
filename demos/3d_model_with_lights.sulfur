@@ -1,0 +1,268 @@
+{
+ "app": "SULFUR",
+ "version": 1,
+ "res": [
+  1920,
+  1080
+ ],
+ "fps": 60,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "geo.geometria",
+   "name": "model",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "fuente": "toro",
+    "archivo": "",
+    "normalizar": true,
+    "tamano": 2.0,
+    "trasladar": [
+     0,
+     0,
+     0
+    ],
+    "rotar": [
+     0,
+     0,
+     0
+    ],
+    "escala": 1.0,
+    "girar": [
+     25,
+     40,
+     0
+    ],
+    "modo": "sólido",
+    "color": [
+     0.85,
+     0.3,
+     0.15,
+     1
+    ],
+    "emisivo": 0.0,
+    "especular": 0.8,
+    "brillo": 64.0,
+    "tam_punto": 2.0
+   },
+   "exprs": {},
+   "inputs": []
+  },
+  {
+   "id": 2,
+   "type": "geo.particulas",
+   "name": "dust",
+   "pos": [
+    0,
+    260
+   ],
+   "params": {
+    "fuente": "geometría",
+    "cantidad": 60000,
+    "semilla": 1,
+    "profundidad": 0.4,
+    "tam_imagen": 2.0,
+    "umbral": 0.05,
+    "reiniciar": null,
+    "retorno": 60.0,
+    "vibracion": 0.6,
+    "turbulencia": 0.8,
+    "escala_ruido": 1.5,
+    "vel_ruido": 0.3,
+    "viento": [
+     0,
+     0.3,
+     0
+    ],
+    "gravedad": 0.0,
+    "arrastre": 0.8,
+    "desprender": 0.25,
+    "eje": "Y",
+    "desde": 0.0,
+    "suavidad": 0.0,
+    "invertir": false,
+    "vida": 4.0,
+    "dibujo": "puntos",
+    "estela": 8,
+    "cola": 0.15,
+    "tamano": 1.2,
+    "color": [
+     1.0,
+     0.7,
+     0.35
+    ],
+    "color2": [
+     1.0,
+     0.95,
+     0.85
+    ],
+    "opacidad": 0.6,
+    "mezcla": "aditiva",
+    "color_imagen": true,
+    "desvanecer": true
+   },
+   "exprs": {},
+   "inputs": [
+    1,
+    null
+   ]
+  },
+  {
+   "id": 3,
+   "type": "geo.luz",
+   "name": "sun",
+   "pos": [
+    0,
+    520
+   ],
+   "params": {
+    "tipo": "direccional",
+    "color": [
+     1,
+     1,
+     1
+    ],
+    "intensidad": 1.1,
+    "azimut": 40.0,
+    "elevacion": 35.0,
+    "posicion": [
+     2,
+     2,
+     2
+    ]
+   },
+   "exprs": {},
+   "inputs": []
+  },
+  {
+   "id": 4,
+   "type": "geo.luz",
+   "name": "backlight",
+   "pos": [
+    0,
+    680
+   ],
+   "params": {
+    "tipo": "puntual",
+    "color": [
+     0.3,
+     0.5,
+     1.0
+    ],
+    "intensidad": 3.0,
+    "azimut": 35.0,
+    "elevacion": 40.0,
+    "posicion": [
+     -2.5,
+     1.0,
+     -2.0
+    ]
+   },
+   "exprs": {},
+   "inputs": []
+  },
+  {
+   "id": 5,
+   "type": "geo.camara",
+   "name": "camera",
+   "pos": [
+    260,
+    520
+   ],
+   "params": {
+    "distancia": 4.5,
+    "azimut": 0.0,
+    "elevacion": 15.0,
+    "objetivo": [
+     0,
+     0,
+     0
+    ],
+    "girar": 12.0,
+    "fov": 40.0,
+    "cerca": 0.05,
+    "lejos": 200.0
+   },
+   "exprs": {},
+   "inputs": []
+  },
+  {
+   "id": 6,
+   "type": "top.render",
+   "name": "render",
+   "pos": [
+    300,
+    120
+   ],
+   "params": {
+    "fondo": [
+     0.02,
+     0.02,
+     0.03,
+     1
+    ],
+    "ambiente": [
+     0.15,
+     0.15,
+     0.18
+    ],
+    "antialias": true
+   },
+   "exprs": {},
+   "inputs": [
+    1,
+    2,
+    null,
+    null,
+    5,
+    3,
+    4
+   ]
+  },
+  {
+   "id": 7,
+   "type": "top.bloom",
+   "name": "bloom",
+   "pos": [
+    560,
+    120
+   ],
+   "params": {
+    "umbral": 0.7,
+    "suavidad": 0.2,
+    "intensidad": 1.0,
+    "tamano": 6,
+    "difusion": 1.0,
+    "tinte": [
+     1,
+     1,
+     1
+    ],
+    "solo_bloom": false
+   },
+   "exprs": {},
+   "inputs": [
+    6
+   ]
+  },
+  {
+   "id": 8,
+   "type": "top.salida",
+   "name": "out1",
+   "pos": [
+    800,
+    120
+   ],
+   "params": {
+    "pantalla": 1
+   },
+   "exprs": {},
+   "inputs": [
+    7
+   ]
+  }
+ ]
+}

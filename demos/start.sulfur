@@ -1,0 +1,78 @@
+{
+ "app": "SULFUR",
+ "version": 1,
+ "res": [
+  1920,
+  1080
+ ],
+ "fps": 60,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "top.visualizador",
+   "name": "visualizer",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "cambiar_cada": 15.0,
+    "transicion": 2.5,
+    "congelar": false,
+    "receta": "al azar",
+    "velocidad": 1.0,
+    "bpm": 124.0,
+    "pulso": 1.0,
+    "calidad": "completa",
+    "semilla": 0,
+    "siguiente": null
+   },
+   "exprs": {},
+   "inputs": [
+    null
+   ]
+  },
+  {
+   "id": 2,
+   "type": "top.bloom",
+   "name": "glow",
+   "pos": [
+    260,
+    0
+   ],
+   "params": {
+    "umbral": 0.85,
+    "suavidad": 0.2,
+    "intensidad": 0.4,
+    "tamano": 6,
+    "difusion": 1.0,
+    "tinte": [
+     1,
+     1,
+     1
+    ],
+    "solo_bloom": false
+   },
+   "exprs": {},
+   "inputs": [
+    1
+   ]
+  },
+  {
+   "id": 3,
+   "type": "top.salida",
+   "name": "out1",
+   "pos": [
+    520,
+    0
+   ],
+   "params": {
+    "pantalla": 1
+   },
+   "exprs": {},
+   "inputs": [
+    2
+   ]
+  }
+ ]
+}

@@ -1,0 +1,176 @@
+{
+ "app": "SULFUR",
+ "version": 1,
+ "res": [
+  1920,
+  1080
+ ],
+ "fps": 60,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "top.ruido",
+   "name": "noise",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "escala": 4.0,
+    "octavas": 4,
+    "rugosidad": 0.5,
+    "velocidad": 0.2,
+    "amplitud": 1.0,
+    "offset": 0.5,
+    "desplazar": [
+     0,
+     0
+    ],
+    "semilla": 0.0,
+    "color": true
+   },
+   "exprs": {},
+   "inputs": []
+  },
+  {
+   "id": 2,
+   "type": "val.lfo",
+   "name": "lfo",
+   "pos": [
+    0,
+    300
+   ],
+   "params": {
+    "forma": "seno",
+    "frecuencia": 0.2,
+    "amplitud": 0.5,
+    "offset": 1.0,
+    "fase": 0.0,
+    "ancho": 0.1,
+    "bipolar": true
+   },
+   "exprs": {},
+   "inputs": []
+  },
+  {
+   "id": 3,
+   "type": "top.glsl",
+   "name": "my_shader",
+   "pos": [
+    260,
+    0
+   ],
+   "params": {
+    "codigo": "// TouchDesigner-style GLSL: vUV, sTD2DInputs[], uTDOutputInfo and TDOutputSwizzle work the same.\n// uTime is filled in automatically. u1..u4 are set on the Uniforms page.\nuniform float uTime;\nuniform vec4 u1;\nout vec4 fragColor;\nvoid main(){\n    vec2 uv = vUV.st;\n    vec4 c = texture(sTD2DInputs[0], uv);\n    float onda = 0.5 + 0.5*sin(uv.x*20.0*u1.x + uTime*3.0);\n    vec3 col = mix(c.rgb, vec3(uv, 0.5 + 0.5*sin(uTime)), onda*0.5);\n    fragColor = TDOutputSwizzle(vec4(col, 1.0));\n}\n",
+    "n1": "u1",
+    "v1": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "n2": "u2",
+    "v2": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "n3": "u3",
+    "v3": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "n4": "u4",
+    "v4": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "exprs": {
+    "v1": "[op('lfo')[0], 0, 0, 0]"
+   },
+   "inputs": [
+    1,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": 4,
+   "type": "top.texto",
+   "name": "title",
+   "pos": [
+    260,
+    300
+   ],
+   "params": {
+    "texto": "SULFUR",
+    "fuente": "",
+    "tamano": 220.0,
+    "color": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "fondo": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "posicion": [
+     0.5,
+     0.5
+    ],
+    "alinear": "centro",
+    "interlineado": 1.1
+   },
+   "exprs": {},
+   "inputs": [
+    null
+   ]
+  },
+  {
+   "id": 5,
+   "type": "top.comp",
+   "name": "comp",
+   "pos": [
+    520,
+    80
+   ],
+   "params": {
+    "modo": "diferencia",
+    "opacidad": 1.0,
+    "mezcla": 0.5
+   },
+   "exprs": {},
+   "inputs": [
+    3,
+    4
+   ]
+  },
+  {
+   "id": 6,
+   "type": "top.salida",
+   "name": "out1",
+   "pos": [
+    760,
+    80
+   ],
+   "params": {
+    "pantalla": 1
+   },
+   "exprs": {},
+   "inputs": [
+    5
+   ]
+  }
+ ]
+}

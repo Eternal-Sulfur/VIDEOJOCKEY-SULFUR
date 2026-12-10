@@ -1,0 +1,170 @@
+{
+ "app": "SULFUR",
+ "version": 1,
+ "res": [
+  1920,
+  1080
+ ],
+ "fps": 60,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "top.ruido",
+   "name": "noise",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "escala": 2.0,
+    "octavas": 5,
+    "rugosidad": 0.5,
+    "velocidad": 0.35,
+    "amplitud": 1.0,
+    "offset": 0.5,
+    "desplazar": [
+     0,
+     0
+    ],
+    "semilla": 0.0,
+    "color": true
+   },
+   "exprs": {},
+   "inputs": []
+  },
+  {
+   "id": 2,
+   "type": "top.umbral",
+   "name": "cutout",
+   "pos": [
+    240,
+    0
+   ],
+   "params": {
+    "umbral": 0.6,
+    "suavidad": 0.03,
+    "canal": "luma",
+    "salida": "recorte",
+    "invertir": false
+   },
+   "exprs": {},
+   "inputs": [
+    1
+   ]
+  },
+  {
+   "id": 3,
+   "type": "top.feedback",
+   "name": "echo",
+   "pos": [
+    240,
+    320
+   ],
+   "params": {
+    "decaimiento": 0.95,
+    "zoom": 1.015,
+    "rotar": 0.4,
+    "desplazar": [
+     0,
+     0
+    ],
+    "tinte": [
+     1,
+     1,
+     1
+    ],
+    "reiniciar": null
+   },
+   "exprs": {},
+   "inputs": [
+    4
+   ]
+  },
+  {
+   "id": 4,
+   "type": "top.comp",
+   "name": "mix",
+   "pos": [
+    500,
+    120
+   ],
+   "params": {
+    "modo": "sobre",
+    "opacidad": 1.0,
+    "mezcla": 0.5
+   },
+   "exprs": {},
+   "inputs": [
+    3,
+    2
+   ]
+  },
+  {
+   "id": 5,
+   "type": "top.rgbdelay",
+   "name": "rgb",
+   "pos": [
+    740,
+    120
+   ],
+   "params": {
+    "retraso": 3,
+    "desp_rojo": [
+     6,
+     0
+    ],
+    "desp_azul": [
+     -6,
+     0
+    ],
+    "mezcla": 1.0
+   },
+   "exprs": {},
+   "inputs": [
+    4
+   ]
+  },
+  {
+   "id": 6,
+   "type": "top.bloom",
+   "name": "bloom",
+   "pos": [
+    980,
+    120
+   ],
+   "params": {
+    "umbral": 0.5,
+    "suavidad": 0.2,
+    "intensidad": 1.2,
+    "tamano": 6,
+    "difusion": 1.0,
+    "tinte": [
+     1,
+     1,
+     1
+    ],
+    "solo_bloom": false
+   },
+   "exprs": {},
+   "inputs": [
+    5
+   ]
+  },
+  {
+   "id": 7,
+   "type": "top.salida",
+   "name": "out1",
+   "pos": [
+    1220,
+    120
+   ],
+   "params": {
+    "pantalla": 1
+   },
+   "exprs": {},
+   "inputs": [
+    6
+   ]
+  }
+ ]
+}
