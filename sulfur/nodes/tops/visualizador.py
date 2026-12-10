@@ -17,11 +17,11 @@ de Winamp y de muchos de Windows Media Player, tal como la implementa Butterchur
 Las transiciones mezclan los dos visuales con un patrón espacial (radial, plasma o barrido),
 igual que MilkDrop.
 """
-import math, random, time
+import math, random, time, moderngl
 import numpy as np
-import moderngl
-from ..engine.core import P, register, VAL
-from .tops import TOPBase
+from ...engine.core import P, VAL, register
+from ._base import TOPBase
+
 
 # ----------------------------------------------------------------------- índices del preset
 CAMPOS = ["zoom", "zoomexp", "rot", "warp", "warpanim", "warpscale", "cx", "cy", "dx", "dy", "sx", "sy", "decay",
@@ -31,11 +31,19 @@ CAMPOS = ["zoom", "zoomexp", "rot", "warp", "warpanim", "warpscale", "cx", "cy",
           "ssides", "srad", "stex", "salpha", "sorbit", "stexzoom", "sborder", "sspin",
           "echoa", "echoz", "echoo", "gamma", "fshader", "brighten", "darken", "solarize", "invert",
           "emboss", "glow", "huecycle", "sat", "kaleido", "chroma"]
+
+
 IDX = {k: i for i, k in enumerate(CAMPOS)}
+
+
 N = 64
+
+
 DISCRETOS = {"wmode", "wdots", "ssides", "stex", "echoo", "brighten", "darken", "solarize", "invert", "kaleido"}
 
+
 DEFS = "\n".join(f"#define {k.upper()} {i}" for k, i in IDX.items())
+
 
 COMUN = DEFS + """
 uniform float PW[64];   // parámetros continuos interpolados (warp)
@@ -55,6 +63,7 @@ float patron(vec2 uv){
   return clamp(uMix*(1.0 + uAnchoPatron) - v*uAnchoPatron, 0.0, 1.0);
 }
 """
+
 
 WARP_SRC = COMUN + """
 uniform sampler2D sBlur1;
@@ -203,6 +212,7 @@ void main(){
   fragColor = vec4(clamp(ret, 0.0, 1.0), 1.0);   // lienzo saturado 0..1 como el original de 8 bits
 }"""
 
+
 BLUR_SRC = """
 uniform vec2 uDir; out vec4 fragColor;
 void main(){ vec2 px = uTD2DInfos[0].res.xy*uDir; vec2 uv = vUV.st;
@@ -210,6 +220,7 @@ void main(){ vec2 px = uTD2DInfos[0].res.xy*uDir; vec2 uv = vUV.st;
   s += (texture(sTD2DInputs[0], uv + px*1.3846).rgb + texture(sTD2DInputs[0], uv - px*1.3846).rgb)*0.3162;
   s += (texture(sTD2DInputs[0], uv + px*3.2308).rgb + texture(sTD2DInputs[0], uv - px*3.2308).rgb)*0.0703;
   fragColor = vec4(s, 1.0); }"""
+
 
 COMP_SRC = COMUN + """
 uniform sampler2D sBlur1, sBlur2, sBlur3;
@@ -278,6 +289,8 @@ def _base():
 
 RECETAS = ["túnel", "líquido", "remolino", "espejo", "fuego", "ambiente", "plasma", "orgánico", "caleidoscopio",
            "explosión"]
+
+
 RECETAS_EN = ["tunnel", "liquid", "swirl", "mirror", "fire", "ambience", "plasma", "organic", "kaleidoscope", "explosion"]
 
 
@@ -395,6 +408,7 @@ class AudioFalso:
 class Visualizador(TOPBase):
     TYPE, LABEL, CAT = "top.visualizador", "Visualizer (WMP style)", "Generators"
     BASE = "visualizer"
+    ORDER = 430
     HELP = ("Psychedelic visuals that change on their own, built with the same technique as MilkDrop "
             "(Winamp / Windows Media Player): warped feedback, waves, shapes, video echo and color "
             "cycling. Different every time you open it. Connect a value to 'Pulse' to make it beat.")
