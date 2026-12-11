@@ -229,9 +229,9 @@ class _VideoBase(TOPBase):
     def _fit(self, espejo=False):
         fbo = self.target()
         src = getattr(self, "src", None)
-        if src is None:
+        if src is None:                 # sin archivo: transparente (deja ver lo que haya detrás en un Composite)
             fbo.use()
-            self.ctx.clear(0, 0, 0, 1)
+            self.ctx.clear(0, 0, 0, 0)
             return
         modo = ["llenar", "encajar", "estirar"].index(self.p("ajuste"))
         self.gpu.run(self.gpu.program(FIT_SRC), fbo, [src],

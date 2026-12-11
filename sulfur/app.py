@@ -39,6 +39,13 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
             raise RuntimeError("could not create an OpenGL 3.3 window")
         glfw.make_context_current(self.win)
         glfw.swap_interval(1)
+        # arrastrar archivos a la ventana (.sulfur = red de nodos; video/imagen = Movie File In)
+        self._soltados = []             # [(ruta, x, y)] pendientes; los procesa editor.soltar_archivos
+        def _al_soltar(win, rutas):
+            x, y = glfw.get_cursor_pos(win)
+            self._soltados.extend((r, x, y) for r in rutas)
+        self._cb_soltar = _al_soltar    # glfw necesita que la función siga viva
+        glfw.set_drop_callback(self.win, self._cb_soltar)
         self.ctx = moderngl.create_context()
         log.info("GPU: %s | OpenGL %s", self.ctx.info.get("GL_RENDERER"), self.ctx.version_code)
 

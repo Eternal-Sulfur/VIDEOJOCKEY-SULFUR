@@ -52,6 +52,13 @@ class MenusMixin:
                 p = self.dialogo_abrir("Open project", ["SULFUR", "*.sulfur"])
                 if p:
                     self.abrir(p)
+            if imgui.menu_item_simple("Import network...", ""):
+                p = self.dialogo_abrir("Import network (adds its nodes)", ["SULFUR", "*.sulfur"])
+                if p:
+                    self.importar_red(p)
+            if imgui.is_item_hovered():
+                imgui.set_tooltip("Adds the nodes of a .sulfur to this project, already connected.\n"
+                                  "You can also drag a .sulfur, a video or an image onto the window.")
             if imgui.menu_item_simple("Save", "Ctrl+S"):
                 self.guardar()
             if imgui.menu_item_simple("Save as...", "Ctrl+Shift+S"):
