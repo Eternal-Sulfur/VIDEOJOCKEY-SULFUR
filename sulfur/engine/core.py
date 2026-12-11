@@ -1,5 +1,6 @@
 """SULFUR - núcleo: parámetros, nodos, grafo y evaluación."""
 import math, time, random, json, traceback, logging
+from . import animacion
 
 log = logging.getLogger("sulfur")
 
@@ -85,6 +86,7 @@ class Node:
     def __init__(self, graph, nid, name):
         self.graph, self.id, self.name = graph, nid, name
         self.vals, self.exprs = {}, {}
+        self.anims = {}     # parameter animations, Resolume-style (see engine/animacion.py)
         for p in self.PARAMS:
             self.vals[p.name] = list(p.default) if isinstance(p.default, (list, tuple)) else p.default
         self.inputs = [None] * len(self.INPUTS)
@@ -133,6 +135,12 @@ class Node:
                 return v
             except Exception as ex:
                 self.error = f"Expression '{name}': {ex}"
+        a = self.anims.get(name)
+        if a and spec is not None and spec.kind in animacion.TIPOS:
+            try:
+                return animacion.valor(self, spec, a)
+            except Exception as ex:
+                self.error = f"Animation '{name}': {ex}"
         return self.vals.get(name)
 
     def set(self, name, value):
@@ -227,6 +235,7 @@ class Node:
             "id": self.id, "type": self.TYPE, "name": self.name, "pos": list(self.pos),
             "params": {k: v for k, v in self.vals.items()},
             "exprs": {k: v for k, v in self.exprs.items() if v},
+            "anims": {k: dict(v) for k, v in self.anims.items() if v},
             "inputs": [s.id if s is not None else None for s in self.inputs],
         }
 
@@ -250,6 +259,8 @@ class Graph:
         self.fps = 60
         self.t = 0.0
         self.dt = 1 / 60
+        self.bpm = 120.0     # project tempo (BPM Sync animations, `bpm`/`beat` in expressions)
+        self.beat = 0.0      # beats since start; follows BPM changes without jumping
         self.frame = 0
         self.playing = True
         self.offline = False
@@ -328,6 +339,7 @@ class Graph:
             return n
         ns = {
             "op": op, "me": me, "t": self.t, "frame": self.frame, "fps": self.fps,
+            "bpm": self.bpm, "beat": self.beat,
             "math": math, "sin": math.sin, "cos": math.cos, "tan": math.tan, "pi": math.pi,
             "abs": abs, "min": min, "max": max, "round": round, "int": int, "float": float,
             "clamp": lambda x, a, b: max(a, min(b, x)),
@@ -374,6 +386,7 @@ class Graph:
         if self.playing or self.offline:
             self.t += dt
             self.dt = dt
+            self.beat += dt * self.bpm / 60.0
         else:
             self.dt = 0.0
         self.frame += 1
@@ -413,7 +426,7 @@ class Graph:
     # --- guardar / abrir -------------------------------------------------
     def to_dict(self):
         return {
-            "app": "SULFUR", "version": 1, "res": list(self.res), "fps": self.fps,
+            "app": "SULFUR", "version": 1, "res": list(self.res), "fps": self.fps, "bpm": self.bpm,
             "nodes": [n.to_dict() for n in self.nodes.values()],
         }
 
@@ -423,6 +436,7 @@ class Graph:
         self.nodes.clear()
         self.next_id = 1
         self.t = 0.0
+        self.beat = 0.0
         self.frame = 0
         self.version += 1
 
@@ -430,6 +444,7 @@ class Graph:
         self.clear()
         self.res = tuple(d.get("res", (1920, 1080)))
         self.fps = d.get("fps", 60)
+        self.bpm = float(d.get("bpm", 120.0))
         pend = []
         for nd in d["nodes"]:
             if nd["type"] not in REGISTRY:
@@ -441,6 +456,7 @@ class Graph:
                     n.vals[k] = v
             n.on_load(nd.get("params", {}))
             n.exprs = dict(nd.get("exprs", {}))
+            n.anims = {k: dict(v) for k, v in nd.get("anims", {}).items()}
             pend.append((n, nd.get("inputs", [])))
         for n, ins in pend:
             for i, sid in enumerate(ins):
@@ -480,6 +496,7 @@ class Graph:
                     n.vals[k] = v
                     n.on_param_change(k)
             n.exprs = dict(nd.get("exprs", {}))
+            n.anims = {k: dict(v) for k, v in nd.get("anims", {}).items()}
         for nid, nd in want.items():
             n = self.nodes.get(nid)
             if n is None:
@@ -488,6 +505,7 @@ class Graph:
             n.inputs += [None] * (len(n.INPUTS) - len(n.inputs))
         self.set_res(*d.get("res", self.res))
         self.fps = d.get("fps", self.fps)
+        self.bpm = float(d.get("bpm", self.bpm))
         self.version += 1
         self.dirty = True
 

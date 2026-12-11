@@ -201,6 +201,11 @@ class Pixelado(ShaderTOP):
   `COMMON = False`. A generator that TD creates at its own size sets `RES_DEFECTO = (w, h)` (Noise is
   256x256, like TD: full-HD noise costs ~20x more); projects saved without `res_modo` keep the project
   size through `on_load()`. `P(..., enable_if=("other_param", [values]))` greys a widget out like TD does.
+- **Parameter animation (Resolume-style)**, `sulfur/engine/animacion.py`: every float/int/bool parameter
+  has a small button on its left (Basic / Timeline / BPM Sync / Clip Position). Stored in `node.anims`
+  (saved, undoable, copied with the node); `Node.p()` returns the animated value (an expression still
+  wins). Project tempo: `graph.bpm`, `graph.beat` (also `bpm`/`beat` in expressions), status-bar BPM /
+  TAP / RESYNC. Audio FFT will plug in here when the Audio node exists; Envelope is still to do.
 - Categories (`CAT`) in use: Generators, Filters, Compositing, 3D, Code, Output, Values, Data.
 - Code used by several nodes of a family goes in that family's `_base.py` (shared file: announce it).
   Code used by one node stays in that node's file.

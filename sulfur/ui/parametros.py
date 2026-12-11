@@ -1,5 +1,6 @@
 """SULFUR - Right panel: viewer and parameter widgets (with expressions and links)."""
 from imgui_bundle import imgui
+from ..engine import animacion
 from ..engine.core import FAMILIA_COLOR, TOP, VAL
 from .comun import ACENTO, ImVec2, ImVec4, col4
 
@@ -89,18 +90,119 @@ class ParametrosMixin:
         if p.enable_if:
             otro, permitidos = p.enable_if
             apagado = n.vals.get(otro) not in permitidos and otro not in n.exprs
-        if apagado:
+        anim = n.anims.get(p.name) if p.kind in animacion.TIPOS and p.name not in n.exprs else None
+        if p.kind in animacion.TIPOS and p.name not in n.exprs:
+            self.boton_anim(n, p, anim)
+            imgui.same_line(0, 4 * self.scale)
+        if apagado or anim:
             imgui.begin_disabled()
         self._widget(n, p)
-        if apagado:
+        if apagado or anim:
             imgui.end_disabled()
+        if anim:
+            self.ajustes_anim(n, p, anim)
         if p.name == "res" and hasattr(n, "out_size"):
             w, h = n.out_size()
             imgui.text_disabled(f"Current output: {w} x {h}")
         imgui.pop_id()
 
+    def boton_anim(self, n, p, anim):
+        """Botón a la izquierda del parámetro, como el de Resolume: elige cómo se anima."""
+        letra = animacion.LETRA.get(anim["modo"], "o") if anim else "o"
+        if anim:
+            imgui.push_style_color(imgui.Col_.button, ImVec4(*ACENTO[:3], 0.55))
+        if imgui.button(f"{letra}##anim", ImVec2(imgui.get_frame_height(), 0)):
+            imgui.open_popup("anim_menu")
+        if anim:
+            imgui.pop_style_color()
+        if imgui.is_item_hovered():
+            imgui.set_tooltip("Animate this parameter (like Resolume): Timeline, BPM Sync, Clip Position"
+                              if not anim else f"{animacion.MODOS_ETIQ[anim['modo']]} - click to change")
+        if imgui.begin_popup("anim_menu"):
+            actual = anim["modo"] if anim else "basico"
+            for m in animacion.MODOS:
+                if imgui.menu_item_simple(animacion.MODOS_ETIQ[m], "", actual == m):
+                    if m == "basico":
+                        n.anims.pop(p.name, None)
+                    elif anim is None:
+                        n.anims[p.name] = animacion.nueva(p, m, self.graph)
+                    else:
+                        anim["modo"] = m
+                        animacion.reiniciar(anim, self.graph)
+                    self.graph.dirty = True
+            imgui.separator()
+            imgui.begin_disabled()
+            imgui.menu_item_simple("Audio FFT (needs the Audio node)")
+            imgui.menu_item_simple("Envelope (coming soon)")
+            imgui.end_disabled()
+            imgui.end_popup()
+
+    def ajustes_anim(self, n, p, a):
+        """Ajustes de la animación, debajo del parámetro (como el panel que abre Resolume)."""
+        g = self.graph
+        imgui.push_id("anim")
+        imgui.indent(imgui.get_frame_height() + 4 * self.scale)
+        w = imgui.get_content_region_avail().x * 0.62
+        cambio = False
+        f = animacion.fase(n, a)
+        imgui.progress_bar(f, ImVec2(w, 4 * self.scale), "")
+        imgui.same_line()
+        imgui.text_disabled(animacion.MODOS_ETIQ[a["modo"]])
+        modo = a["modo"]
+        if modo == "timeline":
+            imgui.set_next_item_width(w)
+            ch, v = imgui.drag_float("Duration (s)", float(a.get("dur", 4.0)), 0.05, 0.05, 600.0, "%.2f s")
+            if ch:
+                a["dur"] = max(0.05, v); cambio = True
+        elif modo == "bpm":
+            b = a.get("beats", 4)
+            idx = min(range(len(animacion.BEATS)), key=lambda i: abs(animacion.BEATS[i] - b))
+            imgui.set_next_item_width(w)
+            ch, i = imgui.combo("Beats per cycle", idx, animacion.BEATS_ETIQ)
+            if ch:
+                a["beats"] = animacion.BEATS[i]; animacion.reiniciar(a, g); cambio = True
+        elif modo == "clip":
+            videos = [m.name for m in g.nodes.values() if m.TYPE == "top.video"]
+            opciones = ["Auto (first Movie File In upstream)"] + videos
+            idx = videos.index(a["fuente"]) + 1 if a.get("fuente") in videos else 0
+            imgui.set_next_item_width(w)
+            ch, i = imgui.combo("Clip", idx, opciones)
+            if ch:
+                a["fuente"] = "" if i == 0 else videos[i - 1]; cambio = True
+        if modo != "clip":
+            idx = animacion.PLAY.index(a.get("play", "adelante")) if a.get("play") in animacion.PLAY else 0
+            imgui.set_next_item_width(w)
+            ch, i = imgui.combo("Direction", idx, animacion.PLAY_ETIQ)
+            if ch:
+                a["play"] = animacion.PLAY[i]; animacion.reiniciar(a, g); cambio = True
+        idx = animacion.CURVAS.index(a.get("curva", "lineal")) if a.get("curva") in animacion.CURVAS else 0
+        imgui.set_next_item_width(w)
+        ch, i = imgui.combo("Curve", idx, animacion.CURVAS_ETIQ)
+        if ch:
+            a["curva"] = animacion.CURVAS[i]; cambio = True
+        sp = max(0.001, (p.hi - p.lo) / 300 if p.hi > p.lo else 0.01)
+        imgui.set_next_item_width(w)
+        ch, mm = imgui.drag_float2("Min / Max", [float(a.get("min", p.lo)), float(a.get("max", p.hi))], sp)
+        if ch:
+            a["min"], a["max"] = float(mm[0]), float(mm[1]); cambio = True
+        if modo != "clip":
+            imgui.set_next_item_width(w)
+            ch, v = imgui.slider_float("Start offset", float(a.get("fase", 0.0)), 0.0, 1.0)
+            if ch:
+                a["fase"] = v; cambio = True
+            if imgui.small_button("Restart"):
+                animacion.reiniciar(a, g); cambio = True
+            if imgui.is_item_hovered():
+                imgui.set_tooltip("Start the cycle again now" + (" (on the beat)" if modo == "bpm" else ""))
+        imgui.unindent(imgui.get_frame_height() + 4 * self.scale)
+        imgui.pop_id()
+        if cambio:
+            g.dirty = True
+
     def _widget(self, n, p):
         v = n.vals.get(p.name)
+        if p.name in n.anims and p.kind in animacion.TIPOS:
+            v = n.p(p.name)          # mostrar el valor animado (el control queda en gris)
         expr = n.exprs.get(p.name)
         ch, nv = False, v
         k = p.kind

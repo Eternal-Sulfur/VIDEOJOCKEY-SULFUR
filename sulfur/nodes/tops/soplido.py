@@ -18,12 +18,14 @@ class Soplido(ShaderTOP):
             "Bands splits it into slices that each blow from a random place (glitch look).")
     INPUTS = [("Input", TOP)]
     PARAMS = [
-        P("direccion", "menu", "horizontal", "Direction", options=["horizontal", "vertical", "ambas"],
-          option_labels=["Horizontal", "Vertical", "Both (cross)"]),
+        P("direccion", "menu", "ambas", "Direction", options=["horizontal", "vertical", "ambas"],
+          option_labels=["Horizontal", "Vertical", "Both (rectangle)"]),
         P("lado", "menu", "ambos", "Side", options=["ambos", "despues", "antes"],
           option_labels=["Both sides", "Right / Up", "Left / Down"]),
-        P("centro", "xy", [0.5, 0.5], "Center", 0, 1, help="Where the untouched strip is (0-1)."),
-        P("ancho", "float", 0.1, "Width", 0, 1, help="Width of the untouched strip. 0 = only one line, all streaks."),
+        P("x", "float", 0.5, "X", 0, 1, help="Center of the untouched area (0 = left, 1 = right)."),
+        P("y", "float", 0.5, "Y", 0, 1, help="Center of the untouched area (0 = bottom, 1 = top)."),
+        P("ancho", "float", 0.5, "Width", 0, 1, help="Width of the untouched area. 0 = only one line, all streaks."),
+        P("alto", "float", 0.5, "Height", 0, 1, help="Height of the untouched area (Vertical and Both)."),
         P("angulo", "float", 0.0, "Angle", -180, 180),
         P("desvanecer", "float", 0.0, "Streak Fade", 0, 5, help="Darkens the streaks the farther they go."),
         P("rgb", "float", 0.0, "RGB Split", 0, 0.1, help="Red and blue blow from slightly different places."),
@@ -36,7 +38,7 @@ class Soplido(ShaderTOP):
         P("semilla", "float", 0.0, "Seed", 0, 100, page="Glitch"),
         P("mezcla", "float", 1.0, "Mix", 0, 1),
     ]
-    SRC = """uniform vec2 uCen; uniform float uAncho, uAng, uFade, uRGB, uBandas, uSalto, uVel, uSem, uMezcla;
+    SRC = """uniform vec2 uCen; uniform float uAncho, uAlto, uAng, uFade, uRGB, uBandas, uSalto, uVel, uSem, uMezcla;
 uniform int uDir, uLado;
 out vec4 fragColor;
 float h1(float n){ return fract(sin(n*127.1 + uSem*311.7)*43758.5453); }
@@ -57,12 +59,13 @@ vec3 soplar(vec2 uv, float corr){
     float paso = uVel > 0.0 ? floor(uTDTime*uVel) : 0.0;
     off += (h1(b*13.7 + paso*1.31) - 0.5)*2.0*uSalto*asp;
   }
-  float lo = -uAncho*0.5*asp, hi = uAncho*0.5*asp;
+  float tam = uDir == 1 ? uAlto : uAncho;      // vertical: the rotated x axis is the image's y
+  float lo = -tam*0.5*(uDir == 1 ? 1.0 : asp), hi = -lo;
   float x = p.x - off;
   float nx = limita(x, lo, hi);
   float d = abs(nx - x);
   p.x = nx + off;
-  if(uDir == 2){ float ny = limita(p.y, -uAncho*0.5, uAncho*0.5); d = max(d, abs(ny - p.y)); p.y = ny; }
+  if(uDir == 2){ float ny = limita(p.y, -uAlto*0.5, uAlto*0.5); d = max(d, abs(ny - p.y)); p.y = ny; }
   p = rot(p, a); p.x /= asp;
   return vec3(p + uCen, d); }
 void main(){
@@ -77,7 +80,8 @@ void main(){
   fragColor = TDOutputSwizzle(mix(o, c, uMezcla)); }"""
 
     def uniforms(self):
-        return {"uCen": tuple(self.p("centro")), "uAncho": self.p("ancho"), "uAng": self.p("angulo"),
+        return {"uCen": (self.p("x"), self.p("y")), "uAncho": self.p("ancho"), "uAlto": self.p("alto"),
+                "uAng": self.p("angulo"),
                 "uFade": self.p("desvanecer"), "uRGB": self.p("rgb"), "uBandas": float(self.p("bandas")),
                 "uSalto": self.p("salto"), "uVel": self.p("velocidad"), "uSem": self.p("semilla"),
                 "uMezcla": self.p("mezcla"), "uDir": self.pi("direccion"), "uLado": self.pi("lado")}

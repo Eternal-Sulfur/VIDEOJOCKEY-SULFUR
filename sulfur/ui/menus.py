@@ -147,6 +147,8 @@ class MenusMixin:
         imgui.same_line()
         imgui.text(f"{g.t:7.2f} s   {self.fps():5.1f} fps   {g.res[0]}x{g.res[1]} @ {g.fps}")
         imgui.same_line()
+        self.controles_bpm()
+        imgui.same_line()
         h = self.fps_hist
         if len(h) > 3:
             dts = np.diff(np.array(h, "f4")) * 1000.0
@@ -172,6 +174,42 @@ class MenusMixin:
             imgui.same_line()
         if self.status and time.time() - self.status_t < 8:
             imgui.text_disabled("  " + self.status)
+
+    def controles_bpm(self):
+        """Tempo del proyecto, como la barra de BPM de Resolume: valor, TAP, /2, x2 y RESYNC."""
+        g = self.graph
+        golpe = (g.beat % 1.0) < 0.15 and g.playing
+        imgui.text_colored(ImVec4(*ACENTO) if golpe else ImVec4(0.2, 0.45, 0.25, 1), "*")
+        imgui.same_line()
+        imgui.set_next_item_width(84 * self.scale)
+        ch, v = imgui.drag_float("##bpm", float(g.bpm), 0.1, 20.0, 400.0, "%.1f BPM")
+        if ch:
+            g.bpm = max(20.0, min(400.0, v)); g.dirty = True
+        for etq, fn in (("/2", lambda b: b / 2), ("x2", lambda b: b * 2)):
+            imgui.same_line()
+            if imgui.small_button(etq):
+                g.bpm = max(20.0, min(400.0, fn(g.bpm))); g.dirty = True
+        imgui.same_line()
+        if imgui.small_button("TAP"):
+            self.tap_bpm()
+        imgui.same_line()
+        if imgui.small_button("RESYNC"):
+            g.beat = 0.0
+            for n in g.nodes.values():
+                for a in n.anims.values():
+                    a["b0"] = 0.0
+        if imgui.is_item_hovered():
+            imgui.set_tooltip("Puts beat 1 now (BPM Sync animations restart in time)")
+
+    def tap_bpm(self):
+        ahora = time.time()
+        self._taps = [t for t in self._taps if ahora - t < 2.5] + [ahora]
+        if len(self._taps) >= 2:
+            d = np.diff(np.array(self._taps))
+            self.graph.bpm = round(max(20.0, min(400.0, 60.0 / float(np.mean(d)))), 1)
+            self.graph.dirty = True
+        if len(self._taps) >= 3:
+            self.graph.beat = float(round(self.graph.beat))     # el último toque cae justo en un pulso
 
     def ventana_mensaje(self):
         if self.export_msg:
