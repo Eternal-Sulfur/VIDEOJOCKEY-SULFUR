@@ -25,7 +25,7 @@ class MenusMixin:
                 self.abrir(p)
         elif ctrl and imgui.is_key_pressed(imgui.Key.n):
             self.nuevo()
-        elif ctrl and imgui.is_key_pressed(imgui.Key.space):
+        elif imgui.is_key_pressed(imgui.Key.space, False):      # Space (o Ctrl+Space): pausa / sigue
             self.graph.playing = not self.graph.playing
         elif ctrl and imgui.is_key_pressed(imgui.Key.z, False):
             if io.key_shift:
@@ -83,7 +83,7 @@ class MenusMixin:
                     if imgui.menu_item_simple(str(f), "", g.fps == f):
                         g.fps = f
                 imgui.end_menu()
-            if imgui.menu_item_simple("Play / pause", "Ctrl+Space", g.playing):
+            if imgui.menu_item_simple("Play / pause", "Space", g.playing):
                 g.playing = not g.playing
             if imgui.menu_item_simple("Back to second 0"):
                 g.t = 0.0
@@ -126,7 +126,7 @@ class MenusMixin:
                          ("Ctrl+C / Ctrl+X / Ctrl+V", "copy / cut / paste"), ("Ctrl+D", "duplicate"),
                          ("Double-click a node", "pin it to the viewer"), ("F / H", "frame selection / frame all"),
                          ("Ctrl+S / Ctrl+O / Ctrl+N", "save / open / new"),
-                         ("Ctrl+Space", "play / pause"), ("F11", "open / close output"),
+                         ("Space", "play / pause"), ("F11", "open / close output"),
                          ("Right-click a parameter", "expression or link to a value")]:
                 imgui.text_colored(ImVec4(*ACENTO), k)
                 imgui.same_line(260 * self.scale)
