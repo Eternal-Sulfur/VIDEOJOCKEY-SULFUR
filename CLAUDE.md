@@ -53,7 +53,9 @@ expanded with `toeexpand`. Findings that drive the roadmap:
     drop on a pin, a node body or the background (opens the node box and auto-connects), or click a
     connector and then click the target. Left-click a connected input picks its wire up. Right-click or
     Esc cancels a pending wire. Right-drag box-selects; right-click on the background opens the node box.
-  - Keys: Del/Backspace, Esc, Ctrl+Z/Y, Ctrl+A/C/X/V/D, F/H frame.
+  - Keys: Space play/pause, Del/Backspace, Esc, Ctrl+Z/Y, Ctrl+A/C/X/V/D, F/H frame.
+  - Each image (TOP) node has a small square in its top-right corner, like TD's Display flag: it pins
+    that node to the main viewer (`App.viewer_lock`) until clicked again (double-click also pins).
   - Look: green phosphor CRT theme, monospace font, optional scanlines (View menu).
   - Collapsible left "library" arrow panel. This is where Phase 3 effects (blob tracking…) will go.
 - Output and export:

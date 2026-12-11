@@ -197,12 +197,15 @@ class EditorMixin:
         # aquí, del contenido, para que el conector de salida quede en el borde y no cambie de un cuadro a otro
         esp = imgui.get_style().item_spacing.x
         lado = 2 * 8 * self.scale            # ancho de un conector con su margen (ver dibujar_pin)
+        bv = imgui.get_text_line_height()    # botón "ver en el visor principal" (como la bandera Display de TD)
         Wn = max(W, imgui.calc_text_size(n.name).x + esp + imgui.calc_text_size(n.LABEL.split(" (")[0]).x
-                 + (esp + imgui.calc_text_size("(!)").x if n.error else 0))
+                 + (esp + imgui.calc_text_size("(!)").x if n.error else 0) + (2 * esp + bv if n.OUT == TOP else 0))
         for i, (lab, _t) in enumerate(n.INPUTS):
             src = n.inputs[i]
             Wn = max(Wn, lado + esp + imgui.calc_text_size(lab if src is None else f"{lab}: {src.name}").x)
         imgui.dummy(ImVec2(Wn, 0))
+        _p = imgui.get_cursor_screen_pos()
+        x0, y0 = _p.x, _p.y
         c = FAMILIA_COLOR.get(n.OUT, (1, 1, 1))
         imgui.text_colored(col4(c), n.name)
         imgui.same_line()
@@ -212,6 +215,8 @@ class EditorMixin:
             imgui.text_colored(ImVec4(1, 0.35, 0.3, 1), "(!)")
             if imgui.is_item_hovered():
                 imgui.set_tooltip(n.error)
+        if n.OUT == TOP:
+            self.boton_visor(n, x0 + Wn - bv, y0, bv)
         for i, (lab, tipo) in enumerate(n.INPUTS):
             self.dibujar_pin(pin_in(n.id, i), ed.PinKind.input, tipo, n.inputs[i] is not None)
             imgui.same_line()
@@ -269,6 +274,28 @@ class EditorMixin:
                          any(src is n for m in g.nodes.values() for src in m.inputs))
         imgui.pop_id()
         ed.end_node()
+
+    def boton_visor(self, n, x, y, lado):
+        """Cuadrito en la esquina del nodo: lo deja fijo en el visor principal (clic otra vez lo suelta)."""
+        imgui.same_line()
+        imgui.set_cursor_screen_pos(ImVec2(x, y))
+        fijo = self.viewer_lock is n
+        if imgui.invisible_button("##visor", ImVec2(lado, lado)):
+            self.viewer_lock = None if fijo else n
+            fijo = not fijo
+        hov = imgui.is_item_hovered()
+        dl = imgui.get_window_draw_list()
+        a, b = ImVec2(x + 1, y + 1), ImVec2(x + lado - 1, y + lado - 1)
+        col = imgui.get_color_u32(ImVec4(*ACENTO[:3], 1.0 if (fijo or hov) else 0.45))
+        if fijo:
+            dl.add_rect_filled(a, b, col, 2.0)
+            dl.add_rect_filled(ImVec2(x + lado * 0.32, y + lado * 0.32), ImVec2(x + lado * 0.68, y + lado * 0.68),
+                               imgui.get_color_u32(ImVec4(0, 0.06, 0.02, 1)), 1.0)
+        else:
+            dl.add_rect(a, b, col, 2.0, 1.5)
+        if hov:
+            imgui.set_tooltip("Shown in the main viewer (pinned). Click to unpin." if fijo else
+                              "Pin to the main viewer (it stays there when you select other nodes)")
 
     def boton_navegar(self):
         """El editor desplaza la vista con el mismo botón con el que arrastra nodos (izquierdo) y le da
