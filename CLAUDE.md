@@ -56,6 +56,9 @@ expanded with `toeexpand`. Findings that drive the roadmap:
   - Keys: Space play/pause, Del/Backspace, Esc, Ctrl+Z/Y, Ctrl+A/C/X/V/D, F/H frame.
   - Each image (TOP) node has a small square in its top-right corner, like TD's Display flag: it pins
     that node to the main viewer (`App.viewer_lock`) until clicked again (double-click also pins).
+  - Drag files onto the window (`editor.soltar_archivos`): a `.sulfur` ADDS its nodes, already wired,
+    where it is dropped (also File > Import network); a video/image creates a Movie File In, or loads into
+    the Movie File In under the mouse. Imported nodes keep their names when free.
   - Look: green phosphor CRT theme, monospace font, optional scanlines (View menu).
   - Collapsible left "library" arrow panel. This is where Phase 3 effects (blob tracking…) will go.
 - Output and export:
@@ -63,9 +66,9 @@ expanded with `toeexpand`. Findings that drive the roadmap:
   - Offline frame-exact export through ffmpeg (imageio-ffmpeg): H.264, NVENC, H.265,
     ProRes 422/4444, HAP, PNG; any resolution incl. 4K/portrait.
 - 43 nodes:
-  - Generators: Visualizer, Constant, Ramp, Noise, Text, Movie File In, Webcam.
-  - Filters: Level, Threshold, Key, Transform, Mirror/Kaleido, Blur, Bloom, RGB Delay, Edge,
-    Displace, Lookup, Reorder.
+  - Generators: Visualizer, Constant, Ramp, Noise, Rectangle, Text, Movie File In (video or image), Webcam.
+  - Filters: Level, Threshold, Key, Crop, Tint, Grain, Transform, Mirror/Kaleido, Blur, Bloom, RGB Delay,
+    Edge, Displace, Blow, Lookup, Reorder.
   - Compositing: Composite (10 modes), Feedback (zoom/rot/decay built in), Switch.
   - 3D: Geometry (primitives, DNA helix, mannequin, .obj/.glb/.gltf/.stl/.ply via trimesh),
     Camera, Light, Render (MSAA), Particles (GPU ping-pong sim from a mesh or an image/video:
@@ -125,6 +128,7 @@ SULFUR nodes, and leaves placeholder nodes plus a report for the rest.
 ```
 python -m sulfur [project.sulfur]          # app (needs requirements.txt)
 python herramientas/crear_demos.py          # regenerate demos/*.sulfur
+python herramientas/crear_estilo_jardin.py  # regenerate demos/estilo_jardin.sulfur (droppable network)
 ```
 
 - **Render fingerprint** (use it to prove a refactor changes nothing):

@@ -2,7 +2,7 @@
 
 Popups are drawn OUTSIDE ed.begin/ed.end (see disparadores_menus / ventanas_editor); inside the
 canvas they would be drawn with the canvas zoom."""
-import json, time
+import json, os, time
 from imgui_bundle import imgui_node_editor as ed, imgui
 from ..engine.core import DAT, FAMILIA_COLOR, GEO, PRT, TOP, VAL, acepta
 from .comun import ACENTO, ImVec2, ImVec4, col4, pin_in, pin_out
@@ -24,6 +24,55 @@ class EditorMixin:
         self.copiado = datos
         self.aviso(f"Copied: {len(datos)} node(s)")
 
+    # --- arrastrar archivos a la ventana -------------------------------------------------------
+    def soltar_archivos(self):
+        """Archivos soltados en la ventana: un .sulfur agrega su red de nodos (ya conectada) donde se
+        soltó; un video o imagen crea un Movie File In, o se carga en el Movie File In de debajo."""
+        from ..nodes.tops.video import IMAGENES, VIDEOS
+        medios = set(IMAGENES) | {v[1:] for v in VIDEOS}
+        soltados, self._soltados = self._soltados, []
+        g = self.graph
+        for i, (ruta, x, y) in enumerate(soltados):
+            pos = ed.screen_to_canvas(ImVec2(float(x), float(y)))
+            pos = (pos.x + 30 * i, pos.y + 30 * i)
+            ext = os.path.splitext(ruta)[1].lower()
+            if ext == ".sulfur":
+                self.importar_red(ruta, pos)
+            elif ext in medios:
+                debajo = self._nodo_en(pos) if len(soltados) == 1 else None
+                if debajo is not None and debajo.TYPE == "top.video":
+                    debajo.vals["archivo"] = ruta
+                    debajo.on_param_change("archivo")
+                    self.aviso(f"{debajo.name}: {os.path.basename(ruta)}")
+                else:
+                    n = g.add("top.video", pos=pos)
+                    n.vals["archivo"] = ruta
+                    self.pend_pos[n.id] = n.pos
+                    self._seleccionar = [n.id]
+                    self.aviso(f"New Movie File In: {os.path.basename(ruta)}")
+            else:
+                self.aviso(f"Can't use {os.path.basename(ruta)} (drop a .sulfur, a video or an image)")
+            g.dirty = True
+
+    def _nodo_en(self, pos):
+        for n in self.graph.nodes.values():
+            p = ed.get_node_position(ed.NodeId(n.id)); s = ed.get_node_size(ed.NodeId(n.id))
+            if p.x <= pos[0] <= p.x + s.x and p.y <= pos[1] <= p.y + s.y:
+                return n
+        return None
+
+    def importar_red(self, ruta, pos=None):
+        """Agrega los nodos de un .sulfur al proyecto abierto (sin cerrar nada), con sus conexiones."""
+        try:
+            with open(ruta, encoding="utf-8") as f:
+                d = json.load(f)
+            datos = d["nodes"]
+        except Exception as ex:
+            self.aviso(f"Could not read {os.path.basename(ruta)}: {ex}")
+            return
+        self.pegar(datos, pos)
+        self.aviso(f"Imported {len(datos)} node(s) from {os.path.basename(ruta)}")
+
     def pegar(self, datos, pos=None):
         if not datos:
             return
@@ -35,7 +84,9 @@ class EditorMixin:
             pos = getattr(self, "_mouse_canvas", None) or getattr(self, "_centro", (0, 0))
         mapa = {}
         for d in datos:
-            n = self.graph.add(d["type"], pos=(pos[0] + d["pos"][0] - x0, pos[1] + d["pos"][1] - y0))
+            nombre = d.get("name")       # se conserva el nombre si está libre (al importar una red)
+            nombre = nombre if nombre and self.graph.find(nombre) is None else None
+            n = self.graph.add(d["type"], nombre, pos=(pos[0] + d["pos"][0] - x0, pos[1] + d["pos"][1] - y0))
             for k, v in d["params"].items():
                 if k in n.vals:
                     n.vals[k] = json.loads(json.dumps(v))
@@ -109,6 +160,8 @@ class EditorMixin:
         editor_hover = imgui.is_window_hovered(imgui.HoveredFlags_.child_windows |
                                                imgui.HoveredFlags_.allow_when_blocked_by_active_item)
         self._sobre_objeto = bool(ed.get_hovered_node().id() or ed.get_hovered_pin().id())
+        if self._soltados:
+            self.soltar_archivos()
         self.cables_click(editor_hover)
         # selección
         sel = ed.get_selected_nodes()
