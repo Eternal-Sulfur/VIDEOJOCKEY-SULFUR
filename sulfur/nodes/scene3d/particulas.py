@@ -301,7 +301,9 @@ class Particulas(Node):
                 pr[k].value = v
         pr["uVP"].write(mat_bytes(rc.vp))
         if blend == 0:
-            ctx.blend_func = moderngl.ONE, moderngl.ONE
+            # aditivo en color, pero el alfa se combina normal: no pasa de 1 (alfa premultiplicado válido;
+            # si pasara de 1, un Level con Invert u otros filtros darían colores equivocados)
+            ctx.blend_func = moderngl.ONE, moderngl.ONE, moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA
         elif blend == 1:
             ctx.blend_func = moderngl.ZERO, moderngl.ONE_MINUS_SRC_COLOR, moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA
         else:
