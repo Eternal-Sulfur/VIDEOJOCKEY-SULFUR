@@ -342,6 +342,7 @@ class Graph:
             "bpm": self.bpm, "beat": self.beat,
             "math": math, "sin": math.sin, "cos": math.cos, "tan": math.tan, "pi": math.pi,
             "abs": abs, "min": min, "max": max, "round": round, "int": int, "float": float,
+            "floor": math.floor, "ceil": math.ceil, "sqrt": math.sqrt, "fract": lambda x: x - math.floor(x),
             "clamp": lambda x, a, b: max(a, min(b, x)),
             "lerp": lambda a, b, k: a + (b - a) * k,
             "fit": lambda x, a, b, c, d: c + (x - a) / ((b - a) or 1e-9) * (d - c),

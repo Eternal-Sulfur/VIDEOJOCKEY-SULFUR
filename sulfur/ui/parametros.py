@@ -47,8 +47,9 @@ class ParametrosMixin:
         if n is None:
             imgui.text_disabled("Select a node to see its parameters.")
             imgui.spacing()
-            imgui.text_wrapped("Tab or right-click the background to add nodes. Right-click a connector, then "
-                               "click the target to join them with a wire. Ctrl+Z undoes.")
+            imgui.text_wrapped("Tab or right-click the background to add nodes. Drag from a connector (left "
+                               "button) to a target to join them, or click the connector and then the target. "
+                               "Space pauses, Ctrl+Z undoes. Drop a .sulfur, a video or an image on the window.")
             return
         c = FAMILIA_COLOR.get(n.OUT, (1, 1, 1))
         imgui.text_colored(col4(c), n.LABEL)

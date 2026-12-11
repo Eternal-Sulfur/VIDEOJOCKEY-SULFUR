@@ -124,16 +124,19 @@ class MenusMixin:
             imgui.text("Shortcuts")
             imgui.separator()
             for k, v in [("Tab / right-click background", "node box by family"),
-                         ("Left-drag", "move nodes / pan the view"),
-                         ("Right-click a connector", "pull a wire; click the target to join"),
-                         ("Drag from a connector", "also joins (drop on a connector or a node)"),
+                         ("Left-drag", "on a node: move it / on the background: pan"),
+                         ("Drag from a connector", "wire: drop on a connector, a node or the background"),
+                         ("Click a connector", "pull a wire; click the target to join (right-click cancels)"),
+                         ("Square on a node", "pin it to the main viewer"),
+                         ("Space", "play / pause"),
+                         ("Drop a file on the window", ".sulfur adds its nodes; video/image = Movie File In"),
                          ("Right-drag", "box select"),
                          ("Delete / Backspace", "delete selection"), ("Esc", "cancel wire / clear selection"),
                          ("Ctrl+Z / Ctrl+Y", "undo / redo"), ("Ctrl+A", "select all"),
                          ("Ctrl+C / Ctrl+X / Ctrl+V", "copy / cut / paste"), ("Ctrl+D", "duplicate"),
                          ("Double-click a node", "pin it to the viewer"), ("F / H", "frame selection / frame all"),
                          ("Ctrl+S / Ctrl+O / Ctrl+N", "save / open / new"),
-                         ("Space", "play / pause"), ("F11", "open / close output"),
+                         ("F11", "open / close output"),
                          ("Right-click a parameter", "expression or link to a value")]:
                 imgui.text_colored(ImVec4(*ACENTO), k)
                 imgui.same_line(260 * self.scale)
