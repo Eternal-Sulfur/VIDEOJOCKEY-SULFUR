@@ -174,12 +174,13 @@ class EditorMixin:
         ed.pin_pivot_alignment(ImVec2(0.5, 0.5))
         ed.pin_pivot_size(ImVec2(0, 0))
         r = 5 * self.scale
+        m = 3 * self.scale          # margen extra: zona para agarrar el conector más grande que el círculo
         tl = imgui.get_cursor_screen_pos()
-        imgui.dummy(ImVec2(2 * r, 2 * r))
+        imgui.dummy(ImVec2(2 * (r + m), 2 * (r + m)))
         c = tipo[0] if isinstance(tipo, tuple) else tipo
         col = imgui.get_color_u32(col4(FAMILIA_COLOR.get(c, (1, 1, 1))))
         dl = imgui.get_window_draw_list()
-        center = ImVec2(tl.x + r, tl.y + r)
+        center = ImVec2(tl.x + r + m, tl.y + r + m)
         self.pin_pos[pid] = center
         resaltar = self.wire is not None and self.wire["pid"] == pid
         dl.add_circle(center, r, col, 0, 2.0)
@@ -191,7 +192,16 @@ class EditorMixin:
         g = self.graph
         ed.begin_node(ed.NodeId(n.id))
         imgui.push_id(n.id)
-        imgui.dummy(ImVec2(W, 0))
+        # ancho real del nodo (título y entradas pueden ser más anchos que la vista previa); se calcula
+        # aquí, del contenido, para que el conector de salida quede en el borde y no cambie de un cuadro a otro
+        esp = imgui.get_style().item_spacing.x
+        lado = 2 * 8 * self.scale            # ancho de un conector con su margen (ver dibujar_pin)
+        Wn = max(W, imgui.calc_text_size(n.name).x + esp + imgui.calc_text_size(n.LABEL.split(" (")[0]).x
+                 + (esp + imgui.calc_text_size("(!)").x if n.error else 0))
+        for i, (lab, _t) in enumerate(n.INPUTS):
+            src = n.inputs[i]
+            Wn = max(Wn, lado + esp + imgui.calc_text_size(lab if src is None else f"{lab}: {src.name}").x)
+        imgui.dummy(ImVec2(Wn, 0))
         c = FAMILIA_COLOR.get(n.OUT, (1, 1, 1))
         imgui.text_colored(col4(c), n.name)
         imgui.same_line()
@@ -233,17 +243,29 @@ class EditorMixin:
             imgui.text_disabled((t[0][:24] + "...") if t else "(empty)")
         else:
             imgui.text_disabled(n.LABEL)
-        imgui.begin_horizontal("salida", ImVec2(W, 0))
+        # Fila de abajo: tamaño, tiempo de cocción y conector de salida. El conector va en una posición
+        # FIJA (esquina derecha): si dependiera del ancho del texto, temblaría cada cuadro con un video
+        # (los ms cambian) y no se podría agarrar para sacar un cable.
+        x0 = imgui.get_cursor_screen_pos().x
+        info = ""
         if n.OUT == TOP:
             tx = n.output_tex()
             if tx is not None:
-                imgui.text_disabled(f"{tx.size[0]}x{tx.size[1]}")
-        imgui.spring()
-        if n.cook_ms > 2:
-            imgui.text_disabled(f"{n.cook_ms:.1f} ms")
+                info = f"{tx.size[0]}x{tx.size[1]}"
+        # ms suavizado y con histéresis para que no parpadee
+        n._ms_vis = getattr(n, "_ms_vis", 0.0) * 0.9 + n.cook_ms * 0.1
+        if n._ms_vis > 2.5 or (n._ms_vis > 1.5 and getattr(n, "_ms_ver", False)):
+            n._ms_ver = True
+            info += f" {n._ms_vis:5.1f} ms"
+        else:
+            n._ms_ver = False
+        cab = max(1, int((Wn - lado - 4) / max(1.0, imgui.calc_text_size("0").x)))
+        imgui.text_disabled(info[:cab] if info else " ")
+        imgui.same_line(0, 0)
+        y = imgui.get_cursor_screen_pos().y
+        imgui.set_cursor_screen_pos(ImVec2(x0 + Wn - lado, y - 3 * self.scale))
         self.dibujar_pin(pin_out(n.id), ed.PinKind.output, n.OUT,
                          any(src is n for m in g.nodes.values() for src in m.inputs))
-        imgui.end_horizontal()
         imgui.pop_id()
         ed.end_node()
 
