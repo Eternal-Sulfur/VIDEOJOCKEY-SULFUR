@@ -40,6 +40,7 @@ class EditorMixin:
                 if k in n.vals:
                     n.vals[k] = json.loads(json.dumps(v))
             n.exprs = dict(d.get("exprs", {}))
+            n.anims = json.loads(json.dumps(d.get("anims", {})))
             mapa[d["id"]] = n
             self.pend_pos[n.id] = n.pos
         for d in datos:
