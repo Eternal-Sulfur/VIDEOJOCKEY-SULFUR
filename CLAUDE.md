@@ -198,7 +198,9 @@ class Pixelado(ShaderTOP):
   16f / 32f), Input Smoothness and Input Extend. In node code use `self.out_size()` / `self.out_dtype()`
   (never `graph.res`), `self.inputs_for_shader(n)` and `sampler=self.sampler()` in `gpu.run`. Generators
   that have their own size (video, webcam) return it from `native_size()`. Pass-through nodes set
-  `COMMON = False`. `P(..., enable_if=("other_param", [values]))` greys a widget out like TD does.
+  `COMMON = False`. A generator that TD creates at its own size sets `RES_DEFECTO = (w, h)` (Noise is
+  256x256, like TD: full-HD noise costs ~20x more); projects saved without `res_modo` keep the project
+  size through `on_load()`. `P(..., enable_if=("other_param", [values]))` greys a widget out like TD does.
 - Categories (`CAT`) in use: Generators, Filters, Compositing, 3D, Code, Output, Values, Data.
 - Code used by several nodes of a family goes in that family's `_base.py` (shared file: announce it).
   Code used by one node stays in that node's file.

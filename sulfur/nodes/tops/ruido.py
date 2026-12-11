@@ -8,7 +8,9 @@ class Ruido(ShaderTOP):
     TYPE, LABEL, CAT = "top.ruido", "Noise", "Generators"
     BASE = "noise"
     ORDER = 30
-    HELP = "Animated fractal simplex noise."
+    RES_DEFECTO = (256, 256)     # como el Noise TOP de TD; súbela en la página Common si la necesitas nítida
+    HELP = ("Animated fractal simplex noise. Starts at 256x256 like TouchDesigner (it is smooth, so it scales "
+            "up well); raise it on the Common page. Color computes it three times: about 3x slower.")
     PARAMS = [
         P("escala", "float", 3.0, "Scale", 0.1, 30), P("octavas", "int", 4, "Octaves", 1, 8),
         P("rugosidad", "float", 0.5, "Roughness", 0, 1), P("velocidad", "float", 0.2, "Speed", 0, 3),

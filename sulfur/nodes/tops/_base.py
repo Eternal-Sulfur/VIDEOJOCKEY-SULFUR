@@ -1,4 +1,5 @@
 """SULFUR - 2D image nodes (TOP). Shared bases and helpers for this family."""
+import copy
 import moderngl
 import numpy as np
 from ...engine.core import Node, P, TOP
@@ -38,13 +39,28 @@ class TOPBase(Node):
     OUT = TOP
     CAT = "Imagen"
     DTYPE = "f2"
-    COMMON = True   # False for pass-through nodes (Null, Out, Switch): they have no image of their own
+    COMMON = True
+    RES_DEFECTO = None      # (ancho, alto): resolución con la que nace el nodo, como en TD; None = Use Input   # False for pass-through nodes (Null, Out, Switch): they have no image of their own
 
     def __init_subclass__(cls, **kw):
         """Every TOP gets the Common page (resolution, pixel format, input smoothness and extend)."""
         super().__init_subclass__(**kw)
         if cls.COMMON and not any(p.name == "res_modo" for p in cls.PARAMS):
-            cls.PARAMS = list(cls.PARAMS) + COMMON_PARAMS
+            comunes = COMMON_PARAMS
+            if cls.RES_DEFECTO:
+                # como en TD: este generador nace con su propia resolución (Noise: 256x256), no la del proyecto
+                comunes = [copy.copy(p) for p in COMMON_PARAMS]
+                for p in comunes:
+                    if p.name == "res_modo":
+                        p.default = "personalizada"
+                    elif p.name == "res":
+                        p.default = list(cls.RES_DEFECTO)
+            cls.PARAMS = list(cls.PARAMS) + comunes
+
+    def on_load(self, params):
+        """Proyectos guardados antes de la página Common: conservan el tamaño del proyecto."""
+        if self.COMMON and self.RES_DEFECTO and "res_modo" not in params:
+            self.vals["res_modo"] = "entrada"
 
     @property
     def gpu(self):

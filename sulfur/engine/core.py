@@ -94,6 +94,9 @@ class Node:
         self._cooking = False
         self.cook_ms = 0.0
 
+    def on_load(self, params):
+        """Se llama al cargar un proyecto, con los parámetros guardados (para migrar proyectos viejos)."""
+
     # --- parámetros ------------------------------------------------------
     def pspec(self, name):
         for p in self.PARAMS:
@@ -436,6 +439,7 @@ class Graph:
             for k, v in nd.get("params", {}).items():
                 if k in n.vals:
                     n.vals[k] = v
+            n.on_load(nd.get("params", {}))
             n.exprs = dict(nd.get("exprs", {}))
             pend.append((n, nd.get("inputs", [])))
         for n, ins in pend:
