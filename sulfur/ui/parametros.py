@@ -7,12 +7,26 @@ from .comun import ACENTO, ImVec2, ImVec4, col4
 
 class ParametrosMixin:
     # ------------------------------------------------------------- panel derecho
-    def panel(self):
+    def nodo_visor(self):
+        """El nodo que muestra el visor: el fijado, o el seleccionado si es de imagen (None = la salida)."""
         g = self.graph
         node = self.viewer_lock if self.viewer_lock in g.nodes.values() else None
         if node is None:
             sel = self.selected if self.selected in g.nodes.values() else None
             node = sel if (sel is not None and sel.OUT == TOP) else None
+        return node
+
+    def tex_visor(self):
+        node = self.nodo_visor()
+        return node.output_tex() if node is not None else self.graph.out_tex()
+
+    def nombre_visor(self):
+        node = self.nodo_visor()
+        return node.name if node is not None else "out"
+
+    def panel(self):
+        g = self.graph
+        node = self.nodo_visor()
         tex = node.output_tex() if node is not None else g.out_tex()
         nombre = node.name if node is not None else "out"
         w, h = tex.size if tex is not None else g.res
@@ -24,6 +38,12 @@ class ParametrosMixin:
             imgui.same_line()
             if imgui.small_button("unpin"):
                 self.viewer_lock = None
+        if tex is not None:
+            imgui.same_line()
+            if imgui.small_button("save"):
+                self.guardar_imagen(node)
+            if imgui.is_item_hovered():
+                imgui.set_tooltip(f"Save image... ({w}x{h}, full resolution)")
         aw = imgui.get_content_region_avail().x
         vh = min(aw * h / w, imgui.get_content_region_avail().y * 0.48)
         vw = vh * w / h
@@ -33,6 +53,10 @@ class ParametrosMixin:
         imgui.set_cursor_screen_pos(ImVec2(p0.x + (aw - vw) / 2, p0.y))
         if tex is not None:
             imgui.image(imgui.ImTextureRef(tex.glo), ImVec2(vw, vh), ImVec2(0, 1), ImVec2(1, 0))
+            if imgui.begin_popup_context_item("visor_menu"):      # clic derecho en el visor
+                if imgui.menu_item_simple("Save image..."):
+                    self.guardar_imagen(node)
+                imgui.end_popup()
         else:
             imgui.dummy(ImVec2(vw, vh))
         self.lineas_crt(p0.x, p0.y, p0.x + aw, p0.y + vh, 0.05)

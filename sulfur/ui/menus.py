@@ -114,6 +114,11 @@ class MenusMixin:
             if imgui.menu_item_simple("Export video...", "", False, self.export is None):
                 imgui.close_current_popup()
                 self._abrir_export = True
+            if imgui.menu_item_simple(f"Save image ({self.nombre_visor()})..."):
+                self.guardar_imagen(self.nodo_visor())
+            if imgui.is_item_hovered():
+                imgui.set_tooltip("Saves what the viewer shows, at full resolution (PNG, 16-bit TIFF or JPEG).\n"
+                                  "Also: right-click a node or the viewer > Save image...")
             imgui.end_menu()
         if imgui.begin_menu("View"):
             _, self.crt = imgui.menu_item("CRT scanlines", "", self.crt)
