@@ -4,6 +4,42 @@ from imgui_bundle import imgui
 from .comun import CONV_SRC, FORMATOS, ImVec2, RESOLUCIONES
 
 
+def escribir_imagen(tex, ruta):
+    """Guarda una textura (la salida de un nodo) a su resolución completa, como el "Save Image" de TD.
+    .png 8-bit (con alfa si la imagen tiene transparencia), .tif/.tiff 16-bit, .jpg/.jpeg calidad 95.
+    Devuelve la ruta escrita (con .png agregado si no tenía extensión)."""
+    import numpy as np
+    import cv2
+    base, ext = os.path.splitext(ruta)
+    ext = ext.lower()
+    if ext not in (".png", ".jpg", ".jpeg", ".tif", ".tiff"):
+        ruta, ext = ruta + ".png", ".png"
+    w, h = tex.size
+    tipo = {"f1": np.uint8, "f2": np.float16, "f4": np.float32}[tex.dtype]
+    a = np.frombuffer(tex.read(), dtype=tipo).reshape(h, w, tex.components)
+    a = a.astype(np.float32) / (255.0 if tex.dtype == "f1" else 1.0)
+    if a.shape[2] < 4:
+        a = np.concatenate([a, np.ones((h, w, 4 - a.shape[2]), np.float32)], axis=2)
+    a = a[::-1]                                         # en GL la fila 0 es la de abajo
+    alfa = np.clip(a[..., 3:4], 0.0, 1.0)
+    rgb = np.where(alfa > 1e-5, a[..., :3] / np.maximum(alfa, 1e-5), 0.0)   # las texturas son premultiplicadas
+    img = np.clip(np.concatenate([rgb, alfa], axis=2), 0.0, 1.0)[..., [2, 1, 0, 3]]   # RGBA -> BGRA (OpenCV)
+    con_alfa = ext != ".jpg" and ext != ".jpeg" and float(alfa.min()) < 0.999
+    if not con_alfa:
+        img = img[..., :3]
+    if ext in (".tif", ".tiff"):
+        datos, params = (img * 65535.0 + 0.5).astype(np.uint16), []
+    elif ext in (".jpg", ".jpeg"):
+        datos, params = (img * 255.0 + 0.5).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 95]
+    else:
+        datos, params = (img * 255.0 + 0.5).astype(np.uint8), []
+    ok, buf = cv2.imencode(ext, datos, params)
+    if not ok:
+        raise RuntimeError("could not encode the image")
+    buf.tofile(ruta)                                    # tofile: funciona con tildes en la ruta (Windows)
+    return ruta
+
+
 class Exportacion:
     def __init__(self, app, ruta, fmt_i, dur, fps, res, reiniciar):
         self.app, self.ruta, self.fmt = app, ruta, FORMATOS[fmt_i]
@@ -86,6 +122,23 @@ class Exportacion:
 
 
 class ExportarMixin:
+    def guardar_imagen(self, n=None):
+        """Save image...: pide dónde guardar y escribe la salida del nodo (o del visor si n es None)."""
+        tex = n.output_tex() if n is not None else self.tex_visor()
+        if tex is None:
+            self.aviso("Nothing to save: this node has no image yet")
+            return
+        nombre = n.name if n is not None else self.nombre_visor()
+        ruta = self.dialogo_guardar("Save image", f"{nombre}.png",
+                                    ["PNG", "*.png", "TIFF 16-bit", "*.tif *.tiff", "JPEG", "*.jpg *.jpeg"])
+        if not ruta:
+            return
+        try:
+            ruta = escribir_imagen(tex, ruta)
+            self.aviso(f"Saved {os.path.basename(ruta)}  {tex.size[0]}x{tex.size[1]}")
+        except Exception as ex:
+            self.aviso(f"Could not save the image: {ex}")
+
     # ------------------------------------------------------------- exportar
     def ventana_exportar(self):
         if getattr(self, "_abrir_export", False):

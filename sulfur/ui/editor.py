@@ -563,6 +563,8 @@ class EditorMixin:
             n = getattr(self, "_menu_nodo", None)
             if n is not None:
                 imgui.text_disabled(n.name)
+                if n.OUT == TOP and imgui.menu_item_simple("Save image..."):
+                    self.guardar_imagen(n)
                 if imgui.menu_item_simple("Pin to viewer"):
                     self.viewer_lock = n
                 if imgui.menu_item_simple("Duplicate", "Ctrl+D"):
