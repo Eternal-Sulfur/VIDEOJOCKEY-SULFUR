@@ -14,7 +14,7 @@ class Umbral(ShaderTOP):
         P("umbral", "float", 0.5, "Threshold", 0, 1), P("suavidad", "float", 0.02, "Softness", 0, 0.5),
         P("canal", "menu", "luma", "Channel", options=["luma", "rojo", "verde", "azul", "alfa"], option_labels=["luma", "red", "green", "blue", "alpha"]),
         P("salida", "menu", "blanco y negro", "Output", options=["blanco y negro", "recorte", "máscara alfa"], option_labels=["black & white", "cutout", "alpha mask"]),
-        P("invertir", "bool", False, "Invert"),
+        P("invertir", "bool", False, "Invert (TD Comparator: Less)"),
     ]
     SRC = """uniform float uU, uS; uniform int uCanal, uSal, uInv; out vec4 fragColor;
 void main(){ vec4 c = texture(sTD2DInputs[0], vUV.st); vec3 rgb = c.a > 1e-5 ? c.rgb/c.a : c.rgb;

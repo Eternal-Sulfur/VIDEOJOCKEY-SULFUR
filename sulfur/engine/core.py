@@ -1,5 +1,6 @@
 """SULFUR - núcleo: parámetros, nodos, grafo y evaluación."""
 import math, time, random, json, traceback, logging
+import copy
 from . import animacion
 
 log = logging.getLogger("sulfur")
@@ -88,7 +89,7 @@ class Node:
         self.vals, self.exprs = {}, {}
         self.anims = {}     # parameter animations, Resolume-style (see engine/animacion.py)
         for p in self.PARAMS:
-            self.vals[p.name] = list(p.default) if isinstance(p.default, (list, tuple)) else p.default
+            self.vals[p.name] = copy.deepcopy(p.default) if isinstance(p.default, (list, tuple)) else p.default
         self.inputs = [None] * len(self.INPUTS)
         self.cooked_frame = -1
         self.error = None
