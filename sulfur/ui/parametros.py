@@ -1,6 +1,7 @@
 """SULFUR - Right panel: viewer and parameter widgets (with expressions and links)."""
 from imgui_bundle import imgui
 from ..engine import animacion
+from ..nodes.tops import paletas
 from ..engine.core import FAMILIA_COLOR, TOP, VAL
 from .comun import ACENTO, ImVec2, ImVec4, col4
 
@@ -224,6 +225,89 @@ class ParametrosMixin:
         if cambio:
             g.dirty = True
 
+    def widget_rampa(self, n, p, v):
+        """Barra de colores como la del Ramp de TD: clic agrega una clave, arrastrar la mueve,
+        clic derecho la borra; debajo se edita el color y la posición de la clave elegida."""
+        s = self.scale
+        cl = sorted([list(k) for k in (v or paletas.claves("blanco_negro"))], key=lambda k: k[0])
+        cambio = False
+        imgui.text(p.label)
+        w = imgui.get_content_region_avail().x
+        h, hm = 26 * s, 11 * s
+        p0 = imgui.get_cursor_screen_pos()
+        dl = imgui.get_window_draw_list()
+        u32 = lambda c: imgui.get_color_u32(ImVec4(c[0], c[1], c[2], 1.0))
+        dl.add_rect_filled(p0, ImVec2(p0.x + cl[0][0] * w, p0.y + h), u32(cl[0][1:]))
+        for a, b in zip(cl, cl[1:]):
+            dl.add_rect_filled_multi_color(ImVec2(p0.x + a[0] * w, p0.y), ImVec2(p0.x + b[0] * w, p0.y + h),
+                                           u32(a[1:]), u32(b[1:]), u32(b[1:]), u32(a[1:]))
+        dl.add_rect_filled(ImVec2(p0.x + cl[-1][0] * w, p0.y), ImVec2(p0.x + w, p0.y + h), u32(cl[-1][1:]))
+        dl.add_rect(p0, ImVec2(p0.x + w, p0.y + h), imgui.get_color_u32(ImVec4(*ACENTO[:3], 0.5)))
+        imgui.invisible_button("##barra", ImVec2(w, h + hm))
+        sel = min(self._rampa_sel.get(n.id, 0), len(cl) - 1)
+        mx = imgui.get_mouse_pos().x
+        cerca = min(range(len(cl)), key=lambda i: abs(p0.x + cl[i][0] * w - mx))
+        en_marca = abs(p0.x + cl[cerca][0] * w - mx) < 7 * s and imgui.get_mouse_pos().y > p0.y + h * 0.5
+        if imgui.is_item_clicked(0):
+            if en_marca:
+                sel = cerca
+            else:                                   # agregar una clave con el color que ya había ahí
+                pos = min(max((mx - p0.x) / w, 0.0), 1.0)
+                nueva = [pos] + paletas.muestra(cl, pos)
+                cl.append(nueva)
+                cl.sort(key=lambda k: k[0])
+                sel = cl.index(nueva)
+                cambio = True
+            self._rampa_arrastre = (n.id, cl[sel])
+        if (imgui.is_item_active() and self._rampa_arrastre and self._rampa_arrastre[0] == n.id
+                and imgui.is_mouse_dragging(0, 2.0)):
+            clave = next((k for k in cl if k == self._rampa_arrastre[1]), None)
+            if clave is not None:
+                clave[0] = min(max((mx - p0.x) / w, 0.0), 1.0)
+                cl.sort(key=lambda k: k[0])
+                sel = cl.index(clave)
+                self._rampa_arrastre = (n.id, clave)
+                cambio = True
+        if not imgui.is_mouse_down(0):
+            self._rampa_arrastre = None
+        if imgui.is_item_hovered() and imgui.is_mouse_clicked(1) and en_marca and len(cl) > 2:
+            cl.pop(cerca)
+            sel = min(sel, len(cl) - 1)
+            cambio = True
+        if imgui.is_item_hovered():
+            imgui.set_tooltip("Click: add a key   Drag a key: move it   Right-click a key: delete it")
+        for i, k in enumerate(cl):                  # marcas debajo de la barra
+            x = p0.x + k[0] * w
+            y = p0.y + h + 1
+            dl.add_triangle_filled(ImVec2(x, y), ImVec2(x - 5 * s, y + hm - 1), ImVec2(x + 5 * s, y + hm - 1), u32(k[1:]))
+            col = ACENTO if i == sel else (0.5, 0.6, 0.5)
+            dl.add_triangle(ImVec2(x, y), ImVec2(x - 5 * s, y + hm - 1), ImVec2(x + 5 * s, y + hm - 1),
+                            imgui.get_color_u32(ImVec4(col[0], col[1], col[2], 1.0)), 1.5 if i == sel else 1.0)
+        self._rampa_sel[n.id] = sel
+        k = cl[sel]
+        imgui.set_next_item_width(w * 0.62)
+        c1, col = imgui.color_edit4(f"Key {sel + 1} color", list(k[1:5]),
+                                    imgui.ColorEditFlags_.float | imgui.ColorEditFlags_.alpha_bar)
+        if c1:
+            k[1:5] = list(col)
+            cambio = True
+        imgui.set_next_item_width(w * 0.62)
+        c2, pos = imgui.slider_float(f"Key {sel + 1} position", float(k[0]), 0.0, 1.0)
+        if c2:
+            k[0] = pos
+            cl.sort(key=lambda q: q[0])
+            self._rampa_sel[n.id] = cl.index(k)
+            cambio = True
+        if imgui.small_button("Reverse"):
+            cl = [[1.0 - q[0]] + q[1:] for q in cl][::-1]
+            cambio = True
+        imgui.same_line()
+        if len(cl) > 2 and imgui.small_button(f"Delete key {sel + 1}"):
+            cl.pop(sel)
+            self._rampa_sel[n.id] = max(0, sel - 1)
+            cambio = True
+        return cambio, cl
+
     def _widget(self, n, p):
         v = n.vals.get(p.name)
         if p.name in n.anims and p.kind in animacion.TIPOS:
@@ -235,6 +319,13 @@ class ParametrosMixin:
         if k == "button":
             if imgui.button(lab, ImVec2(-1, 0)):
                 n.on_button(p.name)
+            return
+        if k == "rampa":
+            ch, nv = self.widget_rampa(n, p, v)
+            if ch:
+                n.vals[p.name] = nv
+                n.on_param_change(p.name)
+                self.graph.dirty = True
             return
         if expr is not None and k not in ("text", "code"):
             imgui.push_style_color(imgui.Col_.text, ImVec4(0.45, 0.95, 0.55, 1))

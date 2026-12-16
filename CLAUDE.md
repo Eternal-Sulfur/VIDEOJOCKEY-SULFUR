@@ -65,17 +65,20 @@ expanded with `toeexpand`. Findings that drive the roadmap:
   - Projector window: borderless fullscreen per monitor, shared GL context.
   - Offline frame-exact export through ffmpeg (imageio-ffmpeg): H.264, NVENC, H.265,
     ProRes 422/4444, HAP, PNG; any resolution incl. 4K/portrait.
-- 43 nodes:
-  - Generators: Visualizer, Constant, Ramp, Noise, Rectangle, Text, Movie File In (video or image), Webcam.
+- 50 nodes:
+  - Generators: Visualizer, Constant, Ramp, Noise, Rectangle, Text, Movie File In (video or image), Webcam,
+    Video Bank (up to 8 clips or a folder, all kept open; cuts on the beat / by number keys / by index,
+    sequential, random or ping-pong; output stays at the project size).
   - Filters: Level, Threshold, Key, Crop, Tint, Grain, Transform, Mirror/Kaleido, Blur, Bloom, RGB Delay,
     Edge, Displace, Blow, Lookup, Reorder.
-  - Compositing: Composite (10 modes), Feedback (zoom/rot/decay built in), Switch.
+  - Compositing: Composite (12 modes incl. TD luminance difference and average; optional 3rd input composited
+    with the same mode, like TD), Feedback (zoom/rot/decay built in; "Reset while on" for `key('1')`), Switch.
   - 3D: Geometry (primitives, DNA helix, mannequin, .obj/.glb/.gltf/.stl/.ply via trimesh),
     Camera, Light, Render (MSAA), Particles (GPU ping-pong sim from a mesh or an image/video:
     curl noise, "break away" zone, curved strand trails from a position-history atlas,
     additive/ink/normal blending).
   - Values (CHOP-like): Constant, LFO, Noise, Math, Time/BPM, Count, Speed, Lag, Limit,
-    Keyboard In, Analyze.
+    Keyboard In, Gamepad In (TD Joystick channel names: xaxis…slider1/2, b1..b16), Analyze.
   - Data: Text DAT, Table DAT.
   - Code: GLSL (TD header: vUV, sTD2DInputs, uTD2DInfos, uTDOutputInfo, TDOutputSwizzle,
     TDSimplexNoise…; uTime auto; u1–u4 uniforms; code can come from a Text DAT).
@@ -129,6 +132,7 @@ SULFUR nodes, and leaves placeholder nodes plus a report for the rest.
 python -m sulfur [project.sulfur]          # app (needs requirements.txt)
 python herramientas/crear_demos.py          # regenerate demos/*.sulfur
 python herramientas/crear_estilo_jardin.py  # regenerate demos/estilo_jardin.sulfur (droppable network)
+python herramientas/crear_m4gico.py          # regenerate demos/m4gico.sulfur (the owner's M4GICO.4.toe glitch rig)
 ```
 
 - **Render fingerprint** (use it to prove a refactor changes nothing):
@@ -212,6 +216,15 @@ class Pixelado(ShaderTOP):
   (saved, undoable, copied with the node); `Node.p()` returns the animated value (an expression still
   wins). Project tempo: `graph.bpm`, `graph.beat` (also `bpm`/`beat` in expressions), status-bar BPM /
   TAP / RESYNC. Audio FFT will plug in here when the Audio node exists; Envelope is still to do.
+- **Color ramps and palettes**, `sulfur/nodes/tops/paletas.py`: premium palettes (`PALETAS`, incl. the M4GICO
+  ones) plus the GLSL helper `rampa(x)` (16 keys max, linear/smooth/step). Param kind `"rampa"` is a list of
+  `[pos, r, g, b, a]` keys with its own TD-style widget (click adds a key, drag moves, right-click deletes);
+  it has no expressions. Ramp, Lookup and Tint have a Palette menu; editing switches it to Custom.
+  Defaults are deep-copied per node, so list defaults are never shared.
+- **TD parity notes:** Level has an Order menu (TD: invert first, then range/brightness/gamma/contrast);
+  TD Threshold's default comparator "Less" = Invert here; Composite difference has alpha 1 like TD;
+  TD works in 8-bit by default, so a ported network that depends on clamping (inverted Level + Difference +
+  Feedback) needs Pixel Format 8-bit on its TOPs (SULFUR's default float pipeline keeps negatives and >1).
 - Categories (`CAT`) in use: Generators, Filters, Compositing, 3D, Code, Output, Values, Data.
 - Code used by several nodes of a family goes in that family's `_base.py` (shared file: announce it).
   Code used by one node stays in that node's file.

@@ -82,7 +82,9 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
         self._sobre_objeto = False      # el ratón estaba sobre un nodo/conector (decide qué hace el clic izquierdo)
         self._pin_apretado = None       # conector donde empezó el clic izquierdo (clic-clic para cables)
         self._tragar_der = False
-        self._taps = []                 # momentos de los toques en TAP (BPM)        # el clic derecho canceló un cable: no abrir menús al soltarlo
+        self._taps = []                 # momentos de los toques en TAP (BPM)
+        self._rampa_sel = {}            # editor de rampas: clave seleccionada por nodo
+        self._rampa_arrastre = None     # (id del nodo, clave que se arrastra)        # el clic derecho canceló un cable: no abrir menús al soltarlo
         self.pin_pos = {}
         self._borrar_pend = []
         self.tab_fam = "TOP"
