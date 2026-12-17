@@ -1,9 +1,9 @@
 """SULFUR loading screen: the green holographic logo while the app loads (instead of a console window).
 
 Runs as its own small process (`python -m sulfur.splash`), started by sulfur/__main__.py before the heavy
-imports, so it shows up at once. It closes when the app writes "close" on its stdin, when the app process
-ends (stdin reaches EOF) or after 2 minutes. Only uses tkinter (it ships with Python on Windows); if
-tkinter is missing, there is simply no loading screen.
+imports, so it shows up at once. When the app writes "close" on its stdin (or the app
+process ends and stdin reaches EOF, or after 2 minutes) it plays the glitch way out and closes.
+Only uses tkinter (it ships with Python on Windows); if tkinter is missing, there is no loading screen.
 """
 import os
 import sys
@@ -30,11 +30,7 @@ def main():
     c = tk.Canvas(root, width=w, height=h, highlightthickness=0, bd=0, bg="#020a05")
     c.pack()
     item = c.create_image(0, 0, image=img, anchor="nw")
-    # thin loading bar: a green segment that sweeps along the bottom
-    y = h - 52
-    c.create_rectangle(150, y, w - 150, y + 2, fill="#003b00", outline="")
-    barra = c.create_rectangle(150, y, 150, y + 2, fill="#00ff41", outline="")
-    estado = {"x": 0.0, "fin": False}
+    estado = {"fin": False, "t0": time.perf_counter()}
     root.update()                                     # the static logo shows up right now
     anim = foto = None
     try:                                              # live glitch animation (numpy + Pillow)
@@ -47,19 +43,22 @@ def main():
         anim = None
 
     def animar():
-        if estado["fin"]:
-            root.destroy()
-            return
         t0 = time.perf_counter()
-        estado["x"] = (estado["x"] + 0.012) % 1.3
-        a = 150 + (w - 300) * max(0.0, estado["x"] - 0.3)
-        b = 150 + (w - 300) * min(1.0, estado["x"])
-        c.coords(barra, a, y, max(a, b), y + 2)
-        if anim is not None:
+        if anim is None:
+            if estado["fin"] and t0 - estado["t0"] > 2.0:
+                root.destroy()
+                return
+        else:
+            if estado["fin"]:
+                anim.cerrar()                         # plays the way out, then cuadro() gives None
             try:
-                foto.paste(anim.cuadro())
+                cuadro = anim.cuadro()
             except Exception:
-                pass
+                cuadro = None
+            if cuadro is None:
+                root.destroy()
+                return
+            foto.paste(cuadro)
         espera = int(1000 / 30 - (time.perf_counter() - t0) * 1000)
         root.after(max(1, espera), animar)
 
@@ -101,21 +100,17 @@ class Splash:
             self.proc = None
 
     def close(self):
+        """Tells the loading screen that SULFUR is ready. It does not wait: the loading screen shows the
+        clean logo for at least ~1.6 s, plays its glitch way out and closes by itself, on top of SULFUR."""
         p, self.proc = self.proc, None
         if p is None:
             return
         try:
             p.stdin.write(b"close\n")
-            p.stdin.close()
+            p.stdin.flush()
         except Exception:
             pass
-        try:
-            p.wait(2)
-        except Exception:
-            try:
-                p.kill()
-            except Exception:
-                pass
+        self._proc_abierto = p            # keep the pipe open: closing it is the same as "close"
 
 
 if __name__ == "__main__":

@@ -6,12 +6,11 @@ Estilo: verde Matrix (#00FF41) con glitch.
   sulfur/assets/icono.png          el mismo ícono en PNG (ventana de glfw)
   sulfur/assets/splash_fondo.png   pantalla de carga: fondo y marco
   sulfur/assets/splash_frente.png  pantalla de carga: logo + "SULFUR" con su brillo (RGBA)
-  sulfur/assets/glifos.png         katakana espejados y dígitos para la lluvia estilo Matrix
   sulfur/assets/splash.png         primer cuadro de la animación (se ve al instante y si no hay numpy/Pillow)
 
 La animación glitch se genera en vivo en sulfur/splash_anim.py. Las fuentes solo se usan aquí (el texto
 queda dibujado en las imágenes), así que la PC donde corre SULFUR no las necesita.
-Uso: python herramientas/crear_logo.py [--video vista.mp4]   (--video: 6 s de la animación, para revisarla)
+Uso: python herramientas/crear_logo.py [--video vista.mp4]   (--video: la secuencia completa, para revisarla)
 """
 import os
 import random
@@ -26,7 +25,6 @@ sys.path.insert(0, RAIZ)
 
 F_TITULO = "/usr/share/fonts/truetype/google-fonts/ofl/archivoblack/ArchivoBlack-Regular.ttf"   # OFL
 F_MONO = "/usr/share/fonts/truetype/google-fonts/ofl/anonymouspro/AnonymousPro-Bold.ttf"        # OFL
-F_KANA = ("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc", 5)                          # Noto Sans Mono CJK JP
 
 W, H = 720, 450                       # pantalla de carga
 # rampa verde Matrix: negro -> verde profundo -> verde fósforo -> casi blanco
@@ -163,23 +161,6 @@ def frente(logo):
     return im.resize((W, H), Image.LANCZOS)
 
 
-def glifos(alto=18):
-    """Atlas en una fila: katakana de ancho medio espejados (como en Matrix), dígitos y símbolos."""
-    ancho = alto * 3 // 4
-    f = fuente(F_KANA[0], alto - 2, F_KANA[1])
-    chars = [chr(c) for c in range(0xFF66, 0xFF9E)] + list("0123456789") + list("Z:.=*+<>|")
-    im = Image.new("L", (ancho * len(chars), alto), 0)
-    for i, ch in enumerate(chars):
-        cel = Image.new("L", (ancho, alto), 0)
-        dc = ImageDraw.Draw(cel)
-        x0, y0, x1, y1 = dc.textbbox((0, 0), ch, font=f)
-        dc.text(((ancho - (x1 - x0)) / 2 - x0, (alto - (y1 - y0)) / 2 - y0), ch, font=f, fill=255)
-        if ch >= "\uff00":
-            cel = cel.transpose(Image.FLIP_LEFT_RIGHT)
-        im.paste(cel, (i * ancho, 0))
-    return im
-
-
 def main():
     src = Image.open(os.path.join(ASSETS, "logo_fuente.png"))
     chico = recortar(matrix(src, glitch=6))
@@ -191,19 +172,24 @@ def main():
                                                          (128, 128), (256, 256)])
     fondo().save(os.path.join(ASSETS, "splash_fondo.png"))
     frente(recortar(matrix(src))).save(os.path.join(ASSETS, "splash_frente.png"))
-    glifos().save(os.path.join(ASSETS, "glifos.png"))
     from sulfur.splash_anim import Animacion, FPS
     an = Animacion(semilla=3)
-    for _ in range(int(FPS * 0.8)):                   # un cuadro ya asentado, sin glitch, con lluvia
+    for _ in range(int(FPS * 0.6)):                   # un cuadro ya asentado: logo limpio sobre la estática
         cuadro = an.cuadro()
     cuadro.save(os.path.join(ASSETS, "splash.png"))
     if "--video" in sys.argv:
         salida = sys.argv[sys.argv.index("--video") + 1]
         import imageio.v2 as imageio
         an = Animacion(semilla=11)
+        an.cerrar()                                   # como si SULFUR abriera al instante: secuencia mínima
+        negro = np.zeros((H, W, 3), np.uint8)
         with imageio.get_writer(salida, fps=FPS, codec="libx264", quality=9, macro_block_size=1) as wv:
-            for _ in range(FPS * 6):
-                wv.append_data(np.asarray(an.cuadro()))
+            for _ in range(FPS // 2):
+                wv.append_data(negro)
+            while (c := an.cuadro()) is not None:
+                wv.append_data(np.asarray(c))
+            for _ in range(FPS // 2):
+                wv.append_data(negro)
         print("video:", salida)
     print("listo:", ", ".join(sorted(f for f in os.listdir(ASSETS) if f != "logo_fuente.png")))
 
