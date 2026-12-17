@@ -25,7 +25,10 @@ echo  Installing libraries (this can take a few minutes) ...
 ".venv\Scripts\python.exe" -m pip install --upgrade pip
 ".venv\Scripts\python.exe" -m pip install -r requirements.txt || goto error
 echo.
-echo  Done. Open SULFUR.bat to start.
+echo  Creating the SULFUR shortcut (with the logo) here and on the Desktop ...
+powershell -NoProfile -ExecutionPolicy Bypass -File "herramientas\crear_acceso.ps1" "%~dp0."
+echo.
+echo  Done. Open the SULFUR shortcut (or SULFUR.bat) to start.
 echo.
 pause
 exit /b 0

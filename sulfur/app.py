@@ -37,6 +37,14 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
         self.win = glfw.create_window(1600, 950, "SULFUR", None, None)
         if not self.win:
             raise RuntimeError("could not create an OpenGL 3.3 window")
+        try:                            # ícono de la ventana y de la barra de tareas
+            from PIL import Image
+            ico = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "icono.png")
+            base = Image.open(ico).convert("RGBA")
+            imgs = [base.resize((t, t), Image.LANCZOS) for t in (256, 48, 32, 16)]
+            glfw.set_window_icon(self.win, len(imgs), imgs)
+        except Exception:
+            pass
         glfw.make_context_current(self.win)
         glfw.swap_interval(1)
         # arrastrar archivos a la ventana (.sulfur = red de nodos; video/imagen = Movie File In)
