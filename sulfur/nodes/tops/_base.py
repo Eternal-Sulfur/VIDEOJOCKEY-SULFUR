@@ -207,8 +207,25 @@ void main(){ vec2 uv = vUV.st; vec2 o = uTDOutputInfo.res.zw; float ra = (uSrc.x
 
 class _VideoBase(TOPBase):
     def native_size(self):
+        L = getattr(self, "lector", None)
+        if getattr(L, "w", 0) and getattr(L, "h", 0):
+            return (L.w, L.h)            # el tamaño del archivo, aunque se suba reducido
         src = getattr(self, "src", None)
         return src.size if src is not None else None
+
+    def _limitar(self, L):
+        """Si la salida del nodo es bastante más chica que el video (p. ej. un clip 4K en un proyecto de
+        1280x720), el hilo del video lo reduce antes de subirlo: cubre la salida a su resolución real,
+        así que la imagen no pierde nada y se suben muchos menos datos por cuadro."""
+        if not hasattr(L, "escala_a") or not L.w or not L.h:
+            return
+        ow, oh = self.out_size()
+        ajuste = self.vals.get("ajuste", "llenar")
+        if ajuste == "estirar":
+            L.escala_a = (ow, oh) if ow < 0.8 * L.w and oh < 0.8 * L.h else None
+            return
+        k = (min if ajuste == "encajar" else max)(ow / L.w, oh / L.h)
+        L.escala_a = (max(1, round(L.w * k)), max(1, round(L.h * k))) if k < 0.8 else None
 
     def _upload(self, fr):
         h, w = fr.shape[:2]
@@ -224,7 +241,7 @@ class _VideoBase(TOPBase):
             self.src = self.ctx.texture((w, h), c, dtype="f1", alignment=1)
             self.src.swizzle = "BGRA" if c == 4 else "BGR1"
             self.src.filter = (moderngl.LINEAR, moderngl.LINEAR)
-        self.src.write(np.ascontiguousarray(fr).tobytes())
+        self.src.write(np.ascontiguousarray(fr))      # sin .tobytes(): una copia menos por cuadro
 
     def _fit(self, espejo=False):
         fbo = self.target()

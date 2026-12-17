@@ -8,12 +8,12 @@ MAX_CLAVES = 16
 
 # id interno (no cambiarlo: se guarda en los proyectos), nombre visible, claves
 PALETAS = [
-    # medida en _0001-1250.mp4 (color medio por nivel de brillo en 200 cuadros); el blanco queda en 0.76
-    ("m4gico_cian", "M4GICO cyan (from your video)", [
+    # medida en un render real de show (color medio por nivel de brillo en 200 cuadros); el blanco queda en 0.76
+    ("abismo", "Abyss (deep teal)", [
         [0.0, 0.0, 0.0, 0.0, 1], [0.156, 0.012, 0.172, 0.209, 1], [0.325, 0.021, 0.325, 0.383, 1],
         [0.49, 0.1, 0.463, 0.527, 1], [0.65, 0.231, 0.586, 0.652, 1], [0.81, 0.477, 0.682, 0.718, 1],
         [1.0, 0.761, 0.765, 0.766, 1]]),
-    ("m4gico_violeta", "M4GICO violet", [
+    ("violeta_profundo", "Deep violet", [
         [0.0, 0, 0, 0, 1], [0.4518, 0.2243, 0.0, 0.464, 1], [1.0, 0.982, 0.982, 0.982, 1]]),
     ("ultravioleta", "Ultraviolet", [
         [0.0, 0, 0, 0, 1], [0.3832, 0.7143, 0.4735, 0.844, 1], [1.0, 1, 1, 1, 1]]),

@@ -183,6 +183,7 @@ class BancoVideo(_VideoBase):
         r = self.rutas[self.actual]
         L = self.lectores[r]
         idx = int(self.cabezas[r]) % max(1, L.n)
+        self._limitar(L)
         if g.offline:
             fr = L.get(idx)
         else:

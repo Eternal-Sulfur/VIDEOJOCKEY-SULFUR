@@ -37,7 +37,7 @@ class CajaNodosMixin:
             self.auto_conectar(conectar_desde, n)
         if conectar_hacia is not None:
             dst, i = conectar_hacia
-            if acepta(dst.INPUTS[i][1], n.OUT):
+            if acepta(dst.input_spec(i)[1], n.OUT):
                 self.graph.connect(n, dst, i)
         self.selected = n
         self._seleccionar = [n.id]
@@ -45,7 +45,7 @@ class CajaNodosMixin:
 
     def auto_conectar(self, src, dst):
         """Conecta src a la primera entrada libre compatible de dst (o reemplaza la primera compatible)."""
-        libres = [i for i, (_, t) in enumerate(dst.INPUTS) if acepta(t, src.OUT) and dst.inputs[i] is None]
+        libres = [i for i, (_, t) in enumerate(dst.INPUTS) if acepta(t, src.OUT) and (dst.MULTI or dst.inputs[i] is None)]
         compat = [i for i, (_, t) in enumerate(dst.INPUTS) if acepta(t, src.OUT)]
         i = (libres or compat or [None])[0]
         if i is None or src is dst:
@@ -60,7 +60,7 @@ class CajaNodosMixin:
             pos = ed.screen_to_canvas(imgui.get_mouse_pos())
         self.add_pos = ImVec2(pos[0], pos[1]) if isinstance(pos, tuple) else pos
         self.add_filter = ""
-        ref = desde.OUT if desde is not None else (hacia[0].INPUTS[hacia[1]][1] if hacia is not None else None)
+        ref = desde.OUT if desde is not None else (hacia[0].input_spec(hacia[1])[1] if hacia is not None else None)
         if isinstance(ref, tuple):
             ref = ref[0]
         if ref is not None:
@@ -88,7 +88,7 @@ class CajaNodosMixin:
             return any(acepta(t, self.add_from.OUT) for _, t in cls.INPUTS)
         if getattr(self, "add_to", None) is not None:
             dst, i = self.add_to
-            return acepta(dst.INPUTS[i][1], cls.OUT)
+            return acepta(dst.input_spec(i)[1], cls.OUT)
         return True
 
     def dialogo_nodos(self):
@@ -115,7 +115,7 @@ class CajaNodosMixin:
         if self.add_from is not None:
             imgui.text_disabled(f"Will connect to the output of {self.add_from.name}")
         elif getattr(self, "add_to", None) is not None:
-            imgui.text_disabled(f"Will connect to input '{self.add_to[0].INPUTS[self.add_to[1]][0]}' of {self.add_to[0].name}")
+            imgui.text_disabled(f"Will connect to input '{self.add_to[0].input_spec(self.add_to[1])[0]}' of {self.add_to[0].name}")
         imgui.separator()
         clases = self._clases(self.tab_fam, self.add_filter.strip())
         cats = [c for c in ORDEN_CATS if any(k.CAT == c for k in clases)]

@@ -82,6 +82,10 @@ class Node:
     PARAMS = []            # [P(...)]
     HELP = ""
     COOK_INPUTS = True     # Feedback pone False para romper ciclos
+    # MULTI: una sola entrada (INPUTS[0]) que acepta varios cables, como el Composite de TD. Entonces
+    # self.inputs es la lista de cables en orden (sin None) y puede estar vacía.
+    MULTI = False
+    MAX_CABLES = 32
     TIME_DEPENDENT = True
 
     def __init__(self, graph, nid, name):
@@ -90,7 +94,7 @@ class Node:
         self.anims = {}     # parameter animations, Resolume-style (see engine/animacion.py)
         for p in self.PARAMS:
             self.vals[p.name] = copy.deepcopy(p.default) if isinstance(p.default, (list, tuple)) else p.default
-        self.inputs = [None] * len(self.INPUTS)
+        self.inputs = [] if self.MULTI else [None] * len(self.INPUTS)
         self.cooked_frame = -1
         self.error = None
         self.pos = (0.0, 0.0)
@@ -166,6 +170,14 @@ class Node:
     def inp(self, i):
         src = self.inputs[i] if i < len(self.inputs) else None
         return src
+
+    def input_spec(self, i):
+        """(label, type) of input/pin i. In a MULTI node every wire goes to the one input."""
+        return self.INPUTS[0 if self.MULTI else i]
+
+    def pin_of(self, i):
+        """Pin index where wire i arrives (always 0 in a MULTI node)."""
+        return 0 if self.MULTI else i
 
     def input_tex(self, i):
         src = self.inp(i)
@@ -294,7 +306,8 @@ class Graph:
 
     def remove(self, node):
         for n in self.nodes.values():
-            n.inputs = [None if s is node else s for s in n.inputs]
+            n.inputs = [s for s in n.inputs if s is not node] if n.MULTI else \
+                [None if s is node else s for s in n.inputs]
         node.destroy()
         self.nodes.pop(node.id, None)
         self.version += 1
@@ -315,17 +328,36 @@ class Graph:
         return True
 
     def connect(self, src, dst, i):
+        """Connects src to input i of dst. In a MULTI node it adds one more wire (i is ignored)."""
         if src is dst:
             return False
-        if not acepta(dst.INPUTS[i][1], src.OUT):
+        if not acepta(dst.input_spec(i)[1], src.OUT):
             return False
-        dst.inputs[i] = src
+        if dst.MULTI:
+            if src in dst.inputs or len(dst.inputs) >= dst.MAX_CABLES:
+                return False
+            dst.inputs.append(src)
+        else:
+            dst.inputs[i] = src
         self.version += 1
         self.dirty = True
         return True
 
+    def set_inputs(self, n, fuentes):
+        """Sets every input of n from a saved list (None = empty). A MULTI node keeps the wires in
+        order and drops the empty ones (old Composite projects with 2 or 3 inputs load as wires)."""
+        if n.MULTI:
+            n.inputs = [s for s in fuentes if s is not None and s is not n][:n.MAX_CABLES]
+        else:
+            n.inputs = list(fuentes[:len(n.INPUTS)]) + [None] * max(0, len(n.INPUTS) - len(fuentes))
+
     def disconnect(self, dst, i):
-        dst.inputs[i] = None
+        """Removes the wire going to input i (in a MULTI node, wire number i)."""
+        if dst.MULTI:
+            if 0 <= i < len(dst.inputs):
+                dst.inputs.pop(i)
+        else:
+            dst.inputs[i] = None
         self.version += 1
         self.dirty = True
 
@@ -461,9 +493,7 @@ class Graph:
             n.anims = {k: dict(v) for k, v in nd.get("anims", {}).items()}
             pend.append((n, nd.get("inputs", [])))
         for n, ins in pend:
-            for i, sid in enumerate(ins):
-                if sid is not None and sid in self.nodes and i < len(n.inputs):
-                    n.inputs[i] = self.nodes[sid]
+            self.set_inputs(n, [self.nodes.get(sid) if sid is not None else None for sid in ins])
         for n, _ in pend:
             for k in n.vals:
                 n.on_param_change(k)
@@ -503,8 +533,7 @@ class Graph:
             n = self.nodes.get(nid)
             if n is None:
                 continue
-            n.inputs = [self.nodes.get(i) if i is not None else None for i in nd.get("inputs", [])][:len(n.INPUTS)]
-            n.inputs += [None] * (len(n.INPUTS) - len(n.inputs))
+            self.set_inputs(n, [self.nodes.get(i) if i is not None else None for i in nd.get("inputs", [])])
         self.set_res(*d.get("res", self.res))
         self.fps = d.get("fps", self.fps)
         self.bpm = float(d.get("bpm", self.bpm))

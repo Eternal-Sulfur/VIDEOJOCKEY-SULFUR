@@ -7,8 +7,8 @@ botón B5 elige] y drako -> Threshold canal verde -> Switch (botón B6) -> Feedb
 difference -> RGB Key -> Lookup con Ramp -> Level -> RGB Key -> Spout.
 
 En SULFUR: el Switch + Beat + Count es un Video Bank (cambia cada pulso a 120 BPM = 0.5 s), el control
-de videojuego es un Gamepad In y la salida es un Out (sin Spout ni Resolume). La paleta del Ramp es la cian
-medida en el video final (_0001-1250.mp4); la violeta original del .toe está en el mismo menú.
+de videojuego es un Gamepad In y la salida es un Out (sin Spout ni Resolume). La paleta del Ramp es Abyss (cian
+medida en el video final, _0001-1250.mp4); la violeta original del .toe es Deep violet, en el mismo menú.
 Todos los TOP van en 8 bits (Pixel Format), como el default de TD. Las RGB Key quedan fuera: solo tocan la transparencia y no cambian la imagen final.
 
 Uso: python herramientas/crear_m4gico.py            (rutas de Fabián en Windows)
@@ -83,7 +83,7 @@ def crear(raiz=ESCRITORIO, gpu=None):
     level2.exprs["brillo"] = "1.08 + op('gamepad1')['slider2']"
     comp1 = nodo("top.comp", "comp1", 9, 0, [level2, switch2], modo="diferencia")
     g.connect(comp1, fb, 0)
-    rampa = nodo("top.rampa", "ramp1", 9, -1.2, paleta="m4gico_cian", angulo=0.0, res_modo="personalizada",
+    rampa = nodo("top.rampa", "ramp1", 9, -1.2, paleta="abismo", angulo=0.0, res_modo="personalizada",
                  res=[256, 16])
     lookup = nodo("top.lookup", "lookup1", 10, 0, [comp1, rampa])
     level1 = nodo("top.nivel", "level1", 11, 0, [lookup], gamma=0.8, orden="td")

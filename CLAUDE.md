@@ -71,8 +71,9 @@ expanded with `toeexpand`. Findings that drive the roadmap:
     sequential, random or ping-pong; output stays at the project size).
   - Filters: Level, Threshold, Key, Crop, Tint, Grain, Transform, Mirror/Kaleido, Blur, Bloom, RGB Delay,
     Edge, Displace, Blow, Lookup, Reorder.
-  - Compositing: Composite (12 modes incl. TD luminance difference and average; optional 3rd input composited
-    with the same mode, like TD), Feedback (zoom/rot/decay built in; "Reset while on" for `key('1')`), Switch.
+  - Compositing: Composite (12 modes incl. TD luminance difference and average; ONE input that takes any
+    number of wires, like TD: first wire = background, the rest go on top),
+    Feedback (zoom/rot/decay built in; "Reset while on" for `key('1')`), Switch.
   - 3D: Geometry (primitives, DNA helix, mannequin, .obj/.glb/.gltf/.stl/.ply via trimesh),
     Camera, Light, Render (MSAA), Particles (GPU ping-pong sim from a mesh or an image/video:
     curl noise, "break away" zone, curved strand trails from a position-history atlas,
@@ -216,8 +217,13 @@ class Pixelado(ShaderTOP):
   (saved, undoable, copied with the node); `Node.p()` returns the animated value (an expression still
   wins). Project tempo: `graph.bpm`, `graph.beat` (also `bpm`/`beat` in expressions), status-bar BPM /
   TAP / RESYNC. Audio FFT will plug in here when the Audio node exists; Envelope is still to do.
-- **Color ramps and palettes**, `sulfur/nodes/tops/paletas.py`: premium palettes (`PALETAS`, incl. the M4GICO
-  ones) plus the GLSL helper `rampa(x)` (16 keys max, linear/smooth/step). Param kind `"rampa"` is a list of
+- **Multi-wire inputs:** a node with `MULTI = True` has one input (`INPUTS[0]`) that accepts many wires,
+  like TD's Composite. Then `node.inputs` is the ordered list of wires (no `None`, may be empty);
+  `graph.connect` appends, `graph.disconnect(n, k)` removes wire k, `graph.set_inputs` loads a saved list,
+  `node.input_spec(i)` / `node.pin_of(i)` give the input and pin of wire i. Link id = wire number, so the
+  editor can delete one specific wire. Clicking the input picks up its last wire.
+- **Color ramps and palettes**, `sulfur/nodes/tops/paletas.py`: premium palettes (`PALETAS`; neutral names,
+  never a project's name) plus the GLSL helper `rampa(x)` (16 keys max, linear/smooth/step). Param kind `"rampa"` is a list of
   `[pos, r, g, b, a]` keys with its own TD-style widget (click adds a key, drag moves, right-click deletes);
   it has no expressions. Ramp, Lookup and Tint have a Palette menu; editing switches it to Custom.
   Defaults are deep-copied per node, so list defaults are never shared.

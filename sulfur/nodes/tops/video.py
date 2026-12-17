@@ -1,5 +1,5 @@
 """SULFUR - top.video node."""
-import os, threading, time
+import logging, os, threading, time
 import numpy as np
 from ...engine.core import P, register
 from ._base import _VideoBase
@@ -37,14 +37,46 @@ class _Imagen:
         pass
 
 
+log = logging.getLogger("sulfur")
+# Decodificación por hardware (Intel Quick Sync, NVIDIA, AMD vía D3D11 en Windows). Si el equipo o el
+# archivo no la soportan, se vuelve a abrir por software. SULFUR_HW_DECODE=0 la apaga.
+HW_DECODE = os.environ.get("SULFUR_HW_DECODE", "1") != "0"
+
+
+def _abrir_video(cv2, path):
+    """(cap, primer cuadro, 'hardware'|'software'). Prueba hardware y verifica que de verdad decodifique."""
+    acel = getattr(cv2, "VIDEO_ACCELERATION_ANY", None)
+    if HW_DECODE and acel is not None:
+        try:
+            cap = cv2.VideoCapture(path, cv2.CAP_FFMPEG, [cv2.CAP_PROP_HW_ACCELERATION, acel])
+            if cap.isOpened() and cap.get(cv2.CAP_PROP_HW_ACCELERATION) not in (0, None):
+                ok, fr = cap.read()
+                if ok and fr is not None:
+                    return cap, fr, "hardware"
+            cap.release()
+        except Exception:
+            pass
+    cap = cv2.VideoCapture(path)
+    if not cap.isOpened():
+        return cap, None, "software"
+    ok, fr = cap.read()
+    return cap, (fr if ok else None), "software"
+
+
 class _Lector:
-    """Decodifica video en un hilo; en exportación se lee sincrónico."""
+    """Decodifica video en un hilo; en exportación se lee sincrónico.
+    escala_a = (w, h): el hilo reduce cada cuadro a ese tamaño antes de entregarlo (el nodo lo pide cuando
+    su salida es mucho más chica que el video: menos datos que subir a la GPU en cada cuadro)."""
     def __init__(self, path):
         import cv2
         self.cv2 = cv2
-        self.cap = cv2.VideoCapture(path)
+        self.cap, primero, self.decodificacion = _abrir_video(cv2, path)
         if not self.cap.isOpened():
             raise IOError(f"could not open {path}")
+        self.w = int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH)) or (primero.shape[1] if primero is not None else 0)
+        self.h = int(self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) or (primero.shape[0] if primero is not None else 0)
+        self.escala_a = None
+        log.info("video %s: %dx%d, %s decoding", os.path.basename(path), self.w, self.h, self.decodificacion)
         n = self.cap.get(cv2.CAP_PROP_FRAME_COUNT)
         # algunos formatos reportan 0 o un número absurdo (negativo); entonces se trata como 1 cuadro
         self.n = int(n) if 0 < n < 1e9 else 1
@@ -52,6 +84,8 @@ class _Lector:
         self.cur = -1
         self.frame = None
         self.frame_idx = -1
+        if primero is not None:          # el cuadro 0 ya se leyó al abrir
+            self.cur, self.frame, self.frame_idx = 0, self._reducir(primero), 0
         self.target = 0
         self.lock = threading.Lock()
         self.alive = True
@@ -73,8 +107,14 @@ class _Lector:
                 self.cur += 1
                 f = fr
             if f is not None:
-                self.frame, self.frame_idx = f, self.cur
+                self.frame, self.frame_idx = self._reducir(f), self.cur
             return self.frame
+
+    def _reducir(self, f):
+        e = self.escala_a
+        if e is None or (f.shape[1], f.shape[0]) == e:
+            return f
+        return self.cv2.resize(f, e, interpolation=self.cv2.INTER_AREA)
 
     def _loop(self):
         while self.alive:
@@ -230,6 +270,7 @@ class MovieIn(_VideoBase):
         idx = int(a + r)
         idx = max(0, min(idx, L.n - 1))
         self.idx = idx
+        self._limitar(L)
         if self.graph.offline:
             fr = L.get(idx)
         else:

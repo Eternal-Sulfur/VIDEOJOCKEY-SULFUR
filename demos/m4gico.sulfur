@@ -551,8 +551,7 @@
    "anims": {},
    "inputs": [
     16,
-    13,
-    null
+    13
    ]
   },
   {
@@ -564,7 +563,7 @@
     -288.0
    ],
    "params": {
-    "paleta": "m4gico_cian",
+    "paleta": "abismo",
     "claves": [
      [
       0.0,

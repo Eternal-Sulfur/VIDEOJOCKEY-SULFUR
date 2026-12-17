@@ -96,9 +96,7 @@ class EditorMixin:
             self.pend_pos[n.id] = n.pos
         for d in datos:
             n = mapa[d["id"]]
-            for i, sid in enumerate(d["inputs"]):
-                if sid in mapa and i < len(n.inputs):
-                    n.inputs[i] = mapa[sid]
+            self.graph.set_inputs(n, [mapa.get(sid) for sid in d["inputs"]])
         self._seleccionar = [n.id for n in mapa.values()]
         self.selected = list(mapa.values())[0]
 
@@ -119,8 +117,12 @@ class EditorMixin:
         orig = {d["id"]: d for d in datos}
         for n, d in zip(nuevos, datos):
             for i, sid in enumerate(d["inputs"]):
-                if sid is not None and sid not in ids and sid in self.graph.nodes and n.inputs[i] is None:
-                    n.inputs[i] = self.graph.nodes[sid]
+                if sid is not None and sid not in ids and sid in self.graph.nodes:
+                    src = self.graph.nodes[sid]
+                    if n.MULTI:
+                        self.graph.connect(src, n, 0)
+                    elif n.inputs[i] is None:
+                        n.inputs[i] = src
 
     # ------------------------------------------------------------- editor de nodos
     def editor(self):
@@ -144,8 +146,9 @@ class EditorMixin:
             for i, src in enumerate(n.inputs):
                 if src is not None:
                     c = FAMILIA_COLOR.get(src.OUT, (1, 1, 1))
-                    ed.link(ed.LinkId(pin_in(n.id, i)), ed.PinId(pin_out(src.id)), ed.PinId(pin_in(n.id, i)),
-                            col4(c, 0.85), 2.0)
+                    # el id del cable es el número de cable; llega al pin n.pin_of(i) (0 en una entrada múltiple)
+                    ed.link(ed.LinkId(pin_in(n.id, i)), ed.PinId(pin_out(src.id)),
+                            ed.PinId(pin_in(n.id, n.pin_of(i))), col4(c, 0.85), 2.0)
         self.dibujar_cable_pendiente()
         self.crear_enlaces()
         self.borrar()
@@ -253,9 +256,8 @@ class EditorMixin:
         bv = imgui.get_text_line_height()    # botón "ver en el visor principal" (como la bandera Display de TD)
         Wn = max(W, imgui.calc_text_size(n.name).x + esp + imgui.calc_text_size(n.LABEL.split(" (")[0]).x
                  + (esp + imgui.calc_text_size("(!)").x if n.error else 0) + (2 * esp + bv if n.OUT == TOP else 0))
-        for i, (lab, _t) in enumerate(n.INPUTS):
-            src = n.inputs[i]
-            Wn = max(Wn, lado + esp + imgui.calc_text_size(lab if src is None else f"{lab}: {src.name}").x)
+        for i in range(len(n.INPUTS)):
+            Wn = max(Wn, lado + esp + imgui.calc_text_size(self.texto_entrada(n, i)).x)
         imgui.dummy(ImVec2(Wn, 0))
         _p = imgui.get_cursor_screen_pos()
         x0, y0 = _p.x, _p.y
@@ -271,10 +273,10 @@ class EditorMixin:
         if n.OUT == TOP:
             self.boton_visor(n, x0 + Wn - bv, y0, bv)
         for i, (lab, tipo) in enumerate(n.INPUTS):
-            self.dibujar_pin(pin_in(n.id, i), ed.PinKind.input, tipo, n.inputs[i] is not None)
+            conectada = bool(n.inputs) if n.MULTI else n.inputs[i] is not None
+            self.dibujar_pin(pin_in(n.id, i), ed.PinKind.input, tipo, conectada)
             imgui.same_line()
-            src = n.inputs[i]
-            imgui.text_disabled(lab if src is None else f"{lab}: {src.name}")
+            imgui.text_disabled(self.texto_entrada(n, i))
         # vista previa
         if n.OUT == TOP:
             tex = n.output_tex()
@@ -328,6 +330,17 @@ class EditorMixin:
         imgui.pop_id()
         ed.end_node()
 
+    @staticmethod
+    def texto_entrada(n, i):
+        lab = n.INPUTS[i][0]
+        if n.MULTI:
+            nombres = [s.name for s in n.inputs]
+            if len(nombres) > 3:
+                nombres = nombres[:2] + [f"+{len(nombres) - 2}"]
+            return f"{lab}: {', '.join(nombres)}" if nombres else lab
+        src = n.inputs[i]
+        return lab if src is None else f"{lab}: {src.name}"
+
     def boton_visor(self, n, x, y, lado):
         """Cuadrito en la esquina del nodo: lo deja fijo en el visor principal (clic otra vez lo suelta)."""
         imgui.same_line()
@@ -374,8 +387,8 @@ class EditorMixin:
             pa, pb = pb, pa
         if not (pa[1] == "out" and pb[1] == "in") or pa[0] is pb[0]:
             return False
-        if not acepta(pb[0].INPUTS[pb[2]][1], pa[0].OUT):
-            self.aviso(f"Incompatible types: {pa[0].OUT} does not fit '{pb[0].INPUTS[pb[2]][0]}'")
+        if not acepta(pb[0].input_spec(pb[2])[1], pa[0].OUT):
+            self.aviso(f"Incompatible types: {pa[0].OUT} does not fit '{pb[0].input_spec(pb[2])[0]}'")
             return False
         return self.graph.connect(pa[0], pb[0], pb[2])
 
@@ -417,7 +430,9 @@ class EditorMixin:
                 if pp is None:
                     return
                 node, kind, idx = pp
-                if kind == "in" and node.inputs[idx] is not None:
+                if kind == "in" and node.MULTI and node.inputs:
+                    idx = len(node.inputs) - 1           # entrada múltiple: se levanta el último cable
+                if kind == "in" and node.inp(idx) is not None:
                     src = node.inputs[idx]
                     self.graph.disconnect(node, idx)
                     self.wire = {"node": src, "kind": "out", "idx": None, "pid": pin_out(src.id)}
@@ -463,7 +478,7 @@ class EditorMixin:
                         pa, pb = pb, pa
                     ok = pa[1] == "out" and pb[1] == "in" and pa[0] is not pb[0]
                     if ok:
-                        ok = acepta(pb[0].INPUTS[pb[2]][1], pa[0].OUT)
+                        ok = acepta(pb[0].input_spec(pb[2])[1], pa[0].OUT)
                     if not ok:
                         ed.reject_new_item(ImVec4(1, 0.3, 0.3, 1), 2.0)
                     elif ed.accept_new_item():
@@ -572,8 +587,7 @@ class EditorMixin:
                 if imgui.menu_item_simple("Copy", "Ctrl+C"):
                     self.copiar([n])
                 if imgui.menu_item_simple("Disconnect inputs"):
-                    for i in range(len(n.inputs)):
-                        n.inputs[i] = None
+                    self.graph.set_inputs(n, [])
                     self.graph.version += 1
                 if imgui.menu_item_simple("Delete", "Del"):
                     self._borrar_pend.append(n.id)
