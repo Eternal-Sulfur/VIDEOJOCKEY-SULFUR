@@ -92,7 +92,8 @@ def crear(gpu=None):
     bloque.exprs["tamano"] = "[0.06 + 0.3*abs(noise(floor(t*4), 8)), 0.04 + 0.6*abs(noise(floor(t*4), 9))]"
     bloque.exprs["color"] = "[0.0, 0.25 + 0.5*abs(noise(floor(t*4), 13)), 1.0, 1.0]"
     flash = nodo("top.constante", "flash", 8, 4, color=[0.55, 0.62, 0.7, 1.0], **hd)
-    destellos = nodo("top.selector", "destellos", 9, 3, [None, None, bloque, flash])
+    nada = nodo("top.constante", "nada", 8, 5, color=[0.0, 0.0, 0.0, 0.0], res_modo="personalizada", res=[8, 8])
+    destellos = nodo("top.selector", "destellos", 9, 3, [nada, nada, bloque, flash])
     anim(destellos, "indice", "bpm", beats=0.5, play="aleatorio", min=0, max=2.7)
     fondo = nodo("top.comp", "fondo", 9, 2, [tunel, destellos], modo="suma")
     escena = nodo("top.comp", "escena", 10, 0, [fondo, marco])

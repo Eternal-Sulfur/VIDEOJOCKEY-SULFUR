@@ -176,8 +176,9 @@ class Node:
         return self.INPUTS[0 if self.MULTI else i]
 
     def pin_of(self, i):
-        """Pin index where wire i arrives (always 0 in a MULTI node)."""
-        return 0 if self.MULTI else i
+        """Pin where wire i arrives. A MULTI input is drawn as a long slot with one row (pin) per wire
+        plus an empty row at the end for new wires, so wire i arrives at pin i too."""
+        return i
 
     def input_tex(self, i):
         src = self.inp(i)
@@ -334,7 +335,7 @@ class Graph:
         if not acepta(dst.input_spec(i)[1], src.OUT):
             return False
         if dst.MULTI:
-            if src in dst.inputs or len(dst.inputs) >= dst.MAX_CABLES:
+            if len(dst.inputs) >= dst.MAX_CABLES:     # como en TD, el mismo nodo puede entrar dos veces
                 return False
             dst.inputs.append(src)
         else:

@@ -226,7 +226,7 @@ class EditorMixin:
         if ctrl and imgui.is_key_pressed(imgui.Key.d, False):
             self.duplicar(self.seleccion())
 
-    def dibujar_pin(self, pid, kind, tipo, linked):
+    def dibujar_pin(self, pid, kind, tipo, linked, circulo=True):
         ed.begin_pin(ed.PinId(pid), kind)
         ed.pin_pivot_alignment(ImVec2(0.5, 0.5))
         ed.pin_pivot_size(ImVec2(0, 0))
@@ -240,7 +240,8 @@ class EditorMixin:
         center = ImVec2(tl.x + r + m, tl.y + r + m)
         self.pin_pos[pid] = center
         resaltar = self.wire is not None and self.wire["pid"] == pid
-        dl.add_circle(center, r, col, 0, 2.0)
+        if circulo:                 # en una ranura múltiple el contorno lo dibuja la ranura
+            dl.add_circle(center, r, col, 0, 2.0)
         if linked or resaltar:
             dl.add_circle_filled(center, r * (0.8 if resaltar else 0.55), col)
         ed.end_pin()
@@ -256,8 +257,9 @@ class EditorMixin:
         bv = imgui.get_text_line_height()    # botón "ver en el visor principal" (como la bandera Display de TD)
         Wn = max(W, imgui.calc_text_size(n.name).x + esp + imgui.calc_text_size(n.LABEL.split(" (")[0]).x
                  + (esp + imgui.calc_text_size("(!)").x if n.error else 0) + (2 * esp + bv if n.OUT == TOP else 0))
-        for i in range(len(n.INPUTS)):
-            Wn = max(Wn, lado + esp + imgui.calc_text_size(self.texto_entrada(n, i)).x)
+        textos = self.filas_ranura(n) if n.MULTI else [self.texto_entrada(n, i) for i in range(len(n.INPUTS))]
+        for t in textos:
+            Wn = max(Wn, lado + esp + imgui.calc_text_size(t).x)
         imgui.dummy(ImVec2(Wn, 0))
         _p = imgui.get_cursor_screen_pos()
         x0, y0 = _p.x, _p.y
@@ -272,11 +274,13 @@ class EditorMixin:
                 imgui.set_tooltip(n.error)
         if n.OUT == TOP:
             self.boton_visor(n, x0 + Wn - bv, y0, bv)
-        for i, (lab, tipo) in enumerate(n.INPUTS):
-            conectada = bool(n.inputs) if n.MULTI else n.inputs[i] is not None
-            self.dibujar_pin(pin_in(n.id, i), ed.PinKind.input, tipo, conectada)
-            imgui.same_line()
-            imgui.text_disabled(self.texto_entrada(n, i))
+        if n.MULTI:
+            self.dibujar_ranura(n)
+        else:
+            for i, (lab, tipo) in enumerate(n.INPUTS):
+                self.dibujar_pin(pin_in(n.id, i), ed.PinKind.input, tipo, n.inputs[i] is not None)
+                imgui.same_line()
+                imgui.text_disabled(self.texto_entrada(n, i))
         # vista previa
         if n.OUT == TOP:
             tex = n.output_tex()
@@ -333,13 +337,38 @@ class EditorMixin:
     @staticmethod
     def texto_entrada(n, i):
         lab = n.INPUTS[i][0]
-        if n.MULTI:
-            nombres = [s.name for s in n.inputs]
-            if len(nombres) > 3:
-                nombres = nombres[:2] + [f"+{len(nombres) - 2}"]
-            return f"{lab}: {', '.join(nombres)}" if nombres else lab
         src = n.inputs[i]
         return lab if src is None else f"{lab}: {src.name}"
+
+    @staticmethod
+    def filas_ranura(n):
+        """Textos de la entrada múltiple: una fila por cable y una vacía al final para soltar más."""
+        filas = [f"{k}: {s.name}" for k, s in enumerate(n.inputs)]
+        if len(n.inputs) < n.MAX_CABLES:
+            filas.append(f"{n.INPUTS[0][0]}: drop wires here" if not n.inputs else "+ drop more wires")
+        return filas
+
+    def dibujar_ranura(self, n):
+        """Entrada múltiple como en TD: una ranura alargada con una fila (y un pin) por cable, más una
+        fila vacía al final donde se sueltan cables nuevos. Así se ve que caben varios."""
+        tipo = n.INPUTS[0][1]
+        filas = self.filas_ranura(n)
+        for k, texto in enumerate(filas):
+            self.dibujar_pin(pin_in(n.id, k), ed.PinKind.input, tipo, k < len(n.inputs), circulo=False)
+            imgui.same_line()
+            if k < len(n.inputs):
+                imgui.text(texto)
+            else:
+                imgui.text_disabled(texto)
+        a = self.pin_pos[pin_in(n.id, 0)]
+        b = self.pin_pos[pin_in(n.id, len(filas) - 1)]
+        r = 5 * self.scale
+        c = tipo[0] if isinstance(tipo, tuple) else tipo
+        col = col4(FAMILIA_COLOR.get(c, (1, 1, 1)))
+        dl = imgui.get_window_draw_list()
+        p0, p1 = ImVec2(a.x - r - 1, a.y - r - 1), ImVec2(a.x + r + 1, b.y + r + 1)
+        dl.add_rect_filled(p0, p1, imgui.get_color_u32(ImVec4(col.x, col.y, col.z, 0.12)), r + 1)
+        dl.add_rect(p0, p1, imgui.get_color_u32(col), rounding=r + 1, thickness=2.0)
 
     def boton_visor(self, n, x, y, lado):
         """Cuadrito en la esquina del nodo: lo deja fijo en el visor principal (clic otra vez lo suelta)."""
@@ -430,8 +459,6 @@ class EditorMixin:
                 if pp is None:
                     return
                 node, kind, idx = pp
-                if kind == "in" and node.MULTI and node.inputs:
-                    idx = len(node.inputs) - 1           # entrada múltiple: se levanta el último cable
                 if kind == "in" and node.inp(idx) is not None:
                     src = node.inputs[idx]
                     self.graph.disconnect(node, idx)

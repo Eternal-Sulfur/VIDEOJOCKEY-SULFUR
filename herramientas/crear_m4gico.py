@@ -6,7 +6,8 @@ botón B5 elige] y drako -> Threshold canal verde -> Switch (botón B6) -> Feedb
 -> Displace (el feedback deformado por el comp) -> Level invertido (brillo = slider 2) -> Composite
 difference -> RGB Key -> Lookup con Ramp -> Level -> RGB Key -> Spout.
 
-En SULFUR: el Switch + Beat + Count es un Video Bank (cambia cada pulso a 120 BPM = 0.5 s), el control
+En SULFUR: cada video es su propio Movie File In, como en TD; el Beat + Count es la expresión
+floor(beat) % 5 en el índice del Switch (cambia cada pulso a 120 BPM = 0.5 s), el control
 de videojuego es un Gamepad In y la salida es un Out (sin Spout ni Resolume). La paleta del Ramp es Abyss (cian
 medida en el video final, _0001-1250.mp4); la violeta original del .toe es Deep violet, en el mismo menú.
 Todos los TOP van en 8 bits (Pixel Format), como el default de TD. Las RGB Key quedan fuera: solo tocan la transparencia y no cambian la imagen final.
@@ -52,12 +53,19 @@ def crear(raiz=ESCRITORIO, gpu=None):
                 g.connect(src, n, i)
         return n
 
-    control = nodo("val.gamepad", "gamepad1", 0, -1.2)
-    # switch1 + beat3 + count3: 5 clips, uno por pulso (0.5 s a 120 BPM), en orden
-    banco = nodo("top.banco_video", "clips", 0, 0, modo="pulsos", cada="1", orden="secuencial",
-                 al_cortar="continuar", ajuste="llenar", **td,
-                 **{f"clip{i + 1}": v[k] for i, k in enumerate(["crystal", "neuron", "blender", "away", "drako"])})
-    level3 = nodo("top.nivel", "level3", 1, 0, [banco], orden="td")
+    control = nodo("val.gamepad", "gamepad1", 2, -3.2)
+    # los 5 videos del switch1, cada uno su propio Movie File In (como en TD)
+    crystal = nodo("top.video", "moviefilein7", -1, -4, archivo=v["crystal"], **td)
+    transform6 = nodo("top.transformar", "transform6", 0, -4, [crystal], escala=[2.0, 2.0])
+    neuron = nodo("top.video", "moviefilein8", -1, -3, archivo=v["neuron"], **td)
+    level4 = nodo("top.nivel", "level4", 0, -3, [neuron], invertir=True, orden="td")
+    blender = nodo("top.video", "moviefilein9", -1, -2, archivo=v["blender"], **td)
+    away = nodo("top.video", "moviefilein10", -1, -1, archivo=v["away"], **td)
+    drako = nodo("top.video", "moviefilein11", -1, 0, archivo=v["drako"], ajuste="encajar", **td)   # cuadrado: Fit Best como TD
+    # switch1 + beat3 + count3 de TD: cambia de video en cada pulso (0.5 s a 120 BPM), en orden
+    switch1 = nodo("top.selector", "switch1", 1, -2, [transform6, level4, blender, away, drako])
+    switch1.exprs["indice"] = "floor(beat) % 5"
+    level3 = nodo("top.nivel", "level3", 2, -1, [switch1], orden="td")
     level3.exprs["brillo"] = "1 - op('gamepad1')['slider1']"          # math1: slider1 de 0..1 a 1..0
     thunder = nodo("top.video", "thunder", 0, 1, archivo=v["thunder"], velocidad=3.0, **td)
     loop = nodo("top.video", "loop", 0, 2, archivo=v["loop"], **td)
@@ -66,7 +74,6 @@ def crear(raiz=ESCRITORIO, gpu=None):
     thresh4 = nodo("top.umbral", "thresh4", 1, 2, [loop], umbral=0.199, suavidad=0.5, invertir=True)
     switch3 = nodo("top.selector", "switch3", 2, 1.5, [thresh2, thresh4])
     switch3.exprs["indice"] = "op('gamepad1')['b5']"
-    drako = nodo("top.video", "drako", 1, 3, archivo=v["drako"], ajuste="encajar", **td)   # cuadrado: Fit Best como TD
     comp4 = nodo("top.comp", "comp4", 3, 0, [level3, switch3, drako], modo="dif_luma")
     thresh1 = nodo("top.umbral", "thresh1", 4, -0.5, [comp4], canal="verde", umbral=0.528, suavidad=0.5,
                    invertir=True)

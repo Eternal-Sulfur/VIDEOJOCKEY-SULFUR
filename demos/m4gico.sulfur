@@ -13,8 +13,8 @@
    "type": "val.gamepad",
    "name": "gamepad1",
    "pos": [
-    0.0,
-    -288.0
+    500.0,
+    -768.0
    ],
    "params": {
     "control": 1,
@@ -27,31 +27,29 @@
   },
   {
    "id": 2,
-   "type": "top.banco_video",
-   "name": "clips",
+   "type": "top.video",
+   "name": "moviefilein7",
    "pos": [
-    0.0,
-    0.0
+    -250.0,
+    -960.0
    ],
    "params": {
-    "carpeta": "",
-    "clip1": "C:/Users/cibor/OneDrive/Escritorio/Resolume Arena/Farra/Crystal Noise/28067-367411324.mp4",
-    "clip2": "C:/Users/cibor/OneDrive/Escritorio/Resolume Arena/Farra/Crystal Noise/Neuron.mp4",
-    "clip3": "C:/Users/cibor/OneDrive/Escritorio/Resolume Arena/Farra/Blender/0001-0350.mp4",
-    "clip4": "C:/Users/cibor/OneDrive/Escritorio/Resolume Arena/Farra/Cosmic/Away - ft.  Mordem and Space Engine.mp4",
-    "clip5": "C:/Users/cibor/OneDrive/Escritorio/Núcleo-Fractal/drako0001-0051.mp4",
-    "clip6": "",
-    "clip7": "",
-    "clip8": "",
-    "modo": "pulsos",
-    "cada": "1",
-    "orden": "secuencial",
-    "clip": 1,
-    "teclas": true,
-    "al_cortar": "continuar",
+    "archivo": "C:/Users/cibor/OneDrive/Escritorio/Resolume Arena/Farra/Crystal Noise/28067-367411324.mp4",
+    "modo_play": "secuencial",
+    "play": true,
     "velocidad": 1.0,
+    "indice": 0.0,
+    "unidad": "cuadros",
+    "cue": false,
+    "punto_cue": 0.0,
+    "reiniciar": null,
     "ajuste": "llenar",
-    "semilla": 0,
+    "recortar": false,
+    "trim_in": 0.0,
+    "trim_out": 1.0,
+    "unidad_trim": "fraccion",
+    "ext_izq": "bucle",
+    "ext_der": "bucle",
     "res_modo": "personalizada",
     "res": [
      1280,
@@ -68,11 +66,264 @@
   },
   {
    "id": 3,
+   "type": "top.transformar",
+   "name": "transform6",
+   "pos": [
+    0.0,
+    -960.0
+   ],
+   "params": {
+    "trasladar": [
+     0,
+     0
+    ],
+    "escala": [
+     2.0,
+     2.0
+    ],
+    "rotar": 0.0,
+    "pivote": [
+     0.5,
+     0.5
+    ],
+    "borde": "transparente",
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "8",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    2
+   ]
+  },
+  {
+   "id": 4,
+   "type": "top.video",
+   "name": "moviefilein8",
+   "pos": [
+    -250.0,
+    -720.0
+   ],
+   "params": {
+    "archivo": "C:/Users/cibor/OneDrive/Escritorio/Resolume Arena/Farra/Crystal Noise/Neuron.mp4",
+    "modo_play": "secuencial",
+    "play": true,
+    "velocidad": 1.0,
+    "indice": 0.0,
+    "unidad": "cuadros",
+    "cue": false,
+    "punto_cue": 0.0,
+    "reiniciar": null,
+    "ajuste": "llenar",
+    "recortar": false,
+    "trim_in": 0.0,
+    "trim_out": 1.0,
+    "unidad_trim": "fraccion",
+    "ext_izq": "bucle",
+    "ext_der": "bucle",
+    "res_modo": "personalizada",
+    "res": [
+     1280,
+     720
+    ],
+    "res_menu": "-",
+    "formato": "8",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 5,
+   "type": "top.nivel",
+   "name": "level4",
+   "pos": [
+    0.0,
+    -720.0
+   ],
+   "params": {
+    "brillo": 1.0,
+    "contraste": 1.0,
+    "gamma": 1.0,
+    "saturacion": 1.0,
+    "tono": 0.0,
+    "negro": 0.0,
+    "blanco": 1.0,
+    "invertir": true,
+    "opacidad": 1.0,
+    "orden": "td",
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "8",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    4
+   ]
+  },
+  {
+   "id": 6,
+   "type": "top.video",
+   "name": "moviefilein9",
+   "pos": [
+    -250.0,
+    -480.0
+   ],
+   "params": {
+    "archivo": "C:/Users/cibor/OneDrive/Escritorio/Resolume Arena/Farra/Blender/0001-0350.mp4",
+    "modo_play": "secuencial",
+    "play": true,
+    "velocidad": 1.0,
+    "indice": 0.0,
+    "unidad": "cuadros",
+    "cue": false,
+    "punto_cue": 0.0,
+    "reiniciar": null,
+    "ajuste": "llenar",
+    "recortar": false,
+    "trim_in": 0.0,
+    "trim_out": 1.0,
+    "unidad_trim": "fraccion",
+    "ext_izq": "bucle",
+    "ext_der": "bucle",
+    "res_modo": "personalizada",
+    "res": [
+     1280,
+     720
+    ],
+    "res_menu": "-",
+    "formato": "8",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 7,
+   "type": "top.video",
+   "name": "moviefilein10",
+   "pos": [
+    -250.0,
+    -240.0
+   ],
+   "params": {
+    "archivo": "C:/Users/cibor/OneDrive/Escritorio/Resolume Arena/Farra/Cosmic/Away - ft.  Mordem and Space Engine.mp4",
+    "modo_play": "secuencial",
+    "play": true,
+    "velocidad": 1.0,
+    "indice": 0.0,
+    "unidad": "cuadros",
+    "cue": false,
+    "punto_cue": 0.0,
+    "reiniciar": null,
+    "ajuste": "llenar",
+    "recortar": false,
+    "trim_in": 0.0,
+    "trim_out": 1.0,
+    "unidad_trim": "fraccion",
+    "ext_izq": "bucle",
+    "ext_der": "bucle",
+    "res_modo": "personalizada",
+    "res": [
+     1280,
+     720
+    ],
+    "res_menu": "-",
+    "formato": "8",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 8,
+   "type": "top.video",
+   "name": "moviefilein11",
+   "pos": [
+    -250.0,
+    0.0
+   ],
+   "params": {
+    "archivo": "C:/Users/cibor/OneDrive/Escritorio/Núcleo-Fractal/drako0001-0051.mp4",
+    "modo_play": "secuencial",
+    "play": true,
+    "velocidad": 1.0,
+    "indice": 0.0,
+    "unidad": "cuadros",
+    "cue": false,
+    "punto_cue": 0.0,
+    "reiniciar": null,
+    "ajuste": "encajar",
+    "recortar": false,
+    "trim_in": 0.0,
+    "trim_out": 1.0,
+    "unidad_trim": "fraccion",
+    "ext_izq": "bucle",
+    "ext_der": "bucle",
+    "res_modo": "personalizada",
+    "res": [
+     1280,
+     720
+    ],
+    "res_menu": "-",
+    "formato": "8",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 9,
+   "type": "top.selector",
+   "name": "switch1",
+   "pos": [
+    250.0,
+    -480.0
+   ],
+   "params": {
+    "indice": 0
+   },
+   "exprs": {
+    "indice": "floor(beat) % 5"
+   },
+   "anims": {},
+   "inputs": [
+    3,
+    5,
+    6,
+    7,
+    8
+   ]
+  },
+  {
+   "id": 10,
    "type": "top.nivel",
    "name": "level3",
    "pos": [
-    250.0,
-    0.0
+    500.0,
+    -240.0
    ],
    "params": {
     "brillo": 1.0,
@@ -100,11 +351,11 @@
    },
    "anims": {},
    "inputs": [
-    2
+    9
    ]
   },
   {
-   "id": 4,
+   "id": 11,
    "type": "top.video",
    "name": "thunder",
    "pos": [
@@ -143,7 +394,7 @@
    "inputs": []
   },
   {
-   "id": 5,
+   "id": 12,
    "type": "top.video",
    "name": "loop",
    "pos": [
@@ -182,7 +433,7 @@
    "inputs": []
   },
   {
-   "id": 6,
+   "id": 13,
    "type": "top.umbral",
    "name": "thresh2",
    "pos": [
@@ -208,11 +459,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    4
+    11
    ]
   },
   {
-   "id": 7,
+   "id": 14,
    "type": "top.umbral",
    "name": "thresh4",
    "pos": [
@@ -238,11 +489,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    5
+    12
    ]
   },
   {
-   "id": 8,
+   "id": 15,
    "type": "top.selector",
    "name": "switch3",
    "pos": [
@@ -257,53 +508,12 @@
    },
    "anims": {},
    "inputs": [
-    6,
-    7,
-    null,
-    null
+    13,
+    14
    ]
   },
   {
-   "id": 9,
-   "type": "top.video",
-   "name": "drako",
-   "pos": [
-    250.0,
-    720.0
-   ],
-   "params": {
-    "archivo": "C:/Users/cibor/OneDrive/Escritorio/Núcleo-Fractal/drako0001-0051.mp4",
-    "modo_play": "secuencial",
-    "play": true,
-    "velocidad": 1.0,
-    "indice": 0.0,
-    "unidad": "cuadros",
-    "cue": false,
-    "punto_cue": 0.0,
-    "reiniciar": null,
-    "ajuste": "encajar",
-    "recortar": false,
-    "trim_in": 0.0,
-    "trim_out": 1.0,
-    "unidad_trim": "fraccion",
-    "ext_izq": "bucle",
-    "ext_der": "bucle",
-    "res_modo": "personalizada",
-    "res": [
-     1280,
-     720
-    ],
-    "res_menu": "-",
-    "formato": "8",
-    "suavizado": "lineal",
-    "extender": "sostener"
-   },
-   "exprs": {},
-   "anims": {},
-   "inputs": []
-  },
-  {
-   "id": 10,
+   "id": 16,
    "type": "top.comp",
    "name": "comp4",
    "pos": [
@@ -327,13 +537,13 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    3,
-    8,
-    9
+    10,
+    15,
+    8
    ]
   },
   {
-   "id": 11,
+   "id": 17,
    "type": "top.umbral",
    "name": "thresh1",
    "pos": [
@@ -359,11 +569,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    10
+    16
    ]
   },
   {
-   "id": 12,
+   "id": 18,
    "type": "top.umbral",
    "name": "thresh3",
    "pos": [
@@ -389,11 +599,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    10
+    16
    ]
   },
   {
-   "id": 13,
+   "id": 19,
    "type": "top.selector",
    "name": "switch2",
    "pos": [
@@ -408,14 +618,12 @@
    },
    "anims": {},
    "inputs": [
-    11,
-    12,
-    null,
-    null
+    17,
+    18
    ]
   },
   {
-   "id": 14,
+   "id": 20,
    "type": "top.feedback",
    "name": "feedback1",
    "pos": [
@@ -452,11 +660,11 @@
    },
    "anims": {},
    "inputs": [
-    17
+    23
    ]
   },
   {
-   "id": 15,
+   "id": 21,
    "type": "top.desplazar",
    "name": "displace1",
    "pos": [
@@ -484,12 +692,12 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    14,
-    10
+    20,
+    16
    ]
   },
   {
-   "id": 16,
+   "id": 22,
    "type": "top.nivel",
    "name": "level2",
    "pos": [
@@ -522,11 +730,11 @@
    },
    "anims": {},
    "inputs": [
-    15
+    21
    ]
   },
   {
-   "id": 17,
+   "id": 23,
    "type": "top.comp",
    "name": "comp1",
    "pos": [
@@ -550,12 +758,12 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    16,
-    13
+    22,
+    19
    ]
   },
   {
-   "id": 18,
+   "id": 24,
    "type": "top.rampa",
    "name": "ramp1",
    "pos": [
@@ -639,7 +847,7 @@
    "inputs": []
   },
   {
-   "id": 19,
+   "id": 25,
    "type": "top.lookup",
    "name": "lookup1",
    "pos": [
@@ -674,12 +882,12 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    17,
-    18
+    23,
+    24
    ]
   },
   {
-   "id": 20,
+   "id": 26,
    "type": "top.nivel",
    "name": "level1",
    "pos": [
@@ -710,11 +918,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    19
+    25
    ]
   },
   {
-   "id": 21,
+   "id": 27,
    "type": "top.null",
    "name": "null1",
    "pos": [
@@ -725,11 +933,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    20
+    26
    ]
   },
   {
-   "id": 22,
+   "id": 28,
    "type": "top.salida",
    "name": "out_m4gico",
    "pos": [
@@ -742,7 +950,7 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    21
+    27
    ]
   }
  ]

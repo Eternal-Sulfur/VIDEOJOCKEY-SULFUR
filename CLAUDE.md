@@ -73,7 +73,8 @@ expanded with `toeexpand`. Findings that drive the roadmap:
     Edge, Displace, Blow, Lookup, Reorder.
   - Compositing: Composite (12 modes incl. TD luminance difference and average; ONE input that takes any
     number of wires, like TD: first wire = background, the rest go on top),
-    Feedback (zoom/rot/decay built in; "Reset while on" for `key('1')`), Switch.
+    Feedback (zoom/rot/decay built in; "Reset while on" for `key('1')`), Switch (also one multi-wire input;
+    the index wraps, so `floor(beat) % 5` cycles 5 clips).
   - 3D: Geometry (primitives, DNA helix, mannequin, .obj/.glb/.gltf/.stl/.ply via trimesh),
     Camera, Light, Render (MSAA), Particles (GPU ping-pong sim from a mesh or an image/video:
     curl noise, "break away" zone, curved strand trails from a position-history atlas,
@@ -220,8 +221,10 @@ class Pixelado(ShaderTOP):
 - **Multi-wire inputs:** a node with `MULTI = True` has one input (`INPUTS[0]`) that accepts many wires,
   like TD's Composite. Then `node.inputs` is the ordered list of wires (no `None`, may be empty);
   `graph.connect` appends, `graph.disconnect(n, k)` removes wire k, `graph.set_inputs` loads a saved list,
-  `node.input_spec(i)` / `node.pin_of(i)` give the input and pin of wire i. Link id = wire number, so the
-  editor can delete one specific wire. Clicking the input picks up its last wire.
+  `node.input_spec(i)` gives the input of wire i. The editor draws it as a long slot (`dibujar_ranura`):
+  one row and pin per wire (`pin_in(id, k)`, link id = wire number) plus an empty row for new wires.
+  Dropping on any row adds a wire; clicking a row picks up that wire. Composite and Switch are MULTI;
+  the same node may come in more than once (like TD).
 - **Color ramps and palettes**, `sulfur/nodes/tops/paletas.py`: premium palettes (`PALETAS`; neutral names,
   never a project's name) plus the GLSL helper `rampa(x)` (16 keys max, linear/smooth/step). Param kind `"rampa"` is a list of
   `[pos, r, g, b, a]` keys with its own TD-style widget (click adds a key, drag moves, right-click deletes);

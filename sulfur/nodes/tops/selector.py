@@ -9,13 +9,16 @@ class Selector(TOPBase):
     TYPE, LABEL, CAT = "top.selector", "Switch", "Compositing"
     BASE = "switch"
     ORDER = 210
-    HELP = "Picks one of its inputs by index (can be animated with an expression)."
-    INPUTS = [("0", TOP), ("1", TOP), ("2", TOP), ("3", TOP)]
-    PARAMS = [P("indice", "int", 0, "Index", 0, 3)]
+    HELP = ("Picks one of its wires by index, like TD's Switch: ONE input that takes any number of wires "
+            "(0, 1, 2...). The index wraps around, so floor(beat) cycles through all of them.")
+    INPUTS = [("Inputs", TOP)]
+    MULTI = True
+    PARAMS = [P("indice", "int", 0, "Index", 0, 31)]
 
     def cook(self):
         pass
 
     def output_tex(self):
-        i = int(self.p("indice")) % 4
-        return self.input_tex(i)
+        if not self.inputs:
+            return None
+        return self.input_tex(int(self.p("indice")) % len(self.inputs))

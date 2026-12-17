@@ -129,6 +129,7 @@
     "blanco": 1.0,
     "invertir": false,
     "opacidad": 1.0,
+    "orden": "sulfur",
     "res_modo": "entrada",
     "res": [
      1920,
@@ -313,6 +314,7 @@
     "blanco": 1.0,
     "invertir": false,
     "opacidad": 1.0,
+    "orden": "sulfur",
     "res_modo": "entrada",
     "res": [
      1920,
@@ -352,6 +354,7 @@
     0.0
    ],
    "params": {
+    "paleta": "personalizada",
     "modo": "tritono",
     "sombras": [
      0.0,
@@ -543,6 +546,7 @@
     "blanco": 1.0,
     "invertir": false,
     "opacidad": 1.0,
+    "orden": "sulfur",
     "res_modo": "entrada",
     "res": [
      1920,
@@ -581,6 +585,7 @@
      1
     ],
     "reiniciar": null,
+    "reinicio": false,
     "res_modo": "entrada",
     "res": [
      1920,
@@ -711,6 +716,35 @@
   },
   {
    "id": 18,
+   "type": "top.constante",
+   "name": "nada",
+   "pos": [
+    2000.0,
+    1450.0
+   ],
+   "params": {
+    "color": [
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "res_modo": "personalizada",
+    "res": [
+     8,
+     8
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 19,
    "type": "top.selector",
    "name": "destellos",
    "pos": [
@@ -737,14 +771,14 @@
     }
    },
    "inputs": [
-    null,
-    null,
+    18,
+    18,
     16,
     17
    ]
   },
   {
-   "id": 19,
+   "id": 20,
    "type": "top.comp",
    "name": "fondo",
    "pos": [
@@ -769,11 +803,11 @@
    "anims": {},
    "inputs": [
     15,
-    18
+    19
    ]
   },
   {
-   "id": 20,
+   "id": 21,
    "type": "top.comp",
    "name": "escena",
    "pos": [
@@ -797,12 +831,12 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    19,
+    20,
     11
    ]
   },
   {
-   "id": 21,
+   "id": 22,
    "type": "top.soplido",
    "name": "rayas_blow",
    "pos": [
@@ -851,11 +885,11 @@
     }
    },
    "inputs": [
-    20
+    21
    ]
   },
   {
-   "id": 22,
+   "id": 23,
    "type": "top.recortar",
    "name": "rayas_sector",
    "pos": [
@@ -898,11 +932,11 @@
     }
    },
    "inputs": [
-    21
+    22
    ]
   },
   {
-   "id": 23,
+   "id": 24,
    "type": "top.comp",
    "name": "con_rayas",
    "pos": [
@@ -926,12 +960,12 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    20,
-    22
+    21,
+    23
    ]
   },
   {
-   "id": 24,
+   "id": 25,
    "type": "top.rectangulo",
    "name": "lineas",
    "pos": [
@@ -980,11 +1014,11 @@
    },
    "anims": {},
    "inputs": [
-    23
+    24
    ]
   },
   {
-   "id": 25,
+   "id": 26,
    "type": "top.bloom",
    "name": "glow",
    "pos": [
@@ -1016,11 +1050,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    24
+    25
    ]
   },
   {
-   "id": 26,
+   "id": 27,
    "type": "top.grano",
    "name": "grano",
    "pos": [
@@ -1049,11 +1083,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    25
+    26
    ]
   },
   {
-   "id": 27,
+   "id": 28,
    "type": "top.selector",
    "name": "cortes",
    "pos": [
@@ -1080,14 +1114,13 @@
     }
    },
    "inputs": [
-    26,
-    26,
-    26,
-    null
+    27,
+    27,
+    27
    ]
   },
   {
-   "id": 28,
+   "id": 29,
    "type": "top.salida",
    "name": "salida_jardin",
    "pos": [
@@ -1100,7 +1133,7 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    27
+    28
    ]
   }
  ]
