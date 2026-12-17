@@ -279,6 +279,9 @@ class Pixelado(ShaderTOP):
   Don't change this scheme without asking the owner; he chose it.
 - Textures are float16 RGBA and premultiplied alpha. GL row 0 is the bottom, so the UI shows
   images with uv (0,1)-(1,0).
+- **Number sliders** (`parametros.deslizador`): drag changes the value; a click without dragging opens the
+  field to type any number (outside the slider range too, nothing clamps it); Enter accepts, Esc cancels.
+  State: `App._clic_valor` / `App._escribir_valor`; the text mode is opened with `set_keyboard_focus_here()`.
 - Undo snapshots are taken automatically when no widget is active and no mouse button is down
   (`App.registrar_historial`). Anything stored in `node.vals`, `exprs`, `inputs` or `pos` is
   undoable.

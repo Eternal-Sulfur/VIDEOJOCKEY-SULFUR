@@ -95,7 +95,9 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
         self._tragar_der = False
         self._taps = []                 # momentos de los toques en TAP (BPM)
         self._rampa_sel = {}            # editor de rampas: clave seleccionada por nodo
-        self._rampa_arrastre = None     # (id del nodo, clave que se arrastra)        # el clic derecho canceló un cable: no abrir menús al soltarlo
+        self._rampa_arrastre = None     # (id del nodo, clave que se arrastra)
+        self._clic_valor = None         # deslizador apretado: {"clave", "movido"} (clic sin arrastrar = escribir)
+        self._escribir_valor = None     # deslizador que pasa a modo texto en el próximo cuadro        # el clic derecho canceló un cable: no abrir menús al soltarlo
         self.pin_pos = {}
         self._borrar_pend = []
         self.tab_fam = "TOP"

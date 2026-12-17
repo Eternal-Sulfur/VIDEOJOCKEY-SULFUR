@@ -308,6 +308,33 @@ class ParametrosMixin:
             cambio = True
         return cambio, cl
 
+    def deslizador(self, clave, k, lab, v, lo, hi):
+        """Slider like TD's number fields: drag to change the value; a click without dragging opens it
+        to type any number (also outside the slider range). Enter accepts, Esc cancels."""
+        if self._escribir_valor == clave:
+            imgui.set_keyboard_focus_here()            # el deslizador se abre como campo de texto
+            self._escribir_valor = None
+        if k == "float":
+            ch, nv = imgui.slider_float(lab, float(v), lo, hi)
+        else:
+            ch, nv = imgui.slider_int(lab, int(v), int(lo), int(hi))
+        st = self._clic_valor
+        if imgui.is_item_activated() and imgui.is_mouse_clicked(0):
+            st = self._clic_valor = {"clave": clave, "movido": False}
+        if st is not None and st["clave"] == clave:
+            if imgui.is_item_active() and not st["movido"]:
+                d = imgui.get_mouse_drag_delta(0, 0.0)
+                st["movido"] = abs(d.x) + abs(d.y) > 3 * self.scale
+                if not st["movido"]:
+                    ch, nv = False, v                  # un clic solo no salta al punto donde se hizo
+            if imgui.is_item_deactivated():
+                if not st["movido"]:
+                    self._escribir_valor = clave
+                self._clic_valor = None
+        if imgui.is_item_hovered() and not imgui.is_item_active():
+            imgui.set_mouse_cursor(imgui.MouseCursor_.resize_ew)
+        return ch, nv
+
     def _widget(self, n, p):
         v = n.vals.get(p.name)
         if p.name in n.anims and p.kind in animacion.TIPOS:
@@ -345,10 +372,8 @@ class ParametrosMixin:
         else:
             w = imgui.get_content_region_avail().x
             imgui.set_next_item_width(w * 0.62)
-            if k == "float":
-                ch, nv = imgui.slider_float(lab, float(v), p.lo, p.hi)
-            elif k == "int":
-                ch, nv = imgui.slider_int(lab, int(v), int(p.lo), int(p.hi))
+            if k in ("float", "int"):
+                ch, nv = self.deslizador(f"{n.id}:{p.name}", k, lab, v, p.lo, p.hi)
             elif k == "bool":
                 ch, nv = imgui.checkbox(lab, bool(v))
             elif k == "menu":
