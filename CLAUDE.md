@@ -65,18 +65,22 @@ expanded with `toeexpand`. Findings that drive the roadmap:
   - Projector window: borderless fullscreen per monitor, shared GL context.
   - Offline frame-exact export through ffmpeg (imageio-ffmpeg): H.264, NVENC, H.265,
     ProRes 422/4444, HAP, PNG; any resolution incl. 4K/portrait.
-- 50 nodes:
+- 52 nodes:
   - Generators: Visualizer, Constant, Ramp, Noise, Rectangle, Text, Movie File In (video or image), Webcam,
     Video Bank (up to 8 clips or a folder, all kept open; cuts on the beat / by number keys / by index,
     sequential, random or ping-pong; output stays at the project size).
   - Filters: Level, Threshold, Key, Crop, Tint, Grain, Transform, Mirror/Kaleido, Blur, Bloom, RGB Delay,
-    Edge, Displace, Blow, Lookup, Reorder.
+    Edge, Displace, Blow, Lookup, Reorder (optional 2nd input, like TD), Math (TD Range page + mult/add,
+    unclamped). Noise takes an optional input like TD's: its RGB is where each pixel samples the noise
+    (without an input it uses the exact old shader, so old projects render the same).
   - Compositing: Composite (12 modes incl. TD luminance difference and average; ONE input that takes any
     number of wires, like TD: first wire = background, the rest go on top),
     Feedback (zoom/rot/decay built in; "Reset while on" for `key('1')`), Switch (also one multi-wire input;
     the index wraps, so `floor(beat) % 5` cycles 5 clips).
   - 3D: Geometry (primitives, DNA helix, mannequin, .obj/.glb/.gltf/.stl/.ply via trimesh),
-    Camera, Light, Render (MSAA), Particles (GPU ping-pong sim from a mesh or an image/video:
+    Camera (orbit, or Free (TD): translate/rotate/pivot and horizontal FOV, to copy a .toe camera),
+    Light, Render (MSAA), Point Cloud (one point per pixel of a positions TOP, RGB = XYZ: TD's instancing of a
+    point sprite from a TOP; 1280x1280 = 1.6M points), Particles (GPU ping-pong sim from a mesh or an image/video:
     curl noise, "break away" zone, curved strand trails from a position-history atlas,
     additive/ink/normal blending).
   - Values (CHOP-like): Constant, LFO, Noise, Math, Time/BPM, Count, Speed, Lag, Limit,
@@ -136,6 +140,7 @@ python herramientas/crear_demos.py          # regenerate demos/*.sulfur
 python herramientas/crear_estilo_jardin.py  # regenerate demos/estilo_jardin.sulfur (droppable network)
 python herramientas/crear_m4gico.py          # regenerate demos/m4gico.sulfur (the owner's M4GICO.4.toe glitch rig)
 python herramientas/crear_logo.py           # regenerate the logo, loading screen and icon in sulfur/assets/
+python herramientas/crear_dementor.py       # regenerate demos/dementor.sulfur (the owner's Dementor.toe point cloud, 1920x1080)
 ```
 
 - **Render fingerprint** (use it to prove a refactor changes nothing):
