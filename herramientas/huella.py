@@ -72,7 +72,7 @@ def huella(repo, salida):
     def leer(tex):
         if tex is None:
             return None
-        a = np.frombuffer(tex.read(), dtype=np.float16 if tex.dtype == "f2" else np.uint8)
+        a = np.frombuffer(tex.read(), dtype={"f2": np.float16, "f4": np.float32}.get(tex.dtype, np.uint8))
         return a.reshape(tex.size[1], tex.size[0], tex.components).astype(np.float32)
 
     def correr(g, n):

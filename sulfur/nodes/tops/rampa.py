@@ -27,8 +27,11 @@ class Rampa(ShaderTOP):
           help="90 = bottom to top, 0 = left to right."),
         P("centro", "xy", [0.5, 0.5], "Center"),
         P("repetir", "float", 1.0, "Repeat", 1, 10), P("fase", "float", 0.0, "Phase", -1, 1),
+        P("extender", "menu", "auto", "Extend", options=["auto", "repetir", "espejo", "sostener"],
+          option_labels=["auto (repeat if Repeat/Phase are used)", "repeat", "mirror", "hold"],
+          help="What happens past the ends of the ramp, like TD's Extend Left/Right. TD period P = Repeat 1/P."),
     ]
-    SRC = paletas.GLSL + """uniform int uTipo; uniform vec2 uCentro; uniform float uFase, uRep, uAng;
+    SRC = paletas.GLSL + """uniform int uTipo, uExt; uniform vec2 uCentro; uniform float uFase, uRep, uAng;
 out vec4 fragColor;
 void main(){ vec2 uv = vUV.st; float asp = uTDOutputInfo.res.z/uTDOutputInfo.res.w;
  vec2 p = uv-uCentro; p.x *= asp; float k;
@@ -36,7 +39,10 @@ void main(){ vec2 uv = vUV.st; float asp = uTDOutputInfo.res.z/uTDOutputInfo.res
  else if(uTipo==1){ k = length(p)*2.0; }
  else { k = atan(p.y, p.x)/6.2831853+0.5; }
  k = k*uRep + uFase;
- k = (uRep > 1.0 || uFase != 0.0) ? fract(k) : clamp(k, 0.0, 1.0);
+ if(uExt==0) k = (uRep > 1.0 || uFase != 0.0) ? fract(k) : clamp(k, 0.0, 1.0);
+ else if(uExt==1) k = fract(k);
+ else if(uExt==2) k = 1.0 - abs(fract(k*0.5)*2.0 - 1.0);
+ else k = clamp(k, 0.0, 1.0);
  vec4 c = rampa(k);
  fragColor = TDOutputSwizzle(vec4(c.rgb*c.a, c.a)); }"""
 
@@ -60,5 +66,5 @@ void main(){ vec2 uv = vUV.st; float asp = uTDOutputInfo.res.z/uTDOutputInfo.res
     def uniforms(self):
         u = paletas.uniforms(self.p("claves"), ["lineal", "suave", "escalones"].index(self.p("interp")))
         u.update({"uTipo": self.pi("tipo"), "uCentro": tuple(self.p("centro")), "uFase": self.p("fase"),
-                  "uRep": self.p("repetir"), "uAng": self.p("angulo")})
+                  "uRep": self.p("repetir"), "uAng": self.p("angulo"), "uExt": self.pi("extender")})
         return u
