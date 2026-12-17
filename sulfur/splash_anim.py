@@ -146,7 +146,7 @@ class Animacion:
         r, f = self.rng, self.f
         if f < ENTRADA:                                           # sale de la estática, roto
             p = f / ENTRADA
-            return (r.uniform(0.2, 1.0) if r.random() < 0.5 else 0.0) * p, 1.0 - 0.8 * p, 0.55 - 0.3 * p
+            return (r.uniform(0.2, 1.0) if r.random() < 0.5 else 0.0) * p, 1.0 - 0.8 * p, 0.34 - 0.2 * p
         if self.f_salida is None:
             if self.cerrando and f >= ENTRADA + LIMPIO:
                 self.f_salida = f
@@ -162,9 +162,9 @@ class Animacion:
                         if self.espera <= 0:
                             self.tiron = r.randint(3, 7)
                             self.espera = r.randint(int(FPS * 1.5), int(FPS * 2.8))
-                return 1.0, I, 0.25
+                return 1.0, I, 0.14
         p = (f - self.f_salida) / SALIDA                          # salida: el glitch crece
-        return 1.0, min(1.0, 0.25 + p * 0.95), 0.25 + 0.45 * min(1.0, p)
+        return 1.0, min(1.0, 0.25 + p * 0.95), 0.14 + 0.30 * min(1.0, p)
 
     def cuadro(self):
         """Next frame as a PIL RGB image, or None when the animation is over."""

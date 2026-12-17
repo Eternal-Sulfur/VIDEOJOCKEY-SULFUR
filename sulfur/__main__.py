@@ -47,8 +47,13 @@ def main():
             pass
     try:
         from .app import App
-        app = App(sys.argv[1] if len(sys.argv) > 1 else None)
-        splash.close()
+        app = App(sys.argv[1] if len(sys.argv) > 1 else None, visible=not splash.activa)
+        splash.close()                    # SULFUR is ready: the loading screen plays its way out...
+        splash.esperar()                  # ...and the window shows up when the old TV switches off
+        app.mostrar()
+        if sys.platform == "win32":
+            from .acceso import actualizar_accesos
+            actualizar_accesos()          # shortcuts with the current logo (in the background)
         app.run()
     except Exception:
         splash.close()

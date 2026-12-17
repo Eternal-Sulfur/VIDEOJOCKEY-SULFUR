@@ -26,7 +26,9 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
           ParametrosMixin, ExportarMixin):
     """Main window. Methods are spread over the mixins in sulfur/ui/; all state lives here."""
 
-    def __init__(self, archivo=None):
+    def __init__(self, archivo=None, visible=True):
+        """visible=False: the window is created hidden (it loads behind the loading screen) and
+        mostrar() shows it once the loading screen has finished."""
         if not glfw.init():
             raise RuntimeError("could not start GLFW")
         glfw.window_hint(glfw.CONTEXT_VERSION_MAJOR, 3)
@@ -34,6 +36,7 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
         glfw.window_hint(glfw.OPENGL_PROFILE, glfw.OPENGL_CORE_PROFILE)
         glfw.window_hint(glfw.OPENGL_FORWARD_COMPAT, True)
         glfw.window_hint(glfw.MAXIMIZED, True)
+        glfw.window_hint(glfw.VISIBLE, bool(visible))
         self.win = glfw.create_window(1600, 950, "SULFUR", None, None)
         if not self.win:
             raise RuntimeError("could not create an OpenGL 3.3 window")
@@ -207,6 +210,13 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
             y += p
 
     # ------------------------------------------------------------- bucle
+    def mostrar(self):
+        """Shows the window created hidden (see __init__), maximized and in front."""
+        if not glfw.get_window_attrib(self.win, glfw.VISIBLE):
+            glfw.show_window(self.win)
+            glfw.maximize_window(self.win)
+            glfw.focus_window(self.win)
+
     def run(self):
         while not glfw.window_should_close(self.win):
             self.frame()

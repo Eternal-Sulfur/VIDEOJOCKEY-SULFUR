@@ -99,17 +99,41 @@ class Splash:
         except Exception:
             self.proc = None
 
+    @property
+    def activa(self):
+        return self.proc is not None and self.proc.poll() is None
+
+    def esperar(self, limite=8.0):
+        """Waits until the loading screen has finished its animation (at most `limite` seconds)."""
+        p = getattr(self, "_proc_abierto", None) or self.proc
+        if p is None:
+            return
+        try:
+            p.wait(limite)
+        except Exception:
+            try:
+                p.kill()
+            except Exception:
+                pass
+
     def close(self):
         """Tells the loading screen that SULFUR is ready. It does not wait: the loading screen shows the
-        clean logo for at least ~1.6 s, plays its glitch way out and closes by itself, on top of SULFUR."""
+        clean logo for at least ~1.6 s, plays its glitch way out and closes by itself (see esperar)."""
         p, self.proc = self.proc, None
         if p is None:
+            return
+        if p.poll() is not None:          # it already ended (e.g. no tkinter): nothing to tell
             return
         try:
             p.stdin.write(b"close\n")
             p.stdin.flush()
-        except Exception:
-            pass
+        except Exception:                 # it ended just now: drop the pipe without flushing again
+            try:
+                os.close(p.stdin.fileno())
+            except Exception:
+                pass
+            p.stdin = None
+            return
         self._proc_abierto = p            # keep the pipe open: closing it is the same as "close"
 
 
