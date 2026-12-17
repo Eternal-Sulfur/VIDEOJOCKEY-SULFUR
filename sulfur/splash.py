@@ -8,6 +8,7 @@ tkinter is missing, there is simply no loading screen.
 import os
 import sys
 import threading
+import time
 
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 
@@ -28,22 +29,39 @@ def main():
         pass
     c = tk.Canvas(root, width=w, height=h, highlightthickness=0, bd=0, bg="#020a05")
     c.pack()
-    c.create_image(0, 0, image=img, anchor="nw")
+    item = c.create_image(0, 0, image=img, anchor="nw")
     # thin loading bar: a green segment that sweeps along the bottom
-    y = h - 34
-    c.create_rectangle(120, y, w - 120, y + 3, fill="#0b2a16", outline="")
-    barra = c.create_rectangle(120, y, 120, y + 3, fill="#3cff8c", outline="")
+    y = h - 52
+    c.create_rectangle(150, y, w - 150, y + 2, fill="#003b00", outline="")
+    barra = c.create_rectangle(150, y, 150, y + 2, fill="#00ff41", outline="")
     estado = {"x": 0.0, "fin": False}
+    root.update()                                     # the static logo shows up right now
+    anim = foto = None
+    try:                                              # live glitch animation (numpy + Pillow)
+        from PIL import ImageTk
+        from .splash_anim import Animacion
+        anim = Animacion()
+        foto = ImageTk.PhotoImage(anim.cuadro())
+        c.itemconfig(item, image=foto)
+    except Exception:
+        anim = None
 
     def animar():
         if estado["fin"]:
             root.destroy()
             return
+        t0 = time.perf_counter()
         estado["x"] = (estado["x"] + 0.012) % 1.3
-        a = 120 + (w - 240) * max(0.0, estado["x"] - 0.3)
-        b = 120 + (w - 240) * min(1.0, estado["x"])
-        c.coords(barra, a, y, max(a, b), y + 3)
-        root.after(16, animar)
+        a = 150 + (w - 300) * max(0.0, estado["x"] - 0.3)
+        b = 150 + (w - 300) * min(1.0, estado["x"])
+        c.coords(barra, a, y, max(a, b), y + 2)
+        if anim is not None:
+            try:
+                foto.paste(anim.cuadro())
+            except Exception:
+                pass
+        espera = int(1000 / 30 - (time.perf_counter() - t0) * 1000)
+        root.after(max(1, espera), animar)
 
     def escuchar():
         try:
