@@ -49,8 +49,10 @@ def crear(gpu=None):
     ramp2 = nodo("top.rampa", "ramp2", 0, 1, tipo="lineal", angulo=90.0, **cuad)      # vertical
     reorder1 = nodo("top.canales", "reorder1", 1, 0.5, [ramp1, ramp2], r="rojo", g="verde2", b="0", a="1", **f32)
     # Noise de TD: perlin, period 2, 6 harmonics (7 octavas), gain 0.1, amp 0.9, color; se traslada con el tiempo
-    noise1 = nodo("top.ruido", "noise1", 2, 0.5, [reorder1], escala=0.5, octavas=7, rugosidad=0.1, velocidad=0.0,
-                  amplitud=1.8, offset=0.5, semilla=53.42, color=True, **f32)   # TD amp 0.9: su rango es el doble
+    # Harmonic Spread 6 con gain 0.1 es lo que da las fibras (pelo / humo) del tutorial
+    noise1 = nodo("top.ruido", "noise1", 2, 0.5, [reorder1], tipo="2d", escala=0.5, octavas=7, rugosidad=0.1,
+                  espaciado=6.0, velocidad=0.0, amplitud=1.8, offset=0.5, semilla=53.42, color=True, azul=False,
+                  **f32)   # TD amp 0.9: su rango es el doble; el azul lo pone ramp3, no hace falta calcularlo
     noise1.exprs["desplazar"] = "[t*0.2, t*0.2]"
     ramp3 = nodo("top.rampa", "ramp3", 2, 1.5, tipo="circular", repetir=1 / 0.75, extender="espejo",
                  res_modo="personalizada", res=[256, 256])
@@ -64,7 +66,7 @@ def crear(gpu=None):
     cam = nodo("geo.camara", "cam1", 6, 2.2, modo="td", t=[1.01499, 0.475327, -0.552584],
                r=[7.59513, -142.589, 0.000215512], pivote=[-0.519437, -0.621274, -0.470212],
                fov=45.0, fov_eje="horizontal", cerca=0.1, lejos=1000.0)
-    render1 = nodo("top.render", "render1", 7, 1.5, fondo=[0.0, 0.0, 0.0, 1.0], antialias=True,
+    render1 = nodo("top.render", "render1", 7, 1.5, fondo=[0.0, 0.0, 0.0, 1.0], antialias=False,
                    res_modo="personalizada", res=list(RES))
     g.connect(nube, render1, 0)
     g.connect(cam, render1, 4)

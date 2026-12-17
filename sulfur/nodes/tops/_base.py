@@ -173,13 +173,37 @@ class ShaderTOP(TOPBase):
     def uniforms(self):
         return {}
 
+    def _clave_cache(self, u):
+        """What the image depends on. None = always draw it (it uses time, or an input can change unseen).
+        A ShaderTOP draws only when this changes: a still Ramp or a Reorder of still images costs nothing."""
+        if "uTDTime" in self.SRC:
+            return None
+        versiones = []
+        for i in range(len(self.INPUTS)):
+            src = self.inp(i)
+            if src is None:
+                versiones.append(None)
+                continue
+            v = getattr(src, "_version", None)    # only ShaderTOPs keep one; anything else may change every frame
+            if v is None:
+                return None
+            versiones.append((src.id, v))
+        return (id(self.SRC), repr(sorted(u.items())), tuple(self.out_size()), self.out_dtype(),
+                self.p("suavizado") if self.COMMON else None, self.p("extender") if self.COMMON else None,
+                tuple(versiones))
+
     def cook(self):
         ins = self.inputs_for_shader()
+        u = self.uniforms()
+        clave = self._clave_cache(u)
+        if clave is not None and clave == getattr(self, "_clave", None) and getattr(self, "tex", None) is not None:
+            return                                # nothing changed: last frame's image is still right
         fbo = self.target()
         prog = self.gpu.program(self.SRC)
-        u = self.uniforms()
         u["uTDTime"] = self.graph.t
         self.gpu.run(prog, fbo, ins, u, sampler=self.sampler())
+        self._clave = clave
+        self._version = getattr(self, "_version", 0) + 1
 
 
 COPY_SRC = """

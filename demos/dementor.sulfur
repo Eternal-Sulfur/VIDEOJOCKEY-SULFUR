@@ -158,6 +158,9 @@
     "semilla": 53.42,
     "color": true,
     "desplazar_z": 0.0,
+    "tipo": "2d",
+    "espaciado": 6.0,
+    "azul": false,
     "res_modo": "entrada",
     "res": [
      256,
@@ -443,7 +446,7 @@
      0.15,
      0.18
     ],
-    "antialias": true,
+    "antialias": false,
     "res_modo": "personalizada",
     "res": [
      1920,

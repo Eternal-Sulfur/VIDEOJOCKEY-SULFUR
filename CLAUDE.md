@@ -71,8 +71,10 @@ expanded with `toeexpand`. Findings that drive the roadmap:
     sequential, random or ping-pong; output stays at the project size).
   - Filters: Level, Threshold, Key, Crop, Tint, Grain, Transform, Mirror/Kaleido, Blur, Bloom, RGB Delay,
     Edge, Displace, Blow, Lookup, Reorder (optional 2nd input, like TD), Math (TD Range page + mult/add,
-    unclamped). Noise takes an optional input like TD's: its RGB is where each pixel samples the noise
-    (without an input it uses the exact old shader, so old projects render the same).
+    unclamped). Noise takes an optional input like TD's: its RGB is where each pixel samples the noise;
+    it also has Type 2D (about 2x faster, like TD's Perlin 2D), Harmonic Spread (TD's; 6 with Roughness
+    0.1 gives hairy, fibrous detail) and "Compute blue". Without any of those it uses the exact old shader
+    (`SRC`; the full one is `SRC_ENTRADA`), so old projects render the same.
   - Compositing: Composite (12 modes incl. TD luminance difference and average; ONE input that takes any
     number of wires, like TD: first wire = background, the rest go on top),
     Feedback (zoom/rot/decay built in; "Reset while on" for `key('1')`), Switch (also one multi-wire input;
@@ -287,6 +289,11 @@ class Pixelado(ShaderTOP):
 - **Number sliders** (`parametros.deslizador`): drag changes the value; a click without dragging opens the
   field to type any number (outside the slider range too, nothing clamps it); Enter accepts, Esc cancels.
   State: `App._clic_valor` / `App._escribir_valor`; the text mode is opened with `set_keyboard_focus_here()`.
+- **ShaderTOP cache** (`_base.ShaderTOP._clave_cache`): a ShaderTOP draws only when its uniforms, size,
+  format, sampler or input versions change (`_version` goes up each time it draws). It always draws if its
+  SRC uses `uTDTime` or if any input is not a ShaderTOP (videos, feedback, render, Null/Switch...). So
+  still Ramps and their Reorders cost nothing per frame. A ShaderTOP whose image depends on anything else
+  (a texture bound by hand, a global) must use uTDTime or override `_clave_cache`.
 - Undo snapshots are taken automatically when no widget is active and no mouse button is down
   (`App.registrar_historial`). Anything stored in `node.vals`, `exprs`, `inputs` or `pos` is
   undoable.
