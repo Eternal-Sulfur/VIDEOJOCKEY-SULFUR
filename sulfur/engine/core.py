@@ -32,7 +32,8 @@ class P:
     options son los valores internos (en español) que se guardan en los .sulfur: no cambiarlos.
     option_labels va en el mismo orden que options; si se omite, se muestran los valores tal cual."""
     def __init__(self, name, kind, default=None, label=None, lo=0.0, hi=1.0, options=None,
-                 page="Main", help="", clamp=False, filetypes=None, option_labels=None, enable_if=None):
+                 page="Main", help="", clamp=False, filetypes=None, option_labels=None, enable_if=None,
+                 save=False):
         self.name, self.kind, self.default = name, kind, default
         self.label = label or name
         self.lo, self.hi, self.options, self.page, self.help = lo, hi, options or [], page, help
@@ -41,6 +42,7 @@ class P:
             raise ValueError(f"P('{name}'): option_labels needs one label per option")
         self.clamp = clamp
         self.filetypes = filetypes or []
+        self.save = save          # kind "file": the "..." button opens a Save dialog (a file to write)
         # enable_if=("other_param", [values]): the widget is greyed out unless that parameter has one of
         # those values (like TD greys out Resolution until Output Resolution is Custom)
         self.enable_if = enable_if

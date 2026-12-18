@@ -360,6 +360,7 @@
     "opacidad": 0.091,
     "mezcla": "normal",
     "paso": 1,
+    "escalar": true,
     "trasladar": [
      0.0,
      0.0,
@@ -447,7 +448,7 @@
      0.18
     ],
     "antialias": false,
-    "res_modo": "personalizada",
+    "res_modo": "proyecto",
     "res": [
      1920,
      1080
@@ -632,6 +633,34 @@
    ],
    "params": {
     "pantalla": 1
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    16
+   ]
+  },
+  {
+   "id": 18,
+   "type": "top.grabar",
+   "name": "moviefileout1",
+   "pos": [
+    3250.0,
+    648.0
+   ],
+   "params": {
+    "archivo": "",
+    "formato": "h264",
+    "resolucion": "3840x2160",
+    "res": [
+     3840,
+     2160
+    ],
+    "fps": 30.0,
+    "duracion": 10.0,
+    "desde_cero": true,
+    "renderizar": null,
+    "grabar": false
    },
    "exprs": {},
    "anims": {},

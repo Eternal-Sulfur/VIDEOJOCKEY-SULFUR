@@ -248,6 +248,7 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
                         g.keys.add(name)
         g.keys_pressed |= (g.keys - prev)
 
+        self.revisar_pedidos()
         if self.export:
             done = self.export.paso()
             if done:
