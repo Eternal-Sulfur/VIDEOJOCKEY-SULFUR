@@ -60,6 +60,9 @@ class Nube(Node):
         P("opacidad", "float", 0.1, "Opacity", 0, 1),
         P("mezcla", "menu", "normal", "Blending", options=["normal", "aditiva"], option_labels=["over", "additive"]),
         P("paso", "int", 1, "Every Nth pixel", 1, 16, help="Draws one point every N pixels: N=2 is half the points."),
+        P("escalar", "bool", True, "Size follows resolution",
+          help="Point size is in pixels at 1080p: at 4K a 1 px point is drawn 2 px, so the image looks the same "
+               "at any export resolution."),
         P("trasladar", "xyz", [0.0, 0.0, 0.0], "Translate", -10, 10, page="Transform"),
         P("rotar", "xyz", [0.0, 0.0, 0.0], "Rotate", -180, 180, page="Transform"),
         P("escala", "xyz", [1.0, 1.0, 1.0], "Scale", -10, 10, page="Transform"),
@@ -94,7 +97,8 @@ class Nube(Node):
         pr = self.prog
         c = self.p("color")
         u = {"uPos": 0, "uCol": 1, "uTieneCol": int(ctex is not None), "uPaso": paso,
-             "uTam": float(self.p("tamano")), "uColor": (c[0], c[1], c[2], float(self.p("opacidad")))}
+             "uTam": float(self.p("tamano")) * (rc.h / 1080.0 if self.p("escalar") else 1.0),
+             "uColor": (c[0], c[1], c[2], float(self.p("opacidad")))}
         for k, v in u.items():
             if k in pr:
                 pr[k].value = v

@@ -387,7 +387,9 @@ class ParametrosMixin:
                 ch, nv = imgui.input_text(f"##f", str(v or ""))
                 imgui.same_line()
                 if imgui.button("..."):
-                    r = self.dialogo_abrir(lab, ["Files", " ".join(p.filetypes) or "*"] + ["All", "*"])
+                    filtros = ["Files", " ".join(p.filetypes) or "*"] + ["All", "*"]
+                    r = (self.dialogo_guardar(lab, str(v or ""), filtros) if getattr(p, "save", False)
+                         else self.dialogo_abrir(lab, filtros))
                     if r:
                         ch, nv = True, r
                 imgui.same_line()

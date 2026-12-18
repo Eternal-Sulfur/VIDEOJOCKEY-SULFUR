@@ -41,8 +41,9 @@ def escribir_imagen(tex, ruta):
 
 
 class Exportacion:
-    def __init__(self, app, ruta, fmt_i, dur, fps, res, reiniciar):
-        self.app, self.ruta, self.fmt = app, ruta, FORMATOS[fmt_i]
+    def __init__(self, app, ruta, fmt_i, dur, fps, res, reiniciar, nodo=None):
+        """nodo: a Movie File Out node; its input is recorded instead of the Out node."""
+        self.app, self.ruta, self.fmt, self.nodo = app, ruta, FORMATOS[fmt_i], nodo
         self.total = max(1, int(round(dur * fps)))
         self.i, self.fps, self.res = 0, fps, res
         g = app.graph
@@ -82,7 +83,7 @@ class Exportacion:
         while self.i < self.total and time.time() < t_end:
             g.advance()
             g.cook_all()
-            src = g.out_tex()
+            src = self.nodo.input_tex(0) if self.nodo is not None else g.out_tex()
             gpu = self.app.gpu
             gpu.run(gpu.program(CONV_SRC), self.fbo, [src or gpu.black], {"uAlfa": int(self.alfa)})
             try:
@@ -122,6 +123,22 @@ class Exportacion:
 
 
 class ExportarMixin:
+    def revisar_pedidos(self):
+        """Render buttons of Movie File Out nodes (graph.pedido_export) and their messages (graph.mensaje)."""
+        g = self.graph
+        p = getattr(g, "pedido_export", None)
+        if p is not None and self.export is None:
+            g.pedido_export = None
+            try:
+                self.export = Exportacion(self, p["ruta"], p["fmt_i"], p["dur"], p["fps"], p["res"],
+                                          p["reiniciar"], nodo=p["nodo"])
+            except Exception as ex:
+                self.export_msg = f"Could not start the render:\n{ex}"
+        msg = getattr(g, "mensaje", None)
+        if msg:
+            self.export_msg = msg
+            g.mensaje = None
+
     def guardar_imagen(self, n=None):
         """Save image...: pide dónde guardar y escribe la salida del nodo (o del visor si n es None)."""
         tex = n.output_tex() if n is not None else self.tex_visor()

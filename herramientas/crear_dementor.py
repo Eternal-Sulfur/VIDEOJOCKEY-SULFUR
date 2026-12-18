@@ -66,8 +66,9 @@ def crear(gpu=None):
     cam = nodo("geo.camara", "cam1", 6, 2.2, modo="td", t=[1.01499, 0.475327, -0.552584],
                r=[7.59513, -142.589, 0.000215512], pivote=[-0.519437, -0.621274, -0.470212],
                fov=45.0, fov_eje="horizontal", cerca=0.1, lejos=1000.0)
+    # Project: al exportar a 4K el render se hace de verdad a 4K (los puntos crecen con la resolución)
     render1 = nodo("top.render", "render1", 7, 1.5, fondo=[0.0, 0.0, 0.0, 1.0], antialias=False,
-                   res_modo="personalizada", res=list(RES))
+                   res_modo="proyecto")
     g.connect(nube, render1, 0)
     g.connect(cam, render1, 4)
     # estelas: comp1 = render1 + feedback(comp1) * 0.599 (8 bits como en TD: se recorta en 1)
@@ -79,6 +80,9 @@ def crear(gpu=None):
                   orden="td", formato="8")
     null4 = nodo("top.null", "null4", 12, 1.5, [level2])
     nodo("top.salida", "out_dementor", 13, 1.5, [null4])
+    # moviefileout1 del .toe (allá a 1920x1080 mpeg4): aquí 4K H.264, botón Render
+    nodo("top.grabar", "moviefileout1", 13, 2.7, [null4], formato="h264", resolucion="3840x2160",
+         fps=30.0, duracion=10.0)
     return g
 
 

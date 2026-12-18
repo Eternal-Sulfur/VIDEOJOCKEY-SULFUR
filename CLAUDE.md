@@ -65,7 +65,7 @@ expanded with `toeexpand`. Findings that drive the roadmap:
   - Projector window: borderless fullscreen per monitor, shared GL context.
   - Offline frame-exact export through ffmpeg (imageio-ffmpeg): H.264, NVENC, H.265,
     ProRes 422/4444, HAP, PNG; any resolution incl. 4K/portrait.
-- 52 nodes:
+- 53 nodes:
   - Generators: Visualizer, Constant, Ramp, Noise, Rectangle, Text, Movie File In (video or image), Webcam,
     Video Bank (up to 8 clips or a folder, all kept open; cuts on the beat / by number keys / by index,
     sequential, random or ping-pong; output stays at the project size).
@@ -90,7 +90,10 @@ expanded with `toeexpand`. Findings that drive the roadmap:
   - Data: Text DAT, Table DAT.
   - Code: GLSL (TD header: vUV, sTD2DInputs, uTD2DInfos, uTDOutputInfo, TDOutputSwizzle,
     TDSimplexNoise…; uTime auto; u1–u4 uniforms; code can come from a Text DAT).
-  - Output: Null, Out (screen number).
+  - Output: Null, Out (screen number), Movie File Out (TD's: Render = frame-exact offline export of its
+    input at any resolution incl. 4K, through the same `Exportacion` as the Export window
+    (`graph.pedido_export` -> `App.revisar_pedidos`); Record = live capture to ffmpeg while on).
+    Point Cloud's size follows the resolution (1 px at 1080p = 2 px at 4K) so exports look the same.
 - The startup project (`demos/start.sulfur`) is the **Visualizer**: a MilkDrop-2-style pipeline
   ported from Butterchurn (MIT).
   - Pipeline: per-pixel warp, then waves and shapes, then blur1/2/3, then the composite pass
@@ -286,6 +289,7 @@ class Pixelado(ShaderTOP):
   Don't change this scheme without asking the owner; he chose it.
 - Textures are float16 RGBA and premultiplied alpha. GL row 0 is the bottom, so the UI shows
   images with uv (0,1)-(1,0).
+- `P(..., kind "file", save=True)`: the "..." button opens a Save dialog (files to write).
 - **Number sliders** (`parametros.deslizador`): drag changes the value; a click without dragging opens the
   field to type any number (outside the slider range too, nothing clamps it); Enter accepts, Esc cancels.
   State: `App._clic_valor` / `App._escribir_valor`; the text mode is opened with `set_keyboard_focus_here()`.
