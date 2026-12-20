@@ -92,40 +92,61 @@ class _Lector:
         self.th = threading.Thread(target=self._loop, daemon=True)
         self.th.start()
 
-    def get(self, idx):
+    def get(self, idx, vivo=False):
+        """Frame idx (BGRA, already reduced). vivo = live playback from the thread: when the decoder is
+        behind it skips forward with grab() (decodes without converting the color, ~3x faster than read)
+        instead of seeking. A forward seek only pays off past the next keyframe, and in long-GOP files
+        (stock clips, phone videos: a keyframe every 8 s or more) each seek decodes hundreds of frames, so
+        seeking whenever it fell 12 frames behind made those videos crawl at a fraction of their speed."""
+        if not vivo:
+            self.target = idx            # export / direct reads: the thread must not drag it back elsewhere
         with self.lock:
+            if not self.alive and vivo:
+                return self.frame
             if idx == self.cur and self.frame is not None:
                 return self.frame
-            if idx < self.cur or idx > self.cur + 12:
+            salto = max(12, int(self.vfps * 4)) if vivo else 12
+            if idx < self.cur or idx > self.cur + salto:
                 self.cap.set(self.cv2.CAP_PROP_POS_FRAMES, idx)
                 self.cur = idx - 1
-            f = None
-            while self.cur < idx:
-                ok, fr = self.cap.read()
-                if not ok:
+            while self.cur < idx - 1:                     # frames nobody will see: decode only
+                if not self.cap.grab():
                     break
                 self.cur += 1
-                f = fr
+                if vivo and not self.alive:
+                    return self.frame
+            f = None
+            if self.cur < idx:
+                ok, fr = self.cap.read()
+                if ok:
+                    self.cur += 1
+                    f = fr
             if f is not None:
                 self.frame, self.frame_idx = self._reducir(f), self.cur
             return self.frame
 
     def _reducir(self, f):
+        """Runs in the decoding thread: scales the frame down if asked and adds alpha, so the main thread
+        uploads 4-byte BGRA pixels (the drivers' fast path; 3-byte BGR is repacked by the driver)."""
         e = self.escala_a
-        if e is None or (f.shape[1], f.shape[0]) == e:
-            return f
-        return self.cv2.resize(f, e, interpolation=self.cv2.INTER_AREA)
+        if e is not None and (f.shape[1], f.shape[0]) != e:
+            f = self.cv2.resize(f, e, interpolation=self.cv2.INTER_AREA)
+        if f.ndim == 3 and f.shape[2] == 3:
+            f = self.cv2.cvtColor(f, self.cv2.COLOR_BGR2BGRA)
+        return f
 
     def _loop(self):
         while self.alive:
             t = self.target
             if t != self.frame_idx:
                 try:
-                    self.get(t)
+                    self.get(t, vivo=True)
                 except Exception:
                     time.sleep(0.01)
             else:
                 time.sleep(0.002)
+        with self.lock:                  # the thread frees the decoder itself: never while it is decoding
+            self.cap.release()
 
     def close(self):
         self.alive = False
@@ -133,7 +154,6 @@ class _Lector:
             self.th.join(0.5)
         except Exception:
             pass
-        self.cap.release()
 
 
 PLAY = ["secuencial", "indice", "linea"]
