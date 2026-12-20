@@ -33,7 +33,7 @@ class HistorialMixin:
         self.committed = snap
         for n in self.graph.nodes.values():
             self.pend_pos[n.id] = n.pos
-        if self.selected not in self.graph.nodes.values():
+        if not self.en_proyecto(self.selected):
             self.selected = None
         if self.viewer_lock not in self.graph.nodes.values():
             self.viewer_lock = None

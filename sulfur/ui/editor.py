@@ -168,7 +168,7 @@ class EditorMixin:
         self.cables_click(editor_hover)
         # selección
         sel = ed.get_selected_nodes()
-        if getattr(self, "_seleccionar", None):
+        if getattr(self, "_seleccionar", None) is not None:      # [] = deselect all (e.g. an FX was clicked)
             ed.clear_selection()
             for k, nid in enumerate(self._seleccionar):
                 ed.select_node(ed.NodeId(nid), k > 0)

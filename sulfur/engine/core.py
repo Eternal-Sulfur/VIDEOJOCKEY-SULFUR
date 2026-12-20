@@ -286,6 +286,9 @@ class Graph:
         self.version = 0  # cambia con la estructura (para la interfaz)
         self.path = None
         self.dirty = False
+        # Master FX (Ableton-style rack at the bottom): effect nodes kept OUT of self.nodes, applied in order
+        # to screen 1's Out. They are saved, undoable and recorded by Export, but not drawn in the editor.
+        self.fx = []
 
     # --- nodos -----------------------------------------------------------
     def add(self, type_id, name=None, pos=(0, 0), nid=None):
@@ -431,19 +434,99 @@ class Graph:
     def cook_all(self):
         for n in list(self.nodes.values()):
             self.cook(n)
-        for n in list(self.nodes.values()):
+        self.cook_fx()
+        for n in list(self.nodes.values()) + list(self.fx):
             try:
                 n.post_frame()
             except Exception as ex:
                 n.error = f"{type(ex).__name__}: {ex}"
         self.keys_pressed.clear()
 
+    # --- Master FX -------------------------------------------------------
+    def _out_principal(self):
+        outs = self.outs()
+        for n in outs:
+            if n.p("pantalla") == 1:
+                return n
+        return outs[0] if outs else None
+
+    def cook_fx(self):
+        """Chains the enabled master effects after screen 1's Out (each one's input is the one before)."""
+        prev = self._out_principal()
+        for fx in self.fx:
+            if not fx.p("activo"):
+                continue
+            fx.inputs[0] = prev
+            if prev is not None:
+                self.cook(fx)
+            prev = fx
+
+    def fx_salida(self):
+        """Last enabled master effect, or None."""
+        act = [fx for fx in self.fx if fx.p("activo")]
+        return act[-1] if act and self._out_principal() is not None else None
+
+    def add_fx(self, type_id, index=None):
+        cls = REGISTRY[type_id]
+        nid = self.next_id
+        self.next_id += 1
+        base = getattr(cls, "BASE", None) or cls.TYPE.split(".")[-1]
+        nombres = {f.name for f in self.fx}
+        k = 1
+        while f"{base}{k}" in nombres:
+            k += 1
+        fx = cls(self, nid, f"{base}{k}")
+        self.fx.insert(len(self.fx) if index is None else index, fx)
+        self.version += 1
+        self.dirty = True
+        return fx
+
+    def remove_fx(self, fx):
+        if fx in self.fx:
+            self.fx.remove(fx)
+            fx.destroy()
+            self.version += 1
+            self.dirty = True
+
+    def move_fx(self, fx, index):
+        if fx in self.fx:
+            self.fx.remove(fx)
+            self.fx.insert(max(0, min(index, len(self.fx))), fx)
+            self.version += 1
+            self.dirty = True
+
+    def _cargar_fx(self, lista):
+        """Rebuilds the master chain from saved dicts, keeping the effects that did not change type."""
+        viejos = {f.id: f for f in self.fx}
+        nuevos = []
+        for d in lista:
+            if d["type"] not in REGISTRY:
+                log.warning("tipo de efecto desconocido %s", d["type"])
+                continue
+            fx = viejos.pop(d["id"], None)
+            if fx is None or fx.TYPE != d["type"]:
+                if fx is not None:
+                    fx.destroy()
+                fx = REGISTRY[d["type"]](self, d["id"], d["name"])
+            self.next_id = max(self.next_id, d["id"] + 1)
+            fx.name = d["name"]
+            for k, v in d.get("params", {}).items():
+                if k in fx.vals and fx.vals[k] != v:
+                    fx.vals[k] = v
+                    fx.on_param_change(k)
+            fx.exprs = dict(d.get("exprs", {}))
+            fx.anims = {k: dict(v) for k, v in d.get("anims", {}).items()}
+            nuevos.append(fx)
+        for f in viejos.values():
+            f.destroy()
+        self.fx = nuevos
+
     def set_res(self, w, h):
         w, h = int(w), int(h)
         if (w, h) == tuple(self.res):
             return
         self.res = (w, h)
-        for n in self.nodes.values():
+        for n in list(self.nodes.values()) + list(self.fx):
             n.on_resize()
         self.dirty = True
 
@@ -452,6 +535,10 @@ class Graph:
                       key=lambda n: (n.p("pantalla"), n.id))
 
     def out_tex(self, pantalla=1):
+        if pantalla == 1:
+            fx = self.fx_salida()
+            if fx is not None:
+                return fx.output_tex()
         for n in self.outs():
             if n.p("pantalla") == pantalla:
                 return n.output_tex()
@@ -465,12 +552,14 @@ class Graph:
         return {
             "app": "SULFUR", "version": 1, "res": list(self.res), "fps": self.fps, "bpm": self.bpm,
             "nodes": [n.to_dict() for n in self.nodes.values()],
+            "fx": [f.to_dict() for f in self.fx],
         }
 
     def clear(self):
-        for n in list(self.nodes.values()):
+        for n in list(self.nodes.values()) + list(self.fx):
             n.destroy()
         self.nodes.clear()
+        self.fx = []
         self.next_id = 1
         self.t = 0.0
         self.beat = 0.0
@@ -500,6 +589,7 @@ class Graph:
         for n, _ in pend:
             for k in n.vals:
                 n.on_param_change(k)
+        self._cargar_fx(d.get("fx", []))
         self.version += 1
         self.dirty = False
 
@@ -537,6 +627,7 @@ class Graph:
             if n is None:
                 continue
             self.set_inputs(n, [self.nodes.get(i) if i is not None else None for i in nd.get("inputs", [])])
+        self._cargar_fx(d.get("fx", []))
         self.set_res(*d.get("res", self.res))
         self.fps = d.get("fps", self.fps)
         self.bpm = float(d.get("bpm", self.bpm))

@@ -124,6 +124,8 @@ class MenusMixin:
             _, self.crt = imgui.menu_item("CRT scanlines", "", self.crt)
             if imgui.menu_item_simple("Side library", "", self.panel_izq):
                 self.panel_izq = not self.panel_izq
+            if imgui.menu_item_simple("Master FX bar", "", self.rack_visible):
+                self.rack_visible = not self.rack_visible
             imgui.end_menu()
         if imgui.begin_menu("Help"):
             imgui.text("Shortcuts")

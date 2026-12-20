@@ -113,6 +113,11 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
 - Check Visualizer speed on an Intel iGPU (there is an "Internal resolution: half" option).
 
 **Phase 2: effects library and show mode** (zone: Fabián)
+- **Started: Master FX bar** (Ableton-style device rack at the bottom of the window, View > Master FX bar).
+  It applies only to the final output (screen 1: viewer with nothing selected, projector, Export window;
+  a Movie File Out node still records its own input). First effect: **Glitchcore** (`fx.glitchcore`: neon
+  posterize, rainbow zones, hue cycle, RGB split, slices, datamosh blocks, stripes, dither, scanlines;
+  Rate in Hz or synced to BPM). See "Master FX" under conventions.
 - Ready-made effects with knobs: analog glitch, VHS, strobe synced to BPM, film grain, chromatic
   aberration, lens distortion, pixelate/posterize, Rutt-Etra scanlines.
 - "Show" view (Resolume-like): layers with opacity and blend mode, clip grid per layer (videos,
@@ -162,6 +167,9 @@ python herramientas/crear_dementor.py       # regenerate demos/dementor.sulfur (
   - `App._eventos = [[lambda io: io.add_mouse_pos_event(x, y)], ...]` injects input, one list
     per frame.
   - Env vars `SULFUR_CAPTURA` / `SULFUR_CAPTURA_CUADRO` capture frame N and quit.
+  - Ctrl shortcuts in injected input need `imgui.Key.mod_ctrl` as well as `left_ctrl`.
+  - The Master FX bar takes the bottom ~226 px; tests that click fixed canvas coordinates near the bottom
+    should set `app.rack_visible = False`.
 
 ## Code map and conventions
 
@@ -184,6 +192,8 @@ sulfur/ui/caja_nodos.py   Tab "OP create" box and palette
 sulfur/ui/editor.py       node canvas: nodes, pins, wires, selection, copy/paste, context menus
 sulfur/ui/parametros.py   right panel: viewer and parameter widgets
 sulfur/ui/exportar.py     ffmpeg export (Exportacion + export window)
+sulfur/ui/rack.py         Master FX bar at the bottom: devices, knobs (RackMixin)
+sulfur/nodes/fx/          Master FX effects, one per file (_base.py: FXBase)
 ```
 
 **Adding a node = adding one file.** Create `sulfur/nodes/<family>/<name>.py` with an `@register`
@@ -245,7 +255,7 @@ class Pixelado(ShaderTOP):
   TD Threshold's default comparator "Less" = Invert here; Composite difference has alpha 1 like TD;
   TD works in 8-bit by default, so a ported network that depends on clamping (inverted Level + Difference +
   Feedback) needs Pixel Format 8-bit on its TOPs (SULFUR's default float pipeline keeps negatives and >1).
-- Categories (`CAT`) in use: Generators, Filters, Compositing, 3D, Code, Output, Values, Data.
+- Categories (`CAT`) in use: Generators, Filters, Compositing, 3D, Code, Output, Values, Data, FX (Master FX only; not in the Tab box).
 - Code used by several nodes of a family goes in that family's `_base.py` (shared file: announce it).
   Code used by one node stays in that node's file.
 - Don't name a node file after a standard module (that is why the Math node is `values/math_op.py`).
@@ -298,6 +308,22 @@ class Pixelado(ShaderTOP):
   SRC uses `uTDTime` or if any input is not a ShaderTOP (videos, feedback, render, Null/Switch...). So
   still Ramps and their Reorders cost nothing per frame. A ShaderTOP whose image depends on anything else
   (a texture bound by hand, a global) must use uTDTime or override `_clave_cache`.
+- **Master FX** (Ableton-like chain on the final output). Effects live in `graph.fx` (a list, NOT in
+  `graph.nodes`, so they never show in the canvas). `graph.cook_fx()` runs at the end of `cook_all()` and
+  chains the enabled effects after the screen-1 Out node; `graph.out_tex(1)` returns the last enabled one.
+  API: `graph.add_fx(type_id, index=None)`, `remove_fx(fx)`, `move_fx(fx, delta)`; saved under `"fx"` in
+  the project and in undo snapshots (`_cargar_fx` keeps the same objects when ids match). Use
+  `App.en_proyecto(node)` (network node or fx) instead of `node in graph.nodes.values()`.
+  **Adding an effect = one file** in `sulfur/nodes/fx/` with an `@register` class based on `FXBase`
+  (`CAT = "FX"`, ORDER ≥ 600). FXBase adds On (`activo`) and Dry/Wet (`mezcla`, its own mix pass), is never
+  cached (it always draws, so time-based glitches move), and passes the input through when off. Every
+  float/int parameter becomes a knob, in the order of the class's `KNOBS` list (param keys); menus and
+  bools go to the controls column on the right. Effects also show in the right panel when their device is
+  selected (`seleccionar_fx`; it sets `_seleccionar = []` to clear the canvas selection).
+  Knobs (`rack.perilla`): drag up/down (Shift = fine), click without dragging = type any value, double-click
+  = default, mouse wheel = step; the arc is bipolar when the range crosses 0, yellow when an expression or
+  animation drives it (then dragging does nothing). imgui-bundle: `path_stroke(col, flags, thickness)` takes
+  flags 2nd, so always pass `thickness=` by keyword.
 - Undo snapshots are taken automatically when no widget is active and no mouse button is down
   (`App.registrar_historial`). Anything stored in `node.vals`, `exprs`, `inputs` or `pos` is
   undoable.
