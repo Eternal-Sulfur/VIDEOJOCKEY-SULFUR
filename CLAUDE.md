@@ -302,6 +302,13 @@ class Pixelado(ShaderTOP):
   Don't change this scheme without asking the owner; he chose it.
 - Textures are float16 RGBA and premultiplied alpha. GL row 0 is the bottom, so the UI shows
   images with uv (0,1)-(1,0).
+- **Video decoding** (`nodes/tops/video.py`, `_Lector`; also used by Video Bank): one thread per clip
+  decodes toward `L.target`; playback position is time-based (`dt * fps`), so a slow decoder drops frames
+  instead of slowing the clip down. When it is behind, the thread skips forward with `cap.grab()` (no color
+  conversion) and seeks only for jumps over 4 s: stock and phone clips have a keyframe every 8 s or more,
+  and seeking every time it fell 12 frames behind used to make them play at ~0.6x showing 1 frame a
+  second. A direct `get(idx)` (export) also sets `target`, so the thread doesn't drag the decoder back.
+  Frames come out BGRA (the driver's fast upload path) and the thread itself releases the capture.
 - `P(..., kind "file", save=True)`: the "..." button opens a Save dialog (files to write).
 - **Number sliders** (`parametros.deslizador`): drag changes the value; a click without dragging opens the
   field to type any number (outside the slider range too, nothing clamps it); Enter accepts, Esc cancels.
