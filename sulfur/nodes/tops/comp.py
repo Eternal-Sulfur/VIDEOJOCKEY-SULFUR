@@ -53,7 +53,7 @@ void main(){ vec4 c = texture(sTD2DInputs[0], vUV.st);
 
     def cook(self):
         """Up to 3 wires per pass; with more, it keeps compositing the result with the next 2 (ping-pong)."""
-        texs = [s.output_tex() for s in self.inputs]
+        texs = [self.graph.tex_de(s) for s in self.inputs]
         texs = [t for t in texs if t is not None]
         if self.p("suavizado") == "mipmap":
             for t in texs:

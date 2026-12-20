@@ -77,7 +77,7 @@ class Nube(Node):
 
     def draw(self, rc):
         src = self.inp(0)
-        tex = src.output_tex() if src is not None else None
+        tex = self.graph.tex_de(src) if src is not None else None
         if tex is None:
             return
         ctx = rc.ctx
@@ -90,7 +90,7 @@ class Nube(Node):
         tex.filter = (moderngl.NEAREST, moderngl.NEAREST)
         tex.use(0)
         col = self.inp(1)
-        ctex = col.output_tex() if col is not None else None
+        ctex = self.graph.tex_de(col) if col is not None else None
         (ctex or self.graph.gpu.black).use(1)
         s = self.p("escala")
         M = _tras(self.p("trasladar")) @ _rot(*self.p("rotar")) @ np.diag([s[0], s[1], s[2], 1.0]).astype("f4")

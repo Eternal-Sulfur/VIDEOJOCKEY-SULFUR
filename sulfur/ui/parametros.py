@@ -19,7 +19,7 @@ class ParametrosMixin:
 
     def tex_visor(self):
         node = self.nodo_visor()
-        return node.output_tex() if node is not None else self.graph.out_tex()
+        return self.graph.tex_de(node) if node is not None else self.graph.out_tex()
 
     def nombre_visor(self):
         node = self.nodo_visor()
@@ -28,7 +28,7 @@ class ParametrosMixin:
     def panel(self):
         g = self.graph
         node = self.nodo_visor()
-        tex = node.output_tex() if node is not None else g.out_tex()
+        tex = g.tex_de(node) if node is not None else g.out_tex()
         nombre = node.name if node is not None else "out"
         w, h = tex.size if tex is not None else g.res
         fmt = {"f1": "8-bit", "f2": "16f", "f4": "32f"}.get(getattr(tex, "dtype", ""), "")

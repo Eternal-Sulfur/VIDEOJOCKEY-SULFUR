@@ -141,7 +141,7 @@ class ExportarMixin:
 
     def guardar_imagen(self, n=None):
         """Save image...: pide dónde guardar y escribe la salida del nodo (o del visor si n es None)."""
-        tex = n.output_tex() if n is not None else self.tex_visor()
+        tex = self.graph.tex_de(n) if n is not None else self.tex_visor()
         if tex is None:
             self.aviso("Nothing to save: this node has no image yet")
             return

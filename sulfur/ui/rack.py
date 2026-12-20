@@ -1,6 +1,8 @@
 """SULFUR - Master FX rack: the effects bar at the bottom (like Ableton's device chain).
 
-The chain lives in graph.fx and processes screen 1's Out (what the projector and Export see). Each device
+The chain lives in graph.fx and is inserted right after one node, graph.fuente_fx(): screen 1's Out by
+default, or any Null/Out/TOP picked in the bar's Input menu or with "Send to Master FX" (node right-click).
+Everything that reads that node (Out, projector, Export, Movie File Out, viewer) gets the processed image. Each device
 shows its knobs (float/int parameters), its menus and toggles, an On LED, and buttons to move or remove it.
 Knobs: drag up/down (Shift = fine), double-click = default, click without dragging = type a value
 (any number, like the sliders), mouse wheel = small steps. Clicking a device's name selects it: the right
@@ -10,7 +12,7 @@ import math
 
 from imgui_bundle import imgui
 
-from ..engine.core import REGISTRY
+from ..engine.core import REGISTRY, TOP
 from .comun import ImVec2, ImVec4
 
 VERDE = ImVec4(0.0, 1.0, 0.26, 1.0)
@@ -38,7 +40,7 @@ class RackMixin:
         # columna de la izquierda: título y agregar
         imgui.begin_group()
         imgui.text_colored(VERDE, "MASTER FX")
-        imgui.text_disabled("screen 1 out")
+        self.selector_fuente(110 * s)
         if imgui.button("+ Add effect", ImVec2(110 * s, 0)):
             imgui.open_popup("##agregar_fx")
         if imgui.begin_popup("##agregar_fx"):
@@ -67,6 +69,39 @@ class RackMixin:
             imgui.text_disabled("like dropping a device on Ableton's master track.")
             imgui.end_group()
         imgui.end_child()
+
+    def fuente_fx_a(self, n):
+        """Inserts the rack after node n (None = back to automatic: screen 1's Out)."""
+        g = self.graph
+        g.fx_fuente = n.id if n is not None else None
+        g.version += 1
+        g.dirty = True
+        if n is not None:
+            self.aviso(f"Master FX now processes {n.name}")
+
+    def selector_fuente(self, ancho):
+        """Input menu: which node the rack processes. Null and Out nodes first, like TD's habit of
+        ending a chain in a Null."""
+        g = self.graph
+        fuente = g.fuente_fx()
+        auto = g.fx_fuente is None or g.nodes.get(g.fx_fuente) is None
+        txt = ("auto: " if auto else "") + (fuente.name if fuente is not None else "(no Out)")
+        imgui.set_next_item_width(ancho)
+        if imgui.begin_combo("##fuente_fx", txt, imgui.ComboFlags_.height_large):
+            if imgui.selectable("auto (screen 1 Out)", auto)[0]:
+                self.fuente_fx_a(None)
+            tops = sorted((n for n in g.nodes.values() if n.OUT == TOP), key=lambda n: n.name)
+            finales = [n for n in tops if n.TYPE in ("top.null", "top.salida")]
+            otros = [n for n in tops if n not in finales]
+            for grupo, titulo in ((finales, "Null / Out"), (otros, "Other image nodes")):
+                if grupo:
+                    imgui.separator_text(titulo)
+                for n in grupo:
+                    if imgui.selectable(f"{n.name}##fx{n.id}", (not auto) and n is fuente)[0]:
+                        self.fuente_fx_a(n)
+            imgui.end_combo()
+        if imgui.is_item_hovered():
+            imgui.set_tooltip("Input: the node the effects process.\nAlso: right-click a node > Send to Master FX.")
 
     def seleccionar_fx(self, fx):
         self.selected = fx

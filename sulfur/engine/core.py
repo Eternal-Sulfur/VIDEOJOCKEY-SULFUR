@@ -186,7 +186,7 @@ class Node:
         src = self.inp(i)
         if src is None or src.OUT != TOP:
             return None
-        return src.output_tex()
+        return self.graph.tex_de(src)
 
     # --- canales (VAL) --------------------------------------------------
     def channels(self):
@@ -289,6 +289,7 @@ class Graph:
         # Master FX (Ableton-style rack at the bottom): effect nodes kept OUT of self.nodes, applied in order
         # to screen 1's Out. They are saved, undoable and recorded by Export, but not drawn in the editor.
         self.fx = []
+        self.fx_fuente = None     # id of the node the Master FX rack sits after (None = screen 1 Out)
 
     # --- nodos -----------------------------------------------------------
     def add(self, type_id, name=None, pos=(0, 0), nid=None):
@@ -407,6 +408,8 @@ class Graph:
             t0 = time.perf_counter()
             node.cook()
             node.cook_ms = (time.perf_counter() - t0) * 1000
+            if self.fx and node is self._fuente_cache:
+                self.cook_fx()  # the rack runs right after its source, before anything downstream reads it
         except Exception as ex:
             node.error = f"{type(ex).__name__}: {ex}"
             log.debug(traceback.format_exc())
@@ -434,7 +437,7 @@ class Graph:
     def cook_all(self):
         for n in list(self.nodes.values()):
             self.cook(n)
-        self.cook_fx()
+        self.cook_fx()      # the chain normally already cooked right after its source (see cook)
         for n in list(self.nodes.values()) + list(self.fx):
             try:
                 n.post_frame()
@@ -450,9 +453,39 @@ class Graph:
                 return n
         return outs[0] if outs else None
 
+    def fuente_fx(self):
+        """Node the Master FX rack is inserted after: the chosen one (graph.fx_fuente) or screen 1's Out.
+        Everything that reads that node (Out, projector, Export, Movie File Out, the viewer) gets the
+        processed image."""
+        n = self.nodes.get(self.fx_fuente) if self.fx_fuente is not None else None
+        if n is None or n.OUT != TOP:
+            n = self._out_principal()
+        return n
+
+    @property
+    def _fuente_cache(self):
+        f = self.__dict__.get("_fuente_frame")
+        if f is None or f[0] != (self.frame, self.version, self.fx_fuente):
+            f = ((self.frame, self.version, self.fx_fuente), self.fuente_fx())
+            self.__dict__["_fuente_frame"] = f
+        return f[1]
+
+    def con_fx(self, node):
+        """True when node's output goes through an enabled Master FX."""
+        return bool(self.fx) and node is self._fuente_cache and self.fx_salida() is not None
+
+    def tex_de(self, node):
+        """Texture other nodes and the screens see for node: its own, or the rack's when it is the source."""
+        if self.fx and node is self._fuente_cache:
+            fx = self.fx_salida()
+            if fx is not None:
+                self.cook_fx()
+                return fx.output_tex()
+        return node.output_tex()
+
     def cook_fx(self):
-        """Chains the enabled master effects after screen 1's Out (each one's input is the one before)."""
-        prev = self._out_principal()
+        """Chains the enabled master effects after their source (each one's input is the one before)."""
+        prev = self.fuente_fx()
         for fx in self.fx:
             if not fx.p("activo"):
                 continue
@@ -464,7 +497,7 @@ class Graph:
     def fx_salida(self):
         """Last enabled master effect, or None."""
         act = [fx for fx in self.fx if fx.p("activo")]
-        return act[-1] if act and self._out_principal() is not None else None
+        return act[-1] if act and self.fuente_fx() is not None else None
 
     def add_fx(self, type_id, index=None):
         cls = REGISTRY[type_id]
@@ -535,16 +568,12 @@ class Graph:
                       key=lambda n: (n.p("pantalla"), n.id))
 
     def out_tex(self, pantalla=1):
-        if pantalla == 1:
-            fx = self.fx_salida()
-            if fx is not None:
-                return fx.output_tex()
         for n in self.outs():
             if n.p("pantalla") == pantalla:
-                return n.output_tex()
+                return self.tex_de(n)
         outs = self.outs()
         if outs:
-            return outs[0].output_tex()
+            return self.tex_de(outs[0])
         return None
 
     # --- guardar / abrir -------------------------------------------------
@@ -553,6 +582,7 @@ class Graph:
             "app": "SULFUR", "version": 1, "res": list(self.res), "fps": self.fps, "bpm": self.bpm,
             "nodes": [n.to_dict() for n in self.nodes.values()],
             "fx": [f.to_dict() for f in self.fx],
+            "fx_fuente": self.fx_fuente,
         }
 
     def clear(self):
@@ -560,6 +590,7 @@ class Graph:
             n.destroy()
         self.nodes.clear()
         self.fx = []
+        self.fx_fuente = None
         self.next_id = 1
         self.t = 0.0
         self.beat = 0.0
@@ -590,6 +621,7 @@ class Graph:
             for k in n.vals:
                 n.on_param_change(k)
         self._cargar_fx(d.get("fx", []))
+        self.fx_fuente = d.get("fx_fuente")
         self.version += 1
         self.dirty = False
 
@@ -628,6 +660,7 @@ class Graph:
                 continue
             self.set_inputs(n, [self.nodes.get(i) if i is not None else None for i in nd.get("inputs", [])])
         self._cargar_fx(d.get("fx", []))
+        self.fx_fuente = d.get("fx_fuente")
         self.set_res(*d.get("res", self.res))
         self.fps = d.get("fps", self.fps)
         self.bpm = float(d.get("bpm", self.bpm))

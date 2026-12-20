@@ -114,10 +114,13 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
 
 **Phase 2: effects library and show mode** (zone: Fabián)
 - **Started: Master FX bar** (Ableton-style device rack at the bottom of the window, View > Master FX bar).
-  It applies only to the final output (screen 1: viewer with nothing selected, projector, Export window;
-  a Movie File Out node still records its own input). First effect: **Glitchcore** (`fx.glitchcore`: neon
-  posterize, rainbow zones, hue cycle, RGB split, slices, datamosh blocks, stripes, dither, scanlines;
-  Rate in Hz or synced to BPM). See "Master FX" under conventions.
+  It is inserted right after one node: screen 1's Out by default, or any Null/Out/TOP chosen in the bar's
+  Input menu or with node right-click > "Send to Master FX" (that node shows a yellow "FX" tag). Everything
+  that reads that node (Out, projector, Export, Movie File Out, the viewer and thumbnails) gets the processed
+  image. First effect: **Glitchcore** (`fx.glitchcore`), made only from the image's own colors (the owner
+  asked for no palette on top, no rainbow, no blocks): Crush + per-channel Levels, Color, vertical Melt
+  drips, Data Lines, Edge Split (RGB fringes), Slices, Scatter; Rate in Hz or synced to BPM.
+  See "Master FX" under conventions.
 - Ready-made effects with knobs: analog glitch, VHS, strobe synced to BPM, film grain, chromatic
   aberration, lens distortion, pixelate/posterize, Rutt-Etra scanlines.
 - "Show" view (Resolume-like): layers with opacity and blend mode, clip grid per layer (videos,
@@ -308,9 +311,13 @@ class Pixelado(ShaderTOP):
   SRC uses `uTDTime` or if any input is not a ShaderTOP (videos, feedback, render, Null/Switch...). So
   still Ramps and their Reorders cost nothing per frame. A ShaderTOP whose image depends on anything else
   (a texture bound by hand, a global) must use uTDTime or override `_clave_cache`.
-- **Master FX** (Ableton-like chain on the final output). Effects live in `graph.fx` (a list, NOT in
-  `graph.nodes`, so they never show in the canvas). `graph.cook_fx()` runs at the end of `cook_all()` and
-  chains the enabled effects after the screen-1 Out node; `graph.out_tex(1)` returns the last enabled one.
+- **Master FX** (Ableton-like effect chain). Effects live in `graph.fx` (a list, NOT in
+  `graph.nodes`, so they never show in the canvas). The chain is inserted after `graph.fuente_fx()`:
+  the node whose id is `graph.fx_fuente` (saved, undoable; None or a deleted node = screen 1's Out).
+  `graph.cook()` runs `cook_fx()` right after cooking that node. **Read other nodes' images through
+  `graph.tex_de(node)`**, never `node.output_tex()` (Node.input_tex already does): it returns the rack's
+  output for the source node. FXBase.input_tex reads the source's own image. ShaderTOP's cache treats a
+  source with active FX as always changing (`graph.con_fx`).
   API: `graph.add_fx(type_id, index=None)`, `remove_fx(fx)`, `move_fx(fx, delta)`; saved under `"fx"` in
   the project and in undo snapshots (`_cargar_fx` keeps the same objects when ids match). Use
   `App.en_proyecto(node)` (network node or fx) instead of `node in graph.nodes.values()`.

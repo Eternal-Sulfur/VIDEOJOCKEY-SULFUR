@@ -185,7 +185,7 @@ class ShaderTOP(TOPBase):
                 versiones.append(None)
                 continue
             v = getattr(src, "_version", None)    # only ShaderTOPs keep one; anything else may change every frame
-            if v is None:
+            if v is None or self.graph.con_fx(src):   # behind the Master FX it changes every frame
                 return None
             versiones.append((src.id, v))
         return (id(self.SRC), repr(sorted(u.items())), tuple(self.out_size()), self.out_dtype(),

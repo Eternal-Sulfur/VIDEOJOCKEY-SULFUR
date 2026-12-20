@@ -286,7 +286,7 @@ class Particulas(Node):
         img = None
         src = self.inp(1)
         if src is not None:
-            img = src.output_tex()
+            img = self.graph.tex_de(src)
         (img or self.gpu.black).use(3)
         blend = self.pi("mezcla")
         u = {"uHist": 0, "uVel": 1, "uRest": 2, "uImg": 3, "uSide": self.side, "uLines": int(lines),

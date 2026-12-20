@@ -257,6 +257,9 @@ class EditorMixin:
         bv = imgui.get_text_line_height()    # botón "ver en el visor principal" (como la bandera Display de TD)
         Wn = max(W, imgui.calc_text_size(n.name).x + esp + imgui.calc_text_size(n.LABEL.split(" (")[0]).x
                  + (esp + imgui.calc_text_size("(!)").x if n.error else 0) + (2 * esp + bv if n.OUT == TOP else 0))
+        fx_aqui = n.OUT == TOP and bool(g.fx) and n is g.fuente_fx()       # the Master FX rack sits after it
+        if fx_aqui:
+            Wn += esp + imgui.calc_text_size("FX").x
         textos = self.filas_ranura(n) if n.MULTI else [self.texto_entrada(n, i) for i in range(len(n.INPUTS))]
         for t in textos:
             Wn = max(Wn, lado + esp + imgui.calc_text_size(t).x)
@@ -267,6 +270,12 @@ class EditorMixin:
         imgui.text_colored(col4(c), n.name)
         imgui.same_line()
         imgui.text_disabled(n.LABEL.split(" (")[0])
+        if fx_aqui:
+            imgui.same_line()
+            imgui.text_colored(ImVec4(1.0, 0.85, 0.1, 1) if g.fx_salida() is not None else ImVec4(0.5, 0.5, 0.4, 1), "FX")
+            if imgui.is_item_hovered():
+                imgui.set_tooltip("The Master FX bar processes this node's output: everything wired after it\n"
+                                  "(Out, projector, Export, Movie File Out) gets the effects.")
         if n.error:
             imgui.same_line()
             imgui.text_colored(ImVec4(1, 0.35, 0.3, 1), "(!)")
@@ -283,7 +292,7 @@ class EditorMixin:
                 imgui.text_disabled(self.texto_entrada(n, i))
         # vista previa
         if n.OUT == TOP:
-            tex = n.output_tex()
+            tex = g.tex_de(n)
             w, h = tex.size if tex is not None else g.res
             th = W * h / w
             if th > W * 0.9:
@@ -314,7 +323,7 @@ class EditorMixin:
         x0 = imgui.get_cursor_screen_pos().x
         info = ""
         if n.OUT == TOP:
-            tx = n.output_tex()
+            tx = g.tex_de(n)
             if tx is not None:
                 info = f"{tx.size[0]}x{tx.size[1]}"
         # ms suavizado y con histéresis para que no parpadee
@@ -609,6 +618,10 @@ class EditorMixin:
                     self.guardar_imagen(n)
                 if imgui.menu_item_simple("Pin to viewer"):
                     self.viewer_lock = n
+                if n.OUT == TOP:
+                    aqui = self.graph.fuente_fx() is n
+                    if imgui.menu_item_simple("Send to Master FX", "", aqui):
+                        self.fuente_fx_a(n)
                 if imgui.menu_item_simple("Duplicate", "Ctrl+D"):
                     self.duplicar([n])
                 if imgui.menu_item_simple("Copy", "Ctrl+C"):

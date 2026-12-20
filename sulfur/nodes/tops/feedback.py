@@ -43,7 +43,7 @@ class Feedback(TOPBase):
         if src_node is None:
             return
         self.graph.cook(src_node)
-        src = src_node.output_tex()
+        src = self.graph.tex_de(src_node)
         if src is None or src is self.tex:
             return
         if self.p("reinicio"):

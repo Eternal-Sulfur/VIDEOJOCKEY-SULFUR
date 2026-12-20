@@ -1,4 +1,10 @@
-"""SULFUR - fx.glitchcore: glitchcore look (neon posterized colors, RGB split, slices, blocks, stripes)."""
+"""SULFUR - fx.glitchcore: glitchcore look made from the image's own colors.
+
+Crushed contrast and per-channel posterize (the picture's own colors pushed to their pure primaries, black
+and white), vertical drips that melt the bright parts downward, thin vertical data lines, RGB fringes on the
+edges, a few slices that jump sideways and pixel scatter. No palette is laid on top: every color comes from
+the input.
+"""
 import math
 
 from ...engine.core import P, register
@@ -10,87 +16,96 @@ class Glitchcore(FXBase):
     TYPE, LABEL = "fx.glitchcore", "Glitchcore"
     BASE = "glitchcore"
     ORDER = 600
-    HELP = ("Glitchcore look: the image is turned into saturated neon colors by brightness (the dark lines of a "
-            "drawing stay black), with RGB split, sliced bands that jump sideways, datamosh blocks, colored line "
-            "stripes, ordered dithering and scanlines. The glitch pattern changes at Rate (per second, or per "
-            "beat with Sync = BPM). Amount scales everything at once.")
-    KNOBS = ["cantidad", "neon", "niveles", "caos", "ciclo", "split", "rebanadas", "tam_rebanada", "bloques",
-             "tam_bloque", "franjas", "dither", "lineas", "velocidad", "semilla", "mezcla"]
+    HELP = ("Glitchcore from the image's own colors (nothing is laid on top): Crush and Levels push each color "
+            "channel to its extremes (black, white and the picture's pure primaries), Melt drips the bright "
+            "parts downward in vertical streaks, Data Lines add thin vertical corruption lines, Edge Split puts "
+            "RGB fringes on the edges, Slices jump sideways and Scatter sprays stray pixels. The pattern changes "
+            "at Rate (per second, or per beat with Sync = BPM). Amount scales everything at once.")
+    KNOBS = ["cantidad", "contraste", "niveles", "color", "derretir", "largo", "rayas", "split", "rebanadas",
+             "chispas", "velocidad", "semilla", "mezcla"]
     PARAMS = [
-        P("cantidad", "float", 0.7, "Amount", 0, 1, help="Overall glitch strength (slices, blocks, stripes, split)."),
-        P("neon", "float", 0.85, "Neon", 0, 1, help="How much the colors are replaced by the neon palette."),
-        P("niveles", "int", 5, "Colors", 2, 12, help="Brightness levels mapped to neon colors (posterize)."),
-        P("caos", "float", 0.6, "Rainbow", 0, 1,
-          help="Color changes from place to place (patches of different neon colors), not only by brightness."),
-        P("ciclo", "float", 0.15, "Hue Cycle", -2, 2, help="How fast the neon palette rotates (turns per second)."),
-        P("split", "float", 0.4, "RGB Split", 0, 1),
-        P("rebanadas", "float", 0.35, "Slices", 0, 1, help="How many horizontal bands jump sideways."),
-        P("tam_rebanada", "float", 24.0, "Slice Size", 2, 200, help="Height of the bands, in pixels."),
-        P("bloques", "float", 0.3, "Blocks", 0, 1, help="Datamosh blocks copied from somewhere else."),
-        P("tam_bloque", "float", 32.0, "Block Size", 4, 160, help="Block size in pixels."),
-        P("franjas", "float", 0.3, "Stripes", 0, 1, help="Groups of lines with rotated, inverted or neon colors."),
-        P("dither", "float", 0.25, "Dither", 0, 1, help="Ordered dithering: fewer levels per color, 4x4 pattern."),
-        P("lineas", "float", 0.3, "Scanlines", 0, 1),
+        P("cantidad", "float", 0.8, "Amount", 0, 1, help="Overall strength of every part of the effect."),
+        P("contraste", "float", 0.6, "Crush", 0, 1,
+          help="Crushes the blacks and blows the whites, then posterizes each channel (0 = untouched colors)."),
+        P("niveles", "int", 3, "Levels", 2, 16,
+          help="Levels per color channel when posterizing: 2 = only black, white and pure primaries."),
+        P("color", "float", 0.35, "Color", 0, 1, help="Saturates the image's own colors before crushing them."),
+        P("derretir", "float", 0.5, "Melt", 0, 1, help="How many columns drip downward (vertical streaks)."),
+        P("largo", "float", 240.0, "Drip Length", 4, 1000, help="Longest drip, in pixels."),
+        P("rayas", "float", 0.35, "Data Lines", 0, 1,
+          help="Thin vertical lines that stretch one pixel's color, like corrupted video data."),
+        P("split", "float", 0.4, "Edge Split", 0, 1, help="RGB fringes on the edges (red one way, blue the other)."),
+        P("rebanadas", "float", 0.2, "Slices", 0, 1, help="Thin horizontal bands that jump sideways."),
+        P("chispas", "float", 0.15, "Scatter", 0, 1, help="Stray pixels copied from nearby (digital speckle)."),
         P("velocidad", "float", 8.0, "Rate", 0, 30,
           help="How often the glitch pattern changes: times per second (Sync = Free) or per beat (Sync = BPM). "
                "0 = frozen."),
         P("ritmo", "menu", "libre", "Sync", options=["libre", "bpm"], option_labels=["Free (Hz)", "BPM (beats)"]),
         P("semilla", "float", 0.0, "Seed", 0, 100, help="Another random pattern."),
     ]
-    SRC = """uniform float uAmt, uNeon, uNiv, uCaos, uCiclo, uSplit, uReb, uTamReb, uBloq, uTamBloq, uFranjas, uDither,
- uLineas, uPaso, uSem, uT;
+    SRC = """uniform float uAmt, uCrush, uNiv, uColor, uMelt, uLargo, uRayas, uSplit, uReb, uChispas, uPaso, uSem, uT;
 out vec4 fragColor;
 float h11(float x){ return fract(sin(x*127.1 + uSem*13.7)*43758.5453); }
 float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)) + uSem*13.7)*43758.5453); }
-vec3 hsv(float h, float s, float v){ vec3 k = clamp(abs(fract(h + vec3(0.0, 2.0/3.0, 1.0/3.0))*6.0 - 3.0) - 1.0, 0.0, 1.0);
- return v*mix(vec3(1.0), k, s); }
-float bayer4(vec2 p){ ivec2 q = ivec2(mod(p, 4.0)); int i = q.x + q.y*4;
- float m[16] = float[](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.); return (m[i] + 0.5)/16.0; }
+vec4 fuente(vec2 uv){ return texture(sTD2DInputs[0], uv); }
+float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
+vec3 despremult(vec4 c){ return c.a > 1e-4 ? c.rgb / c.a : vec3(0.0); }
 void main(){
  vec2 res = uTDOutputInfo.res.zw;
- vec2 uv = vUV.st; vec2 px = floor(uv*res);
+ vec2 ipx = uTDOutputInfo.res.xy;
+ vec2 uv = vUV.st;
  float paso = uPaso;
- // rebanadas: bandas horizontales que saltan de lado
- float nb = max(2.0, res.y / max(1.0, uTamReb));
+ // 1) slices: thin bands that jump sideways
+ float nb = mix(18.0, 110.0, h11(paso*0.37 + 1.3));
  float banda = floor(uv.y*nb);
- float corr = 0.0;
- if(h21(vec2(banda, paso)) < uReb*uAmt) corr = (h21(vec2(banda + 7.1, paso)) - 0.5)*0.35*uAmt;
- uv.x += corr;
- // bloques datamosh: la celda se copia de otro lado
- vec2 cel = floor(px / max(4.0, uTamBloq));
- bool bloque = h21(cel + paso*1.37) < uBloq*uAmt*0.5;
- if(bloque) uv += (vec2(h21(cel + 3.3 + paso), h21(cel + 9.1 + paso)) - 0.5)*0.25;
- // separación RGB, más fuerte en las bandas corridas
- float sp = uSplit*uAmt*0.02*(1.0 + 40.0*abs(corr));
- vec4 base = texture(sTD2DInputs[0], uv);
- vec3 c = vec3(texture(sTD2DInputs[0], uv + vec2(sp, 0.0)).r, base.g, texture(sTD2DInputs[0], uv - vec2(sp, 0.0)).b);
- float a = max(base.a, 1e-5);
- vec3 un = clamp(c / a, 0.0, 1.0);
- float L = dot(un, vec3(0.299, 0.587, 0.114));
- // neón: brillo posterizado -> paleta saturada que gira con el tiempo
- float niv = max(2.0, uNiv);
- float q = floor(clamp(L + (bayer4(px) - 0.5)*uDither/niv, 0.0, 1.0)*(niv - 0.001))/(niv - 1.0);
- // manchas de arcoíris: el tono cambia por zonas (ruido suave) y salta a primarios puros (RGB CMY)
- float zona = TDSimplexNoise(vec3(vUV.st*vec2(2.2, 3.4), uT*0.12 + uSem*0.37 + floor(paso*0.125)*0.5));
- float hue = q*0.618 + zona*0.9*uCaos + uT*uCiclo + h11(banda*0.1 + floor(paso*0.25))*0.15*uAmt;
- hue = floor(fract(hue)*6.0 + 0.5)/6.0;
- vec3 neon = hsv(hue, 1.0, 1.0)*smoothstep(0.04, 0.22, L);
- neon = mix(neon, vec3(1.0), smoothstep(0.82, 0.97, L)*0.85);
- vec3 col = mix(un, neon, uNeon);
- // franjas de líneas con el color rotado, invertido o neón
- float alto = 2.0 + floor(h11(paso)*3.0);
- float g = floor(px.y/alto);
- if(h21(vec2(floor(banda*0.5), paso + 2.0)) < 0.45 && h21(vec2(g*0.37, paso)) < uFranjas*uAmt*1.2){
-   float tipo = h21(vec2(g, paso + 5.0));
-   if(tipo < 0.33) col = col.brg;
-   else if(tipo < 0.66) col = vec3(1.0) - col;
-   else col = hsv(fract(hue + 0.5), 1.0, 1.0)*step(0.15, L);
+ if(h21(vec2(banda, paso)) < uReb*uAmt*0.5)
+   uv.x += (h21(vec2(banda + 7.1, paso)) - 0.5)*0.14*uAmt;
+ // 2) scatter: some pixels copy a nearby pixel
+ vec2 px = floor(vUV.st*res);
+ if(h21(px + paso*0.731) < uChispas*uAmt*0.35)
+   uv += (vec2(h21(px + 3.1 + paso), h21(px + 9.7 + paso)) - 0.5)*40.0*ipx;
+ // 3) melt: some columns (3 px wide) take the brightest pixel a stretch above them: bright parts drip down
+ float col = floor(uv.x*res.x/3.0);
+ float lento = floor(paso*0.25);
+ float zona = smoothstep(-0.3, 0.5, TDSimplexNoise(vec2(uv.x*2.3 + uSem*0.31, lento*0.21)));
+ float r = h21(vec2(col, lento));
+ float r2 = h21(vec2(col + 17.0, lento));
+ float on = step(r, uMelt*uAmt*(0.3 + 0.7*zona));
+ float largo = on*uLargo*(0.2 + 0.8*r2*r2)*(0.45 + 0.55*fract(uT*0.25 + r2*3.7))*ipx.y;
+ vec2 uvm = uv;
+ if(largo > ipx.y){
+   float mejor = -1.0;
+   float j = h21(px + 0.37);
+   for(int k = 0; k < 16; k++){
+     vec2 q = vec2(uv.x, uv.y + largo*(float(k) + j)/16.0);
+     float l = luma(despremult(fuente(q)))*(1.0 - 0.25*float(k)/16.0);
+     if(l > mejor){ mejor = l; uvm = q; }
+   }
  }
- if(bloque){ if(h21(cel + paso + 0.7) < 0.5) col = col.gbr; else col = floor(col*2.0 + 0.5)/2.0; }
- // dithering de color: pocos niveles por canal con patrón 4x4
- if(uDither > 0.0){ float lv = mix(64.0, 3.0, uDither); col = floor(col*lv + (bayer4(px) - 0.5)*uDither + 0.5)/lv; }
- col *= 1.0 - uLineas*0.35*step(0.5, fract(px.y*0.5));
- fragColor = TDOutputSwizzle(vec4(clamp(col, 0.0, 1.0)*base.a, base.a));
+ // 4) data lines: a thin column stretches one pixel's color over a stretch of the image
+ float lc = floor(vUV.s*res.x);
+ float dens = uRayas*uAmt*smoothstep(-0.4, 0.6, TDSimplexNoise(vec2(vUV.s*5.0 + uSem, paso*0.17)));
+ if(h21(vec2(lc, paso)) < dens*0.45){
+   float y0 = h21(vec2(lc + 3.3, paso));
+   float alto = 0.15 + 0.85*h21(vec2(lc + 5.9, paso));
+   if(abs(vUV.t - y0) < alto*0.5) uvm = vec2(uvm.x, y0);
+ }
+ // 5) RGB fringes (red one way, blue the other), grown a little at the edges
+ float d = uSplit*uAmt*(2.0 + 10.0*h11(paso*0.53 + 2.0))*ipx.x;
+ vec4 cg = fuente(uvm);
+ float rr = despremult(fuente(uvm + vec2(d, 0.0))).r;
+ float bb = despremult(fuente(uvm - vec2(d, 0.0))).b;
+ vec3 c = vec3(rr, despremult(cg).g, bb);
+ // 6) the image's own colors: saturate, crush, posterize each channel
+ float l = luma(c);
+ c = max(mix(vec3(l), c, 1.0 + 1.8*uColor*uAmt), 0.0);
+ float k = uCrush*uAmt;
+ float lo = 0.33*k, hi = 1.0 - 0.28*k;
+ c = clamp((c - lo)/max(hi - lo, 1e-3), 0.0, 1.0);
+ float n = max(uNiv - 1.0, 1.0);
+ c = mix(c, floor(c*n + 0.5)/n, min(1.0, k*1.4));
+ float a = cg.a;
+ fragColor = TDOutputSwizzle(vec4(c*a, a));
 }"""
 
     def uniforms(self):
@@ -102,9 +117,8 @@ void main(){
             paso = math.floor(g.beat * v)
         else:
             paso = math.floor(g.t * v)
-        return {"uAmt": self.p("cantidad"), "uNeon": self.p("neon"), "uNiv": float(self.p("niveles")),
-                "uCaos": self.p("caos"),
-                "uCiclo": self.p("ciclo"), "uSplit": self.p("split"), "uReb": self.p("rebanadas"),
-                "uTamReb": self.p("tam_rebanada"), "uBloq": self.p("bloques"), "uTamBloq": self.p("tam_bloque"),
-                "uFranjas": self.p("franjas"), "uDither": self.p("dither"), "uLineas": self.p("lineas"),
-                "uPaso": float(paso % 9973), "uSem": self.p("semilla"), "uT": g.t}
+        return {"uAmt": self.p("cantidad"), "uCrush": self.p("contraste"), "uNiv": float(self.p("niveles")),
+                "uColor": self.p("color"), "uMelt": self.p("derretir"), "uLargo": self.p("largo"),
+                "uRayas": self.p("rayas"), "uSplit": self.p("split"), "uReb": self.p("rebanadas"),
+                "uChispas": self.p("chispas"), "uPaso": float(paso % 9973), "uSem": self.p("semilla"),
+                "uT": g.t}

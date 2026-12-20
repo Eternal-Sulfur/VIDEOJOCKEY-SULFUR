@@ -21,6 +21,11 @@ class FXBase(ShaderTOP):
                             help="0 = original image, 1 = full effect.")] + list(cls.PARAMS)
         super().__init_subclass__(**kw)
 
+    def input_tex(self, i):
+        """The rack reads its source's own image (graph.tex_de(source) is the rack's output)."""
+        src = self.inp(i)
+        return src.output_tex() if src is not None and src.OUT == TOP else None
+
     def _clave_cache(self, u):
         return None                       # effects are lively; always drawn
 
