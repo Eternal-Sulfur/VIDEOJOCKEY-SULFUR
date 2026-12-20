@@ -20,10 +20,11 @@ from .ui.caja_nodos import CajaNodosMixin
 from .ui.editor import EditorMixin
 from .ui.parametros import ParametrosMixin
 from .ui.exportar import ExportarMixin
+from .ui.rack import RackMixin
 
 
 class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMixin, EditorMixin,
-          ParametrosMixin, ExportarMixin):
+          ParametrosMixin, ExportarMixin, RackMixin):
     """Main window. Methods are spread over the mixins in sulfur/ui/; all state lives here."""
 
     def __init__(self, archivo=None, visible=True):
@@ -123,6 +124,10 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
         self.left_w = 175 * self.scale
         self.copiado = None
         self.panel_izq = False
+        self.rack_visible = True        # Master FX bar at the bottom (sulfur/ui/rack.py)
+        self.rack_h = 226 * self.scale
+        self._perilla_texto = None      # knob being typed into (clave "id:param")
+        self._perilla_pend = None       # (clave, time): a knob click waiting to see if a 2nd click comes
 
         if archivo and os.path.exists(archivo):
             self.abrir(archivo)
@@ -322,6 +327,8 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
         self.atajos()
         avail = imgui.get_content_region_avail()
         h = avail.y - imgui.get_frame_height() - 6
+        if self.rack_visible:
+            h -= self.rack_h + 4
         lw = self.left_w if self.panel_izq else 22 * self.scale
         imgui.push_style_var(imgui.StyleVar_.window_padding, ImVec2(2, 4))
         imgui.begin_child("paleta", ImVec2(lw, h), imgui.ChildFlags_.borders)
@@ -348,6 +355,8 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
         imgui.begin_child("derecha", ImVec2(self.right_w, h), imgui.ChildFlags_.borders)
         self.panel()
         imgui.end_child()
+        if self.rack_visible:
+            self.rack(avail.x, self.rack_h)
         self.barra_estado()
         imgui.end()
         self.ventana_exportar()

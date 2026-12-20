@@ -75,6 +75,8 @@ class CajaNodosMixin:
     def _clases(self, fam, filtro):
         out = []
         for cls in REGISTRY.values():
+            if cls.CAT == "FX":                 # Master FX effects live in the bottom rack, not in the network
+                continue
             if filtro:
                 txt = (cls.LABEL + " " + cls.CAT + " " + cls.TYPE + " " + familia(cls)).lower()
                 if all(p in txt for p in filtro.lower().split()):

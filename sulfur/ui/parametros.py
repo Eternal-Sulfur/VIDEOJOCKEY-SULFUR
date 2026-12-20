@@ -13,7 +13,7 @@ class ParametrosMixin:
         g = self.graph
         node = self.viewer_lock if self.viewer_lock in g.nodes.values() else None
         if node is None:
-            sel = self.selected if self.selected in g.nodes.values() else None
+            sel = self.selected if self.en_proyecto(self.selected) else None
             node = sel if (sel is not None and sel.OUT == TOP) else None
         return node
 
@@ -65,7 +65,7 @@ class ParametrosMixin:
         imgui.set_cursor_screen_pos(ImVec2(p0.x, p0.y + vh + 4))
         imgui.separator()
         imgui.begin_child("params", ImVec2(0, 0))
-        self.parametros(self.selected if self.selected in g.nodes.values() else None)
+        self.parametros(self.selected if self.en_proyecto(self.selected) else None)
         imgui.end_child()
 
     def parametros(self, n):
