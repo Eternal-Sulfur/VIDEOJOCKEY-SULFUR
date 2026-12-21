@@ -23,7 +23,7 @@ float q(float x){ return floor(clamp(x, 0.0, 1.0)*255.0 + 0.5)/255.0; }
 vec3 q3(vec3 x){ return floor(clamp(x, 0.0, 1.0)*255.0 + 0.5)/255.0; }
 """
 
-PASO_SRC = COMUN + """uniform float uImg, uPortal, uEdge, uStretch, uGlow, uContraste, uFeedback, uEnv, uNubes, uT, uSem;
+PASO_SRC = COMUN + """uniform float uImg, uPortal, uEdge, uStretch, uMedio, uGlow, uContraste, uFeedback, uEnv, uNubes, uT, uSem;
 uniform int uExt, uBorde;
 out vec4 fragColor;
 float nubes(vec2 uv){
@@ -46,7 +46,7 @@ void main(){
  }
  float c4 = q(abs(sf_luma(l3) - m2));                            // Composite: luminance difference
  float s1 = q(1.0 - smoothstep(uEdge - 0.5, uEdge + 0.5 + 1e-5, c4));   // Threshold on green, inverted
- vec2 p = uv + (vec2(c4) - vec2(0.0, 1.0))*uStretch;             // Displace: map - (0,1), Extend stretch
+ vec2 p = uv + (vec2(c4) - vec2(0.0, uMedio))*uStretch;          // Displace: map - midpoint (0,1), Extend stretch
  if(uBorde == 0) p = clamp(p, 0.0, 1.0); else p = 1.0 - abs(mod(p, 2.0) - 1.0);
  vec4 F = texture(sTD2DInputs[1], p);
  F = vec4(q3(F.rgb), q(F.a));
@@ -87,11 +87,12 @@ class Portal(FXBase):
             "picture by luminance difference, and that cut drags the last frame with a huge offset, so pixels "
             "stretch from the edges into the image; each frame is inverted and differenced again, so it flips "
             "between positive and negative and settles. Portal = how much of the storm opens holes, Storm Rate "
-            "= how often the flashes change (Sync = BPM for beats), Stretch = how far pixels are dragged, "
+            "= how often the flashes change (Sync = BPM for beats), Stretch = how far pixels are dragged, Offset = the drag's direction (1 = down a whole screen like the rig, "
+            "0 = only diagonal), "
             "Feedback = how long the trails live, Edge = where the cut lines fall, Glow and Contrast = the "
             "inverted level, Image = picture brightness, Color = 0 black and white like the original rig, "
             "1 = the image's own colors. Built from the M4GICO rig.")
-    KNOBS = ["portal", "tormenta", "nubes", "estirar", "feedback", "borde", "brillo", "contraste", "imagen",
+    KNOBS = ["portal", "tormenta", "nubes", "estirar", "desfase", "feedback", "borde", "brillo", "contraste", "imagen",
              "color", "semilla", "mezcla"]
     PARAMS = [
         P("portal", "float", 0.621, "Portal", 0, 1.5,
@@ -103,6 +104,9 @@ class Portal(FXBase):
         P("nubes", "float", 1.6, "Clouds", 0.2, 8, help="Size of the storm clouds: low = big soft shapes."),
         P("estirar", "float", 1.0, "Stretch", 0, 2,
           help="How far the last frame is dragged: the stretched pixels come from the image's edges."),
+        P("desfase", "float", 1.0, "Offset", -1, 1,
+          help="The Displace midpoint's vertical value (the rig's 1): 1 drags the picture down a whole screen "
+               "(long stretched pixels), 0 only drags it diagonally by its brightness, negative drags it up."),
         P("feedback", "float", 0.921, "Feedback", 0, 1, help="How much of the last frame survives each frame."),
         P("borde", "float", 0.528, "Edge", 0, 1.5, help="Threshold of the cut lines (the rig's thresh1)."),
         P("brillo", "float", 1.08, "Glow", 0, 3, help="Brightness of the inverted feedback (the rig's level2)."),
@@ -169,7 +173,7 @@ class Portal(FXBase):
         ext = self._mascara_ext
         gpu.run(gpu.program(PASO_SRC), nuevo_fbo, [src, prev, ext if ext is not None else src], {
             "uImg": self.p("imagen"), "uPortal": self.p("portal"), "uEdge": self.p("borde"),
-            "uStretch": self.p("estirar"), "uGlow": self.p("brillo"), "uContraste": self.p("contraste"),
+            "uStretch": self.p("estirar"), "uMedio": self.p("desfase"), "uGlow": self.p("brillo"), "uContraste": self.p("contraste"),
             "uFeedback": self.p("feedback"), "uEnv": self._envolvente(), "uNubes": self.p("nubes"),
             "uT": g.t, "uSem": self.p("semilla"), "uExt": int(ext is not None),
             "uBorde": 0 if self.p("extremos") == "estirar" else 1})
