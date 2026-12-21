@@ -125,8 +125,10 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   Level 0.921 -> Difference with a soft Threshold; Lookup + gamma 0.8; all 8-bit) in two passes with its
   own 8-bit ping-pong state. An internal storm (cloud noise whose brightness jumps dark/flash/half) replaces
   the thunder clip. Checked against the rig fed with the same mask: 0.25% mean difference (Color = 0). By
-  default (Color = 1) the output keeps the video's own colors: a Luminosity blend (W3C SetLum) puts the
-  portal's light on the video's hue and saturation (the owner asked for no black and white).
+  default (Color = 1) the output keeps the video's own colors (the owner asked for no black and white): a
+  second 8-bit color trail is dragged along the same displaced path (so stretched pixels carry the colors
+  they came from), and the portal's brightness is applied as HSV value on that color, so bright portal
+  areas stay in the video's pure color instead of turning white (a Luminosity blend made them white).
   See "Master FX" under conventions.
 - Ready-made effects with knobs: analog glitch, VHS, strobe synced to BPM, film grain, chromatic
   aberration, lens distortion, pixelate/posterize, Rutt-Etra scanlines.

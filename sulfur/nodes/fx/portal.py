@@ -24,7 +24,7 @@ vec3 q3(vec3 x){ return floor(clamp(x, 0.0, 1.0)*255.0 + 0.5)/255.0; }
 """
 
 PASO_SRC = COMUN + """uniform float uImg, uPortal, uEdge, uStretch, uMedio, uGlow, uContraste, uFeedback, uEnv, uNubes, uT, uSem;
-uniform int uExt, uBorde;
+uniform int uExt, uBorde, uModo;
 out vec4 fragColor;
 float nubes(vec2 uv){
  vec2 asp = vec2(uTDOutputInfo.res.z/uTDOutputInfo.res.w, 1.0);
@@ -49,6 +49,10 @@ void main(){
  vec2 p = uv + (vec2(c4) - vec2(0.0, uMedio))*uStretch;          // Displace: map - midpoint (0,1), Extend stretch
  if(uBorde == 0) p = clamp(p, 0.0, 1.0); else p = 1.0 - abs(mod(p, 2.0) - 1.0);
  vec4 F = texture(sTD2DInputs[1], p);
+ if(uModo == 1){                       // color trail: the video's colors dragged along the same path
+   fragColor = vec4(q3(mix(img, F.rgb, uFeedback)), 1.0);
+   return;
+ }
  F = vec4(q3(F.rgb), q(F.a));
  float a = F.a;                                                  // Level: invert first (TD order)
  vec3 rgb = a > 1e-5 ? F.rgb/a : F.rgb;
@@ -62,19 +66,18 @@ void main(){
 }"""
 
 SALIDA_SRC = COMUN + """uniform float uColor; out vec4 fragColor;
-// "Luminosity" blend (W3C / Photoshop): the portal gives the light, the video gives hue and saturation
-float lum(vec3 c){ return dot(c, vec3(0.3, 0.59, 0.11)); }
-vec3 recortar(vec3 c){ float l = lum(c); float n = min(c.r, min(c.g, c.b)); float x = max(c.r, max(c.g, c.b));
- if(n < 0.0) c = l + (c - l)*l/max(l - n, 1e-5);
- if(x > 1.0) c = l + (c - l)*(1.0 - l)/max(x - l, 1e-5);
- return c; }
-vec3 con_luz(vec3 c, float l){ return recortar(c + (l - lum(c))); }
 void main(){
  vec3 e = texture(sTD2DInputs[0], vUV.st).rgb;
  float g = q(pow(q(sf_luma(e)), 1.0/0.8));                        // Lookup by luma, Level gamma 0.8
  vec4 ci = texture(sTD2DInputs[1], vUV.st);
  vec3 img = ci.a > 1e-5 ? ci.rgb/ci.a : ci.rgb;
- fragColor = TDOutputSwizzle(vec4(mix(vec3(g), con_luz(img, g), uColor), 1.0));
+ vec3 rastro = texture(sTD2DInputs[2], vUV.st).rgb;               // the video's colors, dragged like the portal
+ vec3 col = mix(img, rastro, 0.6);
+ float m = max(col.r, max(col.g, col.b));
+ // the portal sets the value (HSV V), the video its hue and saturation: bright parts stay in the video's
+ // pure color instead of going white, dark parts go dark in that color
+ vec3 tinte = mix(vec3(g), col/max(m, 1e-4)*g, smoothstep(0.02, 0.1, m));
+ fragColor = TDOutputSwizzle(vec4(mix(vec3(g), tinte, uColor), 1.0));
 }"""
 
 
@@ -133,7 +136,7 @@ class Portal(FXBase):
 
     def on_button(self, name):
         if name == "reiniciar":
-            for attr in ("_est_a", "_est_b"):
+            for attr in ("_est_a", "_est_b", "_col_a", "_col_b"):
                 fbo = getattr(self, attr + "_fbo", None)
                 if fbo is not None:
                     fbo.clear(0, 0, 0, 0)
@@ -179,14 +182,24 @@ class Portal(FXBase):
         prev, _ = self._estado("_est_a", size)
         nuevo, nuevo_fbo = self._estado("_est_b", size)
         ext = self._mascara_ext
-        gpu.run(gpu.program(PASO_SRC), nuevo_fbo, [src, prev, ext if ext is not None else src], {
+        u = {
             "uImg": self.p("imagen"), "uPortal": self.p("portal"), "uEdge": self.p("borde"),
             "uStretch": self.p("estirar"), "uMedio": self.p("desfase"), "uGlow": self.p("brillo"), "uContraste": self.p("contraste"),
             "uFeedback": self.p("feedback"), "uEnv": self._envolvente(), "uNubes": self.p("nubes"),
             "uT": g.t, "uSem": self.p("semilla"), "uExt": int(ext is not None),
-            "uBorde": 0 if self.p("extremos") == "estirar" else 1})
+            "uBorde": 0 if self.p("extremos") == "estirar" else 1}
+        prog = gpu.program(PASO_SRC)
+        gpu.run(prog, nuevo_fbo, [src, prev, ext if ext is not None else src], dict(u, uModo=0))
+        color = float(self.p("color")) > 0.0
+        if color:                       # same drag for a color copy of the video (only when it is shown)
+            cprev, _ = self._estado("_col_a", size)
+            _, cfbo = self._estado("_col_b", size)
+            gpu.run(prog, cfbo, [src, cprev, ext if ext is not None else src], dict(u, uModo=1))
+            self._col_a, self._col_b = self._col_b, self._col_a
+            self._col_a_fbo, self._col_b_fbo = self._col_b_fbo, self._col_a_fbo
         # swap: the new state is next frame's "last frame"
         self._est_a, self._est_b = self._est_b, self._est_a
         self._est_a_fbo, self._est_b_fbo = self._est_b_fbo, self._est_a_fbo
         fbo = self.target()
-        gpu.run(gpu.program(SALIDA_SRC), fbo, [self._est_a, src], {"uColor": self.p("color")})
+        gpu.run(gpu.program(SALIDA_SRC), fbo, [self._est_a, src, self._col_a if color else src],
+                {"uColor": self.p("color")})
