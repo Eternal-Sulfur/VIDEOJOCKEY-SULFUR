@@ -165,7 +165,7 @@ python herramientas/crear_m4gico.py          # regenerate demos/m4gico.sulfur (t
 python herramientas/crear_logo.py           # regenerate the logo, loading screen and icon in sulfur/assets/
 python herramientas/crear_dementor.py       # regenerate demos/dementor.sulfur (the owner's Dementor.toe point cloud, 1920x1080)
 python herramientas/crear_cosmic.py         # regenerate demos/cosmic_particles.sulfur (the owner's Cosmic Particles.toe, 4K-ready)
-python herramientas/crear_esfera_pop.py     # regenerate demos/esfera_pop.sulfur (ink sphere moved by a lookup texture, like zoon_works' "POP Test")
+python herramientas/crear_esfera_pop.py     # regenerate demos/esfera_pop.sulfur (dust sphere moved by a lookup texture, like zoon_works' "POP Test"; 2M particles)
 ```
 
 - **Render fingerprint** (use it to prove a refactor changes nothing):
@@ -336,6 +336,13 @@ class Pixelado(ShaderTOP):
   green also sprays it out (Radial Spray), plus a Hold Shape spring to the Radius; Streak stretches each quad
   along its screen-space velocity (fibers); Shading = Sphere Light lights each particle by its direction from
   Translate (moon phases as the camera orbits).
+  Dust quality (the owner wanted zoon_works' "POP Test" realism): Draw As = Points draws GL_POINTS at the
+  particle's real projected size; below 1 px it stays 1 px with alpha scaled by its area, and Depth Blur grows the
+  point by its distance to Focus Distance with the same energy rule (cheap depth of field). Self Shadow: after the
+  sim, `cook` splats every particle from the light (ortho, Shadow Area box around Translate) into a 256x256 RGBA16F
+  map, one depth slice per channel (4 slices, normalized by particle count); each drawn particle is dimmed by
+  exp(-density in front of it * Self Shadow). Tiny points carry little light, so the demo renders the Render at 2X
+  (supersampling, the Bloom brings it back to project size) and raises exposure in a Level (float pipeline).
   Expanding a .toe: the owner double-clicks `Escritorio/SULFUR/fase0/EXPANDIR_TOE.bat` (TD's toeexpand.exe);
   files copied into `fase0/toes/nuevos` are expanded to `<name>.toe.dir`. A COMP's inputs live in its
   `.network` file (`compinputs`), not in its `.n`.

@@ -66,8 +66,8 @@
     "vida_max": 30.0,
     "vida_var": 2.5,
     "tipo_tam": "aleatorio",
-    "tam_min": 0.08,
-    "tam_max": 0.24,
+    "tam_min": 0.03,
+    "tam_max": 0.12,
     "velocidad": 1.0,
     "arrastre": 1.2,
     "vel_max": 1000.0,
@@ -153,27 +153,32 @@
      0.0,
      0.276471
     ],
-    "opacidad": 0.07,
+    "opacidad": 1.0,
     "fade_in": 0.4,
     "fade_out": 1.2,
     "textura": "circulo",
     "radio_sprite": 0.3,
     "giro": 0.5,
     "mezcla": "aditiva",
-    "estela": 0.2,
+    "estela": 0.0,
+    "dibujar": "puntos",
+    "desenfoque": 1.2,
+    "foco": 9.5,
+    "sombra_vol": 0.6,
+    "sombra_area": 6.0,
     "sombra": "esfera",
     "luz": [
      -1.0,
      0.45,
      0.75
     ],
-    "ambiente": 0.04,
+    "ambiente": 0.1,
     "lookup_modo": "esfera",
     "lookup_fuerza": 2.2,
     "tangente": true,
-    "radial": 0.45,
+    "radial": 0.6,
     "lookup_tam": 4.0,
-    "sujetar": 1.6
+    "sujetar": 0.6
    },
    "exprs": {},
    "anims": {},
@@ -247,7 +252,7 @@
      0.18
     ],
     "antialias": true,
-    "res_modo": "proyecto",
+    "res_modo": "2x",
     "res": [
      1920,
      1080
@@ -289,7 +294,7 @@
      1
     ],
     "solo_bloom": false,
-    "res_modo": "entrada",
+    "res_modo": "proyecto",
     "res": [
      1920,
      1080
@@ -314,7 +319,7 @@
     360.0
    ],
    "params": {
-    "brillo": 1.0,
+    "brillo": 2.2,
     "contraste": 1.08,
     "gamma": 1.0,
     "saturacion": 1.0,
