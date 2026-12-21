@@ -68,7 +68,9 @@ vec4 SimplexPerlin3D_Deriv(vec3 P, float seed){
 
 SIM_FS = """#version 330
 in vec3 vUV;
-uniform sampler2D uPos, uVel, uDat, uCol, uFuente;
+uniform sampler2D uPos, uVel, uDat, uCol, uFuente, uFlujo;
+uniform int uTieneFlujo, uLookupModo, uTangente;
+uniform float uLookupFuerza, uRadial, uLookupTam, uSujetar;
 uniform int uLado, uMax, uNivel, uTotal, uReset, uTieneFuente, uForma, uOrient, uTipoVida, uTipoTam, uTipoColor, uHit;
 uniform float uDt, uT, uTSim, uNacer, uSem, uCuadro, uLifeA, uLifeB, uLifeMaxA, uLifeMaxB, uTamMin, uTamMax;
 uniform float uWindMag, uWindVar, uTurbMag, uTurbPer, uTurbSem, uDrag, uVmax, uFadeOut, uRotVel, uExtMag;
@@ -105,6 +107,18 @@ void main(){
    f += fw*vec3(lim);
    vec3 lt = pos/uTurbPer + uTurbTr;                                    // Turbulence
    f += SimplexPerlin3D_Deriv(lt, uTurbSem).yzw*uTurbAmp*uTurbMag;
+   vec3 rel = pos - uCentro; float rr = length(rel); vec3 nrm0 = rel/max(rr, 1e-5);
+   if(uTieneFlujo == 1){                                                // Flow lookup: velocity from a texture
+     vec2 luv = uLookupModo == 0
+       ? vec2(atan(nrm0.z, nrm0.x)/6.2831853 + 0.5, acos(clamp(nrm0.y, -1.0, 1.0))/3.14159265)
+       : rel.xy/uLookupTam + 0.5;
+     vec4 lk = texture(uFlujo, luv);
+     vec3 fl = (lk.rgb - 0.5)*2.0;
+     if(uTangente == 1) fl -= dot(fl, nrm0)*nrm0;                        // slide over the sphere
+     fl += nrm0*(lk.g - 0.5)*2.0*uRadial;                               // spray out / sink in
+     f += fl*uLookupFuerza;
+   }
+   if(uSujetar > 0.0) f += -nrm0*(rr - uRadio.x)*uSujetar;             // hold the sphere's shape
    vel += f*uDt;
    if(length(vel) > uVmax) vel = normalize(vel)*uVmax;
    bvec3 lp = greaterThanEqual(pos, uLimPos), ln = lessThanEqual(pos, uLimNeg);
@@ -173,7 +187,9 @@ DIBUJO_VS = """#version 330
 uniform sampler2D uPos, uVel, uDat, uCol;
 uniform mat4 uV, uP;
 uniform int uLado;
-uniform float uFadeIn, uFadeOut, uAlpha;
+uniform float uFadeIn, uFadeOut, uAlpha, uAmb, uEstela;
+uniform int uSombra;
+uniform vec3 uLuz, uCentro;
 out vec2 vSp; out vec4 vColor;
 void main(){
  int i = gl_InstanceID;
@@ -186,10 +202,19 @@ void main(){
  vec2 esq = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) - 0.5;
  float s = sin(d.z), co = cos(d.z);
  vec4 vp = uV*vec4(p.xyz, 1.0);
- vp.xy += mat2(co, s, -s, co)*esq*d.y*0.1;              // billboard: TD instances a 0.1 x 0.1 rectangle * size
+ float tam = d.y*0.1;                                   // billboard: TD instances a 0.1 x 0.1 rectangle * size
+ vec2 vv = (uV*vec4(v.xyz, 0.0)).xy*uEstela;            // Streak: stretched along the motion on screen
+ float lv = length(vv);
+ if(lv > 1e-5){ vec2 dx = vv/lv; vec2 dy = vec2(-dx.y, dx.x); vp.xy += dx*esq.x*(tam + lv) + dy*esq.y*tam; }
+ else vp.xy += mat2(co, s, -s, co)*esq*tam;
  gl_Position = uP*vp;
  vSp = esq + 0.5;
- vColor = vec4(c.rgb, c.a*a*uAlpha);
+ vec3 rgb = c.rgb;
+ if(uSombra == 1){                                      // Sphere light: lit side bright, far side in shadow
+   vec3 n = normalize(p.xyz - uCentro + 1e-6);
+   rgb *= uAmb + (1.0 - uAmb)*max(dot(n, normalize(uLuz)), 0.0);
+ }
+ vColor = vec4(rgb, c.a*a*uAlpha);
 }"""
 
 DIBUJO_FS = """#version 330
@@ -222,7 +247,7 @@ class ParticulasGPU(Node):
             "to a Render with a Camera. Sizes are in world units like TD, and the dots are antialiased, so a 4K "
             "render or export is sharp, not upscaled. Optional inputs: 'Color source' gives each particle the "
             "color of the image where it is born (Color Type = Source), 'Sprite' replaces the dot (Texture = Image).")
-    INPUTS = [("Color source (optional)", TOP), ("Sprite (optional)", TOP)]
+    INPUTS = [("Color source (optional)", TOP), ("Sprite (optional)", TOP), ("Flow lookup (optional)", TOP)]
     PARAMS = [
         # ---- ParticlesGPU page
         P("crear", "menu", "por_cuadro", "Create", options=["por_cuadro", "total"],
@@ -298,6 +323,30 @@ class ParticulasGPU(Node):
         P("giro", "float", 0.5, "Spin", -10, 10, page="Material", help="Turns per second of each dot (radians)."),
         P("mezcla", "menu", "normal", "Blending", options=["normal", "aditiva"], page="Material",
           option_labels=["Over", "Additive"]),
+        P("estela", "float", 0.0, "Streak", 0, 2, page="Material",
+          help="Stretches each dot along its motion (seconds of movement shown): fibers instead of dots."),
+        P("sombra", "menu", "nada", "Shading", options=["nada", "esfera"], option_labels=["None", "Sphere Light"],
+          page="Material", help="Sphere Light: particles on the side facing the light are bright and the far side "
+          "falls into shadow, like a moon (the normal is the direction from the Translate point)."),
+        P("luz", "xyz", [-1.0, 0.5, 0.8], "Light Direction", -1, 1, page="Material", enable_if=("sombra", ["esfera"])),
+        P("ambiente", "float", 0.06, "Ambient", 0, 1, page="Material", enable_if=("sombra", ["esfera"]),
+          help="Light on the shadow side."),
+        # ---- Lookup page (TD POPs' 'lookup texture' motion)
+        P("lookup_modo", "menu", "esfera", "Lookup Mapping", options=["esfera", "plano"], page="Lookup",
+          option_labels=["Sphere (longitude/latitude)", "XY plane"],
+          help="Where each particle reads the 'Flow lookup' image: by its direction from the Translate point "
+               "(the image wraps the sphere like a map of the Earth) or by its XY position."),
+        P("lookup_fuerza", "float", 2.0, "Lookup Strength", 0, 20, page="Lookup",
+          help="How hard the image's colors push: RGB = XYZ velocity (0.5 = still). An animated color Noise "
+               "makes ink-like flow."),
+        P("tangente", "bool", True, "Along Surface", page="Lookup",
+          help="Keeps the push along the sphere's surface, so particles swirl over it instead of leaving it."),
+        P("radial", "float", 0.3, "Radial Spray", 0, 5, page="Lookup",
+          help="The image's green also pushes particles out of (or into) the sphere: fibers that spray out."),
+        P("lookup_tam", "float", 4.0, "Lookup Size", 0.1, 50, page="Lookup",
+          help="With XY plane mapping: the area (world units) the image covers."),
+        P("sujetar", "float", 0.0, "Hold Shape", 0, 20, page="Lookup",
+          help="A spring that pulls particles back to the sphere's Radius, so the ball keeps its shape."),
     ]
 
     def __init__(self, *a, **k):
@@ -380,7 +429,13 @@ class ParticulasGPU(Node):
             "uTurbTr": tuple(float(x) for x in deriva), "uLimPos": tuple(self.p("lim_pos")),
             "uLimNeg": tuple(self.p("lim_neg")),
             "uColor1": (c1[0], c1[1], c1[2], 1.0), "uColor2": (c2[0], c2[1], c2[2], 1.0),
+            "uLookupModo": int(self.p("lookup_modo") == "plano"), "uTangente": int(bool(self.p("tangente"))),
+            "uLookupFuerza": float(self.p("lookup_fuerza")), "uRadial": float(self.p("radial")),
+            "uLookupTam": max(1e-3, float(self.p("lookup_tam"))), "uSujetar": float(self.p("sujetar")),
         }
+        flujo = self.inp(2)
+        fltex = g.tex_de(flujo) if flujo is not None else None
+        u["uTieneFlujo"] = int(fltex is not None)
         pr = self._sim
         for k, v in u.items():
             if k in pr:
@@ -392,6 +447,9 @@ class ParticulasGPU(Node):
         (ftex or gpu.black).use(4)
         if "uFuente" in pr:
             pr["uFuente"].value = 4
+        (fltex or gpu.black).use(5)
+        if "uFlujo" in pr:
+            pr["uFlujo"].value = 5
         fb = self._fbos[1]
         fb.use()
         ctx.disable(moderngl.BLEND | moderngl.DEPTH_TEST | moderngl.CULL_FACE)
@@ -421,7 +479,9 @@ class ParticulasGPU(Node):
             tex_i = 0
         u = {"uSprite": 4, "uLado": self._lado, "uFadeIn": float(self.p("fade_in")),
              "uFadeOut": float(self.p("fade_out")), "uAlpha": float(self.p("opacidad")), "uTextura": tex_i,
-             "uRadio": float(self.p("radio_sprite"))}
+             "uRadio": float(self.p("radio_sprite")), "uAmb": float(self.p("ambiente")),
+             "uEstela": float(self.p("estela")), "uSombra": int(self.p("sombra") == "esfera"),
+             "uLuz": tuple(self.p("luz")), "uCentro": tuple(self.p("centro"))}
         for k, v in u.items():
             if k in pr:
                 pr[k].value = v

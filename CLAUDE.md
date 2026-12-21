@@ -165,6 +165,7 @@ python herramientas/crear_m4gico.py          # regenerate demos/m4gico.sulfur (t
 python herramientas/crear_logo.py           # regenerate the logo, loading screen and icon in sulfur/assets/
 python herramientas/crear_dementor.py       # regenerate demos/dementor.sulfur (the owner's Dementor.toe point cloud, 1920x1080)
 python herramientas/crear_cosmic.py         # regenerate demos/cosmic_particles.sulfur (the owner's Cosmic Particles.toe, 4K-ready)
+python herramientas/crear_esfera_pop.py     # regenerate demos/esfera_pop.sulfur (ink sphere moved by a lookup texture, like zoon_works' "POP Test")
 ```
 
 - **Render fingerprint** (use it to prove a refactor changes nothing):
@@ -329,6 +330,12 @@ class Pixelado(ShaderTOP):
   births are Birth per 1/60 s (TD's frame) at any fps. Drawing: instanced camera-facing quads of 0.1 x size
   world units (TD instances a 0.1 x 0.1 rectangle), antialiased circle via fwidth, so a 4K render is sharp.
   The state survives resolution changes (on_resize does nothing), so a 4K export continues the same sky.
+  Beyond TD's node (all off by default, so old projects render the same): a third input 'Flow lookup' (TD POPs'
+  "custom particle motion using a lookup texture"): each particle reads a velocity from that image (RGB - 0.5 =
+  XYZ) at its longitude/latitude around Translate (or its XY), optionally only along the sphere's surface,
+  green also sprays it out (Radial Spray), plus a Hold Shape spring to the Radius; Streak stretches each quad
+  along its screen-space velocity (fibers); Shading = Sphere Light lights each particle by its direction from
+  Translate (moon phases as the camera orbits).
   Expanding a .toe: the owner double-clicks `Escritorio/SULFUR/fase0/EXPANDIR_TOE.bat` (TD's toeexpand.exe);
   files copied into `fase0/toes/nuevos` are expanded to `<name>.toe.dir`. A COMP's inputs live in its
   `.network` file (`compinputs`), not in its `.n`.
