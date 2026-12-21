@@ -1,0 +1,406 @@
+{
+ "app": "SULFUR",
+ "version": 1,
+ "res": [
+  1080,
+  1080
+ ],
+ "fps": 60,
+ "bpm": 120.0,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "top.ruido",
+   "name": "noise1",
+   "pos": [
+    0.0,
+    144.0
+   ],
+   "params": {
+    "escala": 2.2,
+    "octavas": 3,
+    "rugosidad": 0.55,
+    "velocidad": 0.12,
+    "amplitud": 1.0,
+    "offset": 0.5,
+    "desplazar": [
+     0,
+     0
+    ],
+    "semilla": 0.0,
+    "color": true,
+    "desplazar_z": 0.0,
+    "tipo": "simplex3d",
+    "espaciado": 2.03,
+    "azul": true,
+    "res_modo": "personalizada",
+    "res": [
+     256,
+     256
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    null
+   ]
+  },
+  {
+   "id": 2,
+   "type": "geo.particulas_gpu",
+   "name": "particlesgpu1",
+   "pos": [
+    250.0,
+    240.0
+   ],
+   "params": {
+    "crear": "total",
+    "maximo": 640000,
+    "nacer": 751.0,
+    "tipo_vida": "constante",
+    "vida": 4.0,
+    "vida_max": 30.0,
+    "vida_var": 2.5,
+    "tipo_tam": "aleatorio",
+    "tam_min": 0.08,
+    "tam_max": 0.24,
+    "velocidad": 1.0,
+    "arrastre": 1.2,
+    "vel_max": 1000.0,
+    "semilla": 2717.0,
+    "reiniciar": null,
+    "forma": "esfera_sup",
+    "orientacion": "yz",
+    "centro": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "tam_forma": [
+     4.0,
+     4.0,
+     4.0
+    ],
+    "radio": [
+     2.0,
+     2.0,
+     2.0
+    ],
+    "pa": [
+     -2.0,
+     0.0,
+     0.0
+    ],
+    "pb": [
+     2.0,
+     0.0,
+     0.0
+    ],
+    "vel_inicial": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "externa": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "externa_mag": 0.8,
+    "viento": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "viento_mag": 0.0,
+    "viento_var": 1.0,
+    "turb": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "turb_mag": 0.12,
+    "turb_periodo": 0.9,
+    "turb_semilla": 0.0,
+    "turb_deriva": [
+     0.0,
+     0.05,
+     0.03
+    ],
+    "lim_pos": [
+     50.0,
+     50.0,
+     50.0
+    ],
+    "lim_neg": [
+     -50.0,
+     -50.0,
+     -50.0
+    ],
+    "choque": "nada",
+    "tipo_color": "constante",
+    "color1": [
+     0.86,
+     0.88,
+     0.92
+    ],
+    "color2": [
+     0.5,
+     0.0,
+     0.276471
+    ],
+    "opacidad": 0.07,
+    "fade_in": 0.4,
+    "fade_out": 1.2,
+    "textura": "circulo",
+    "radio_sprite": 0.3,
+    "giro": 0.5,
+    "mezcla": "aditiva",
+    "estela": 0.2,
+    "sombra": "esfera",
+    "luz": [
+     -1.0,
+     0.45,
+     0.75
+    ],
+    "ambiente": 0.04,
+    "lookup_modo": "esfera",
+    "lookup_fuerza": 2.2,
+    "tangente": true,
+    "radial": 0.45,
+    "lookup_tam": 4.0,
+    "sujetar": 1.6
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    null,
+    null,
+    1
+   ]
+  },
+  {
+   "id": 3,
+   "type": "geo.camara",
+   "name": "cam1",
+   "pos": [
+    250.0,
+    528.0
+   ],
+   "params": {
+    "modo": "orbita",
+    "distancia": 9.5,
+    "azimut": 0.0,
+    "elevacion": 12.0,
+    "objetivo": [
+     0,
+     0,
+     0
+    ],
+    "girar": 7.0,
+    "fov": 38.0,
+    "cerca": 0.05,
+    "lejos": 200.0,
+    "fov_eje": "vertical",
+    "t": [
+     0.0,
+     0.0,
+     5.0
+    ],
+    "r": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "pivote": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 4,
+   "type": "top.render",
+   "name": "render1",
+   "pos": [
+    500.0,
+    360.0
+   ],
+   "params": {
+    "fondo": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "ambiente": [
+     0.15,
+     0.15,
+     0.18
+    ],
+    "antialias": true,
+    "res_modo": "proyecto",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    2,
+    null,
+    null,
+    null,
+    3,
+    null,
+    null
+   ]
+  },
+  {
+   "id": 5,
+   "type": "top.bloom",
+   "name": "bloom1",
+   "pos": [
+    750.0,
+    360.0
+   ],
+   "params": {
+    "umbral": 0.6,
+    "suavidad": 0.3,
+    "intensidad": 0.15,
+    "tamano": 5,
+    "difusion": 1.0,
+    "tinte": [
+     1,
+     1,
+     1
+    ],
+    "solo_bloom": false,
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    4
+   ]
+  },
+  {
+   "id": 6,
+   "type": "top.nivel",
+   "name": "level1",
+   "pos": [
+    1000.0,
+    360.0
+   ],
+   "params": {
+    "brillo": 1.0,
+    "contraste": 1.08,
+    "gamma": 1.0,
+    "saturacion": 1.0,
+    "tono": 0.0,
+    "negro": 0.0,
+    "blanco": 1.0,
+    "invertir": false,
+    "opacidad": 1.0,
+    "orden": "td",
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    5
+   ]
+  },
+  {
+   "id": 7,
+   "type": "top.null",
+   "name": "null1",
+   "pos": [
+    1250.0,
+    360.0
+   ],
+   "params": {},
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    6
+   ]
+  },
+  {
+   "id": 8,
+   "type": "top.salida",
+   "name": "out1",
+   "pos": [
+    1500.0,
+    288.0
+   ],
+   "params": {
+    "pantalla": 1
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    7
+   ]
+  },
+  {
+   "id": 9,
+   "type": "top.grabar",
+   "name": "moviefileout1",
+   "pos": [
+    1500.0,
+    528.0
+   ],
+   "params": {
+    "archivo": "",
+    "formato": "h264",
+    "resolucion": "2160x2160",
+    "res": [
+     3840,
+     2160
+    ],
+    "fps": 60.0,
+    "duracion": 12.0,
+    "desde_cero": true,
+    "renderizar": null,
+    "grabar": false
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    7
+   ]
+  }
+ ],
+ "fx": [],
+ "fx_fuente": null
+}
