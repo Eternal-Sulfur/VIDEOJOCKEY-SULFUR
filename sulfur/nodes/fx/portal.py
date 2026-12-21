@@ -1,0 +1,192 @@
+"""SULFUR - fx.portal: the owner's M4GICO glitch rig as one effect.
+
+The rig (Pixabay-style thunder video -> soft inverted Threshold -> luminance-difference Composite with the
+picture; that image displaces a Feedback with a huge offset and Extend = stretch, an inverted Level
+(opacity 0.921) and a Difference with a soft Threshold close the loop; Lookup by luma + Level gamma 0.8
+at the end; every TOP 8-bit) is computed here in two passes at the input's resolution:
+
+  1. state pass (8-bit, ping-pong): storm mask, luminance difference, stretched displacement of the last
+     state, inverted level, difference. Every step rounds to 8 bits like the rig's TOPs, because the
+     clamping and rounding are what make the image flip between positive and negative and settle.
+  2. output pass: luma, gamma 0.8, optional image colors.
+
+The thunder video is replaced by an internal storm: soft cloud noise whose brightness jumps between
+black, full flashes and half-lit patches (Storm Rate, or per beat with Sync = BPM).
+"""
+import math
+
+from ...engine.core import P, register
+from ._base import FXBase
+
+COMUN = """
+float q(float x){ return floor(clamp(x, 0.0, 1.0)*255.0 + 0.5)/255.0; }
+vec3 q3(vec3 x){ return floor(clamp(x, 0.0, 1.0)*255.0 + 0.5)/255.0; }
+"""
+
+PASO_SRC = COMUN + """uniform float uImg, uPortal, uEdge, uStretch, uMedio, uGlow, uContraste, uFeedback, uEnv, uNubes, uT, uSem;
+uniform int uExt, uBorde;
+out vec4 fragColor;
+float nubes(vec2 uv){
+ vec2 asp = vec2(uTDOutputInfo.res.z/uTDOutputInfo.res.w, 1.0);
+ vec3 p = vec3(uv*asp*uNubes + uSem*7.31, uT*0.12);
+ float n = TDSimplexNoise(p)*0.55 + TDSimplexNoise(p*2.03 + 3.7)*0.3 + TDSimplexNoise(p*4.1 + 9.1)*0.15;
+ return 0.5 + 0.5*n;
+}
+void main(){
+ vec2 uv = vUV.st;
+ vec4 ci = texture(sTD2DInputs[0], uv);
+ vec3 img = ci.a > 1e-5 ? ci.rgb/ci.a : ci.rgb;
+ vec3 l3 = q3(img*uImg);                                         // Level (image brightness)
+ float m2;                                                       // storm mask: Threshold, inverted, soft 0.5
+ if(uExt == 1) m2 = texture(sTD2DInputs[2], uv).g;
+ else {
+   float c = nubes(uv);
+   float L = clamp(uEnv*1.7*(0.35 + 0.65*c) - 0.15*(1.0 - uEnv), 0.0, 1.0);
+   m2 = q(1.0 - smoothstep(uPortal - 0.5, uPortal + 0.5 + 1e-5, L));
+ }
+ float c4 = q(abs(sf_luma(l3) - m2));                            // Composite: luminance difference
+ float s1 = q(1.0 - smoothstep(uEdge - 0.5, uEdge + 0.5 + 1e-5, c4));   // Threshold on green, inverted
+ vec2 p = uv + (vec2(c4) - vec2(0.0, uMedio))*uStretch;          // Displace: map - midpoint (0,1), Extend stretch
+ if(uBorde == 0) p = clamp(p, 0.0, 1.0); else p = 1.0 - abs(mod(p, 2.0) - 1.0);
+ vec4 F = texture(sTD2DInputs[1], p);
+ F = vec4(q3(F.rgb), q(F.a));
+ float a = F.a;                                                  // Level: invert first (TD order)
+ vec3 rgb = a > 1e-5 ? F.rgb/a : F.rgb;
+ rgb = 1.0 - rgb;
+ rgb *= uGlow;
+ rgb = pow(max(rgb, 0.0), vec3(1.0/1.24));
+ rgb = (rgb - 0.5)*uContraste + 0.5;
+ a *= uFeedback;
+ vec3 l2 = q3(rgb*a);
+ fragColor = vec4(q3(abs(l2 - vec3(s1))), 1.0);                  // Composite: difference, alpha 1
+}"""
+
+SALIDA_SRC = COMUN + """uniform float uColor; out vec4 fragColor;
+// "Luminosity" blend (W3C / Photoshop): the portal gives the light, the video gives hue and saturation
+float lum(vec3 c){ return dot(c, vec3(0.3, 0.59, 0.11)); }
+vec3 recortar(vec3 c){ float l = lum(c); float n = min(c.r, min(c.g, c.b)); float x = max(c.r, max(c.g, c.b));
+ if(n < 0.0) c = l + (c - l)*l/max(l - n, 1e-5);
+ if(x > 1.0) c = l + (c - l)*(1.0 - l)/max(x - l, 1e-5);
+ return c; }
+vec3 con_luz(vec3 c, float l){ return recortar(c + (l - lum(c))); }
+void main(){
+ vec3 e = texture(sTD2DInputs[0], vUV.st).rgb;
+ float g = q(pow(q(sf_luma(e)), 1.0/0.8));                        // Lookup by luma, Level gamma 0.8
+ vec4 ci = texture(sTD2DInputs[1], vUV.st);
+ vec3 img = ci.a > 1e-5 ? ci.rgb/ci.a : ci.rgb;
+ fragColor = TDOutputSwizzle(vec4(mix(vec3(g), con_luz(img, g), uColor), 1.0));
+}"""
+
+
+def _h(k, sem):
+    """Repeatable random number in [0, 1) for step k."""
+    x = math.sin(k * 127.1 + sem * 311.7 + 0.5) * 43758.5453
+    return x - math.floor(x)
+
+
+@register
+class Portal(FXBase):
+    TYPE, LABEL = "fx.portal", "Portal"
+    BASE = "portal"
+    ORDER = 610
+    HELP = ("A storm opens glitch portals inside the image: soft clouds flash between black and white, cut the "
+            "picture by luminance difference, and that cut drags the last frame with a huge offset, so pixels "
+            "stretch from the edges into the image; each frame is inverted and differenced again, so it flips "
+            "between positive and negative and settles. Portal = how much of the storm opens holes, Storm Rate "
+            "= how often the flashes change (Sync = BPM for beats), Stretch = how far pixels are dragged, Offset = the drag's direction (1 = down a whole screen like the rig, "
+            "0 = only diagonal), "
+            "Feedback = how long the trails live, Edge = where the cut lines fall, Glow and Contrast = the "
+            "inverted level, Image = picture brightness, Color = 1 keeps the video's own colors (the "
+            "portal only changes the light), 0 = black and white like the original rig. Built from the M4GICO rig.")
+    KNOBS = ["portal", "tormenta", "nubes", "estirar", "desfase", "feedback", "borde", "brillo", "contraste", "imagen",
+             "color", "semilla", "mezcla"]
+    PARAMS = [
+        P("portal", "float", 0.621, "Portal", 0, 1.5,
+          help="Threshold of the storm: lower = the flashes open more of the image."),
+        P("tormenta", "float", 3.0, "Storm Rate", 0, 30,
+          help="How often the storm changes between dark, flash and half-lit (per second, or per beat with "
+               "Sync = BPM). 0 = frozen."),
+        P("ritmo", "menu", "libre", "Sync", options=["libre", "bpm"], option_labels=["Free (Hz)", "BPM (beats)"]),
+        P("nubes", "float", 1.6, "Clouds", 0.2, 8, help="Size of the storm clouds: low = big soft shapes."),
+        P("estirar", "float", 1.0, "Stretch", 0, 2,
+          help="How far the last frame is dragged: the stretched pixels come from the image's edges."),
+        P("desfase", "float", 1.0, "Offset", -1, 1,
+          help="The Displace midpoint's vertical value (the rig's 1): 1 drags the picture down a whole screen "
+               "(long stretched pixels), 0 only drags it diagonally by its brightness, negative drags it up."),
+        P("feedback", "float", 0.921, "Feedback", 0, 1, help="How much of the last frame survives each frame."),
+        P("borde", "float", 0.528, "Edge", 0, 1.5, help="Threshold of the cut lines (the rig's thresh1)."),
+        P("brillo", "float", 1.08, "Glow", 0, 3, help="Brightness of the inverted feedback (the rig's level2)."),
+        P("contraste", "float", 1.5, "Contrast", 0, 4, help="Contrast of the inverted feedback."),
+        P("imagen", "float", 1.0, "Image", 0, 2, help="Brightness of the picture before the cut (the rig's level3)."),
+        P("color", "float", 1.0, "Color", 0, 1,
+          help="1 = the video's own colors (the portal gives the light, the video its hue and saturation, like a "
+               "Luminosity blend); 0 = black and white like the original rig."),
+        P("semilla", "float", 0.0, "Seed", 0, 100, help="Another storm."),
+        P("extremos", "menu", "estirar", "Edges", options=["estirar", "espejo"], option_labels=["Stretch", "Mirror"],
+          help="What the drag picks up past the image's edges: stretched edge pixels (the rig) or a mirror."),
+        P("reiniciar", "button", None, "Reset", help="Clears the trails."),
+    ]
+
+    def __init__(self, *a):
+        super().__init__(*a)
+        self._mascara_ext = None        # tests: a ready storm mask texture instead of the internal storm
+
+    def on_button(self, name):
+        if name == "reiniciar":
+            for attr in ("_est_a", "_est_b"):
+                fbo = getattr(self, attr + "_fbo", None)
+                if fbo is not None:
+                    fbo.clear(0, 0, 0, 0)
+
+    def _envolvente(self):
+        """Storm brightness now: each step is dark, a full flash or half-lit, with a quick fade between steps
+        and a little flicker while it is lit (like the thunder clip the rig used)."""
+        g = self.graph
+        v = max(0.0, float(self.p("tormenta")))
+        sem = float(self.p("semilla"))
+        if v <= 0:
+            pos = 0.0
+        else:
+            pos = (g.beat if self.p("ritmo") == "bpm" else g.t) * v
+        k, f = math.floor(pos), pos - math.floor(pos)
+
+        def nivel(i):
+            r, r2 = _h(i, sem), _h(i + 0.37, sem)
+            if r < 0.4:
+                return 0.02 * r2
+            if r < 0.75:
+                return 0.85 + 0.15 * r2
+            return 0.15 + 0.6 * r2
+        e = nivel(k - 1) + (nivel(k) - nivel(k - 1)) * (lambda x: x * x * (3 - 2 * x))(min(1.0, f / 0.2))
+        if e > 0.3:
+            e *= 0.9 + 0.1 * _h(math.floor(g.t * 24), sem + 5)
+        return e
+
+    def _estado(self, attr, size):
+        tex = getattr(self, attr, None)
+        nuevo = tex is None or tex.size != size or tex.dtype != "f1"
+        fbo = self.target(size=size, attr=attr, dtype="f1")
+        if nuevo:
+            fbo.clear(0, 0, 0, 0)
+        return getattr(self, attr), fbo
+
+    def procesar(self):
+        g, gpu = self.graph, self.gpu
+        src = self.input_tex(0)
+        if src is None:
+            return
+        size = tuple(self.out_size())
+        prev, _ = self._estado("_est_a", size)
+        nuevo, nuevo_fbo = self._estado("_est_b", size)
+        ext = self._mascara_ext
+        gpu.run(gpu.program(PASO_SRC), nuevo_fbo, [src, prev, ext if ext is not None else src], {
+            "uImg": self.p("imagen"), "uPortal": self.p("portal"), "uEdge": self.p("borde"),
+            "uStretch": self.p("estirar"), "uMedio": self.p("desfase"), "uGlow": self.p("brillo"), "uContraste": self.p("contraste"),
+            "uFeedback": self.p("feedback"), "uEnv": self._envolvente(), "uNubes": self.p("nubes"),
+            "uT": g.t, "uSem": self.p("semilla"), "uExt": int(ext is not None),
+            "uBorde": 0 if self.p("extremos") == "estirar" else 1})
+        # swap: the new state is next frame's "last frame"
+        self._est_a, self._est_b = self._est_b, self._est_a
+        self._est_a_fbo, self._est_b_fbo = self._est_b_fbo, self._est_a_fbo
+        fbo = self.target()
+        gpu.run(gpu.program(SALIDA_SRC), fbo, [self._est_a, src], {"uColor": self.p("color")})

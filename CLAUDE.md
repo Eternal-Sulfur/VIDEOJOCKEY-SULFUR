@@ -120,6 +120,13 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   image. First effect: **Glitchcore** (`fx.glitchcore`), made only from the image's own colors (the owner
   asked for no palette on top, no rainbow, no blocks): Crush + per-channel Levels, Color, vertical Melt
   drips, Data Lines, Edge Split (RGB fringes), Slices, Scatter; Rate in Hz or synced to BPM.
+  Second effect: **Portal** (`fx.portal`), the owner's M4GICO rig (thunder video -> soft inverted Threshold ->
+  luminance-difference Composite -> Displace of a Feedback with offset (0,1) and Extend stretch -> inverted
+  Level 0.921 -> Difference with a soft Threshold; Lookup + gamma 0.8; all 8-bit) in two passes with its
+  own 8-bit ping-pong state. An internal storm (cloud noise whose brightness jumps dark/flash/half) replaces
+  the thunder clip. Checked against the rig fed with the same mask: 0.25% mean difference (Color = 0). By
+  default (Color = 1) the output keeps the video's own colors: a Luminosity blend (W3C SetLum) puts the
+  portal's light on the video's hue and saturation (the owner asked for no black and white).
   See "Master FX" under conventions.
 - Ready-made effects with knobs: analog glitch, VHS, strobe synced to BPM, film grain, chromatic
   aberration, lens distortion, pixelate/posterize, Rutt-Etra scanlines.
@@ -330,7 +337,10 @@ class Pixelado(ShaderTOP):
   `App.en_proyecto(node)` (network node or fx) instead of `node in graph.nodes.values()`.
   **Adding an effect = one file** in `sulfur/nodes/fx/` with an `@register` class based on `FXBase`
   (`CAT = "FX"`, ORDER ≥ 600). FXBase adds On (`activo`) and Dry/Wet (`mezcla`, its own mix pass), is never
-  cached (it always draws, so time-based glitches move), and passes the input through when off. Every
+  cached (it always draws, so time-based glitches move), and passes the input through when off. One pass of
+  SRC by default; effects with several passes or their own buffers override `procesar()` (see Portal). With
+  Output Resolution = Use Input an effect never processes more pixels than the project (same aspect): a
+  13 MP photo on a 1080p project is processed at ~1080p. Every
   float/int parameter becomes a knob, in the order of the class's `KNOBS` list (param keys); menus and
   bools go to the controls column on the right. Effects also show in the right panel when their device is
   selected (`seleccionar_fx`; it sets `_seleccionar = []` to clear the canvas selection).

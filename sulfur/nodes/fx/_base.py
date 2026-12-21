@@ -33,7 +33,7 @@ class FXBase(ShaderTOP):
         if not self.p("activo") or self.inp(0) is None:
             return
         self._version = 0
-        super().cook()
+        self.procesar()
         m = float(self.p("mezcla"))
         self._mezclado = m < 0.999
         if self._mezclado:
@@ -41,6 +41,23 @@ class FXBase(ShaderTOP):
             self.gpu.run(self.gpu.program(MEZCLA_SRC), fbo, [self.tex, self.input_tex(0) or self.gpu.black],
                          {"uMix": m}, sampler=self.sampler())
         self._version = None              # downstream ShaderTOPs never cache an effect
+
+    def out_size(self):
+        """Like any TOP, but with Use Input an effect never works on more pixels than the project: a 13 MP
+        photo or a 4K clip on a 1080p project is processed at about 1080p (same aspect), which looks the
+        same on the output and costs a fraction. Any other Output Resolution is used as set."""
+        w, h = super().out_size()
+        if self.p("res_modo") == "entrada":
+            pw, ph = self.graph.res
+            k = ((pw * ph) / float(w * h)) ** 0.5
+            if k < 0.95:
+                w, h = max(1, int(round(w * k))), max(1, int(round(h * k)))
+        return (w, h)
+
+    def procesar(self):
+        """Draws the effect into self.tex. Default: one pass of SRC (ShaderTOP). Effects with several passes
+        or their own feedback buffers override this."""
+        ShaderTOP.cook(self)
 
     def output_tex(self):
         if not self.p("activo"):
