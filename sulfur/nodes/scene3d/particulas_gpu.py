@@ -183,55 +183,118 @@ void main(){
  oCol = C;
 }"""
 
+COMUN_LUZ = """
+uniform sampler2D uSombraMapa;
+uniform vec3 uCentro, uLx, uLy, uLz;
+uniform float uExtSombra;
+// light space of the volumetric shadow: x, y across the light, s = depth slice 0..4 (4 = nearest to the light)
+vec3 espacioLuz(vec3 p){
+ vec3 r = p - uCentro;
+ return vec3(dot(r, uLx)/uExtSombra + 0.5, dot(r, uLy)/uExtSombra + 0.5, clamp((dot(r, uLz)/uExtSombra + 0.5)*4.0, 0.0, 4.0));
+}
+"""
+
 DIBUJO_VS = """#version 330
 uniform sampler2D uPos, uVel, uDat, uCol;
 uniform mat4 uV, uP;
-uniform int uLado;
-uniform float uFadeIn, uFadeOut, uAlpha, uAmb, uEstela;
+uniform int uLado, uPuntos;
+uniform float uFadeIn, uFadeOut, uAlpha, uAmb, uEstela, uRadio, uAltoPx, uFoco, uDesenfoque, uSombraK;
 uniform int uSombra;
-uniform vec3 uLuz, uCentro;
-out vec2 vSp; out vec4 vColor;
+uniform vec3 uLuz;
+""" + COMUN_LUZ + """
+out vec2 vSp; out vec4 vColor; out float vPx;
 void main(){
- int i = gl_InstanceID;
+ int i = uPuntos == 1 ? gl_VertexID : gl_InstanceID;
  ivec2 xy = ivec2(i % uLado, i / uLado);
  vec4 p = texelFetch(uPos, xy, 0);
- if(p.a < 0.5){ gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vSp = vec2(0.0); vColor = vec4(0.0); return; }
+ vPx = 1.0;
+ if(p.a < 0.5){ gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 1.0; vSp = vec2(0.0); vColor = vec4(0.0); return; }
  vec4 v = texelFetch(uVel, xy, 0), d = texelFetch(uDat, xy, 0), c = texelFetch(uCol, xy, 0);
  float ml = d.x, gastado = ml - v.w;
  float a = smoothstep(0.0, max(uFadeIn, 1e-4), gastado)*(1.0 - smoothstep(ml - max(uFadeOut, 1e-4), ml, gastado));
- vec2 esq = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) - 0.5;
- float s = sin(d.z), co = cos(d.z);
  vec4 vp = uV*vec4(p.xyz, 1.0);
- float tam = d.y*0.1;                                   // billboard: TD instances a 0.1 x 0.1 rectangle * size
- vec2 vv = (uV*vec4(v.xyz, 0.0)).xy*uEstela;            // Streak: stretched along the motion on screen
- float lv = length(vv);
- if(lv > 1e-5){ vec2 dx = vv/lv; vec2 dy = vec2(-dx.y, dx.x); vp.xy += dx*esq.x*(tam + lv) + dy*esq.y*tam; }
- else vp.xy += mat2(co, s, -s, co)*esq*tam;
- gl_Position = uP*vp;
- vSp = esq + 0.5;
+ float tam = d.y*0.1;                                   // TD instances a 0.1 x 0.1 rectangle * size
+ if(uPuntos == 1){
+   // Points (dust): the dot's size in pixels; below 1 px it stays 1 px and its alpha drops by its area, and
+   // out of focus it grows and dims the same way: every particle keeps the same amount of light
+   float z = max(-vp.z, 1e-3);
+   float diam = tam*2.0*uRadio*uP[1][1]*uAltoPx*0.5/z;
+   float coc = uDesenfoque*abs(z - uFoco)/z*uAltoPx*0.01;
+   float px = max(1.0, sqrt(diam*diam + coc*coc));
+   a *= min(1.0, max(diam*diam, 1e-4)/(px*px));
+   gl_PointSize = px;
+   vPx = px;
+   gl_Position = uP*vp;
+   vSp = vec2(0.5);
+ } else {
+   vec2 esq = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) - 0.5;
+   float s = sin(d.z), co = cos(d.z);
+   vec2 vv = (uV*vec4(v.xyz, 0.0)).xy*uEstela;          // Streak: stretched along the motion on screen
+   float lv = length(vv);
+   if(lv > 1e-5){ vec2 dx = vv/lv; vec2 dy = vec2(-dx.y, dx.x); vp.xy += dx*esq.x*(tam + lv) + dy*esq.y*tam; }
+   else vp.xy += mat2(co, s, -s, co)*esq*tam;
+   gl_Position = uP*vp;
+   vSp = esq + 0.5;
+ }
  vec3 rgb = c.rgb;
  if(uSombra == 1){                                      // Sphere light: lit side bright, far side in shadow
    vec3 n = normalize(p.xyz - uCentro + 1e-6);
    rgb *= uAmb + (1.0 - uAmb)*max(dot(n, normalize(uLuz)), 0.0);
  }
+ if(uSombraK > 0.0){                                    // volumetric self-shadow: the dust between it and the light
+   vec3 l = espacioLuz(p.xyz);
+   vec4 dens = texture(uSombraMapa, l.xy);
+   vec4 delante = clamp(vec4(l.z) - vec4(0.0, 1.0, 2.0, 3.0), 0.0, 1.0);   // slices nearer the light than it
+   float occ = dot(dens, vec4(1.0) - delante);
+   rgb *= exp(-occ*uSombraK);
+ }
  vColor = vec4(rgb, c.a*a*uAlpha);
 }"""
 
 DIBUJO_FS = """#version 330
-in vec2 vSp; in vec4 vColor;
-uniform int uTextura; uniform float uRadio; uniform sampler2D uSprite;
+in vec2 vSp; in vec4 vColor; in float vPx;
+uniform int uTextura, uPuntos; uniform float uRadio; uniform sampler2D uSprite;
 out vec4 fragColor;
 void main(){
- float d = length(vSp - 0.5);
  float m = 1.0;
  vec3 rgb = vColor.rgb;
- if(uTextura == 0){ float aa = max(fwidth(d), 1e-4); m = 1.0 - smoothstep(uRadio - aa, uRadio + aa, d); }
- else if(uTextura == 1){ float s = uRadio*0.5; m = exp(-d*d/(2.0*s*s))*step(d, 0.5); }
- else if(uTextura == 3){ vec4 t = texture(uSprite, vSp); m = t.a; rgb *= t.a > 1e-4 ? t.rgb/t.a : vec3(0.0); }
+ if(uPuntos == 1){
+   if(vPx > 1.5){ float d = length(gl_PointCoord - 0.5); m = 1.0 - smoothstep(0.5 - 1.0/vPx, 0.5, d); }
+ } else {
+   float d = length(vSp - 0.5);
+   if(uTextura == 0){ float aa = max(fwidth(d), 1e-4); m = 1.0 - smoothstep(uRadio - aa, uRadio + aa, d); }
+   else if(uTextura == 1){ float s = uRadio*0.5; m = exp(-d*d/(2.0*s*s))*step(d, 0.5); }
+   else if(uTextura == 3){ vec4 t = texture(uSprite, vSp); m = t.a; rgb *= t.a > 1e-4 ? t.rgb/t.a : vec3(0.0); }
+ }
  float a = vColor.a*m;
  if(a <= 0.0) discard;
  fragColor = vec4(rgb*a, a);
 }"""
+
+SOMBRA_VS = """#version 330
+uniform sampler2D uPos, uVel, uDat;
+uniform int uLado;
+uniform float uFadeIn, uFadeOut, uNorm;
+""" + COMUN_LUZ + """
+out vec4 vPeso;
+void main(){
+ int i = gl_VertexID;
+ ivec2 xy = ivec2(i % uLado, i / uLado);
+ vec4 p = texelFetch(uPos, xy, 0);
+ if(p.a < 0.5){ gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vPeso = vec4(0.0); return; }
+ vec4 v = texelFetch(uVel, xy, 0), d = texelFetch(uDat, xy, 0);
+ float ml = d.x, gastado = ml - v.w;
+ float a = smoothstep(0.0, max(uFadeIn, 1e-4), gastado)*(1.0 - smoothstep(ml - max(uFadeOut, 1e-4), ml, gastado));
+ vec3 l = espacioLuz(p.xyz);
+ gl_Position = vec4(l.xy*2.0 - 1.0, 0.0, 1.0);
+ gl_PointSize = 1.0;
+ vec4 w = clamp(1.0 - abs(vec4(l.z - 0.5) - vec4(0.0, 1.0, 2.0, 3.0)), 0.0, 1.0);   // split between 2 slices
+ vPeso = w*a*uNorm;              // normalized: the same Self Shadow looks the same with 100k or 4M particles
+}"""
+
+SOMBRA_FS = """#version 330
+in vec4 vPeso; out vec4 fragColor;
+void main(){ fragColor = vPeso; }"""
 
 FORMAS = ["esfera", "caja", "esfera_sup", "rectangulo", "circulo", "disco", "linea"]
 TEXTURAS = ["circulo", "suave", "cuadrado", "imagen"]
@@ -325,6 +388,21 @@ class ParticulasGPU(Node):
           option_labels=["Over", "Additive"]),
         P("estela", "float", 0.0, "Streak", 0, 2, page="Material",
           help="Stretches each dot along its motion (seconds of movement shown): fibers instead of dots."),
+        P("dibujar", "menu", "sprites", "Draw As", options=["sprites", "puntos"], page="Material",
+          option_labels=["Sprites (TD)", "Points (dust)"],
+          help="Points: each particle is a dot of its real size on screen; smaller than a pixel it stays one pixel "
+               "and gets fainter by its area, so millions of them add up like fine dust (and it is much lighter "
+               "to draw). Streak and Texture only apply to Sprites."),
+        P("desenfoque", "float", 0.0, "Depth Blur", 0, 20, page="Material",
+          help="Points only: particles away from Focus Distance grow and dim like an out-of-focus lens "
+               "(depth of field). 0 = everything sharp."),
+        P("foco", "float", 9.5, "Focus Distance", 0.1, 100, page="Material",
+          help="Distance from the camera that stays sharp."),
+        P("sombra_vol", "float", 0.0, "Self Shadow", 0, 10, page="Material",
+          help="Volumetric shadow: each particle gets darker by the dust between it and the light (Light "
+               "Direction), so the inside and the far side of a cloud fall into shade. 0 = off."),
+        P("sombra_area", "float", 6.0, "Shadow Area", 0.5, 100, page="Material",
+          help="Size (world units) of the box around Translate where the shadow is computed."),
         P("sombra", "menu", "nada", "Shading", options=["nada", "esfera"], option_labels=["None", "Sphere Light"],
           page="Material", help="Sphere Light: particles on the side facing the light are bright and the far side "
           "falls into shadow, like a moon (the normal is the direction from the Translate point)."),
@@ -457,6 +535,49 @@ class ParticulasGPU(Node):
         self._est.reverse()
         self._fbos.reverse()
         self._reset = False
+        self._pasada_sombra()
+
+    def _base_luz(self):
+        lz = np.array(self.p("luz"), "f8")
+        lz = lz / max(np.linalg.norm(lz), 1e-6)
+        arriba = np.array([0.0, 1.0, 0.0]) if abs(lz[1]) < 0.95 else np.array([1.0, 0.0, 0.0])
+        lx = np.cross(arriba, lz)
+        lx /= np.linalg.norm(lx)
+        ly = np.cross(lz, lx)
+        return {"uLx": tuple(lx), "uLy": tuple(ly), "uLz": tuple(lz), "uCentro": tuple(self.p("centro")),
+                "uExtSombra": max(1e-3, float(self.p("sombra_area")))}
+
+    def _pasada_sombra(self):
+        """Volumetric shadow: from the light, every particle adds its opacity into one of 4 depth slices."""
+        if float(self.p("sombra_vol")) <= 0.0:
+            return
+        gpu = self._gpu()
+        ctx = gpu.ctx
+        if getattr(self, "_sombra_tex", None) is None:
+            self._sombra_tex = ctx.texture((256, 256), 4, dtype="f2")
+            self._sombra_fbo = ctx.framebuffer([self._sombra_tex])
+            self._sombra_prog = ctx.program(vertex_shader=SOMBRA_VS, fragment_shader=SOMBRA_FS)
+            self._sombra_vao = ctx.vertex_array(self._sombra_prog, [])
+        pr = self._sombra_prog
+        ts = self._est[0]
+        for i, nombre in enumerate(("uPos", "uVel", "uDat")):
+            ts[i].use(i)
+            if nombre in pr:
+                pr[nombre].value = i
+        n = min(int(self.p("maximo")), self._lado * self._lado)
+        u = dict(self._base_luz(), uLado=self._lado, uFadeIn=float(self.p("fade_in")),
+                 uFadeOut=float(self.p("fade_out")), uNorm=256.0 * 256.0 / max(n, 1))
+        for k, v in u.items():
+            if k in pr:
+                pr[k].value = v
+        self._sombra_fbo.use()
+        self._sombra_fbo.clear(0, 0, 0, 0)
+        ctx.enable(moderngl.BLEND | moderngl.PROGRAM_POINT_SIZE)
+        ctx.disable(moderngl.DEPTH_TEST)
+        ctx.blend_func = moderngl.ONE, moderngl.ONE
+        self._sombra_vao.render(moderngl.POINTS, vertices=n)
+        ctx.disable(moderngl.BLEND)
+        ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
 
     def draw(self, rc):
         if self._est is None:
@@ -481,7 +602,13 @@ class ParticulasGPU(Node):
              "uFadeOut": float(self.p("fade_out")), "uAlpha": float(self.p("opacidad")), "uTextura": tex_i,
              "uRadio": float(self.p("radio_sprite")), "uAmb": float(self.p("ambiente")),
              "uEstela": float(self.p("estela")), "uSombra": int(self.p("sombra") == "esfera"),
-             "uLuz": tuple(self.p("luz")), "uCentro": tuple(self.p("centro"))}
+             "uLuz": tuple(self.p("luz")), "uPuntos": int(self.p("dibujar") == "puntos"),
+             "uAltoPx": float(rc.h), "uFoco": float(self.p("foco")), "uDesenfoque": float(self.p("desenfoque")),
+             "uSombraK": float(self.p("sombra_vol")) if getattr(self, "_sombra_tex", None) is not None else 0.0,
+             "uSombraMapa": 5}
+        u.update(self._base_luz())
+        if getattr(self, "_sombra_tex", None) is not None:
+            self._sombra_tex.use(5)
         for k, v in u.items():
             if k in pr:
                 pr[k].value = v
@@ -493,7 +620,11 @@ class ParticulasGPU(Node):
             ctx.blend_func = moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA
         ctx.disable(moderngl.DEPTH_TEST)
         n = min(int(self.p("maximo")), self._lado * self._lado)
-        self._vao.render(moderngl.TRIANGLE_STRIP, vertices=4, instances=n)
+        if u["uPuntos"]:
+            ctx.enable(moderngl.PROGRAM_POINT_SIZE)
+            self._vao.render(moderngl.POINTS, vertices=n)
+        else:
+            self._vao.render(moderngl.TRIANGLE_STRIP, vertices=4, instances=n)
         ctx.enable(moderngl.DEPTH_TEST)
 
     def release(self):
@@ -507,7 +638,7 @@ class ParticulasGPU(Node):
                 t.release()
         self._est = self._fbos = None
         self._lado = 0
-        for k in ("_vao", "_sim", "_dib"):
+        for k in ("_vao", "_sim", "_dib", "_sombra_vao", "_sombra_fbo", "_sombra_tex", "_sombra_prog"):
             o = getattr(self, k, None)
             if o is not None:
                 o.release()
