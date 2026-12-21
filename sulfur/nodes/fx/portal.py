@@ -62,13 +62,19 @@ void main(){
 }"""
 
 SALIDA_SRC = COMUN + """uniform float uColor; out vec4 fragColor;
+// "Luminosity" blend (W3C / Photoshop): the portal gives the light, the video gives hue and saturation
+float lum(vec3 c){ return dot(c, vec3(0.3, 0.59, 0.11)); }
+vec3 recortar(vec3 c){ float l = lum(c); float n = min(c.r, min(c.g, c.b)); float x = max(c.r, max(c.g, c.b));
+ if(n < 0.0) c = l + (c - l)*l/max(l - n, 1e-5);
+ if(x > 1.0) c = l + (c - l)*(1.0 - l)/max(x - l, 1e-5);
+ return c; }
+vec3 con_luz(vec3 c, float l){ return recortar(c + (l - lum(c))); }
 void main(){
  vec3 e = texture(sTD2DInputs[0], vUV.st).rgb;
  float g = q(pow(q(sf_luma(e)), 1.0/0.8));                        // Lookup by luma, Level gamma 0.8
  vec4 ci = texture(sTD2DInputs[1], vUV.st);
  vec3 img = ci.a > 1e-5 ? ci.rgb/ci.a : ci.rgb;
- vec3 tinte = clamp(img/max(max(img.r, max(img.g, img.b)), 0.08), 0.0, 1.0);
- fragColor = TDOutputSwizzle(vec4(mix(vec3(g), g*tinte, uColor), 1.0));
+ fragColor = TDOutputSwizzle(vec4(mix(vec3(g), con_luz(img, g), uColor), 1.0));
 }"""
 
 
@@ -90,8 +96,8 @@ class Portal(FXBase):
             "= how often the flashes change (Sync = BPM for beats), Stretch = how far pixels are dragged, Offset = the drag's direction (1 = down a whole screen like the rig, "
             "0 = only diagonal), "
             "Feedback = how long the trails live, Edge = where the cut lines fall, Glow and Contrast = the "
-            "inverted level, Image = picture brightness, Color = 0 black and white like the original rig, "
-            "1 = the image's own colors. Built from the M4GICO rig.")
+            "inverted level, Image = picture brightness, Color = 1 keeps the video's own colors (the "
+            "portal only changes the light), 0 = black and white like the original rig. Built from the M4GICO rig.")
     KNOBS = ["portal", "tormenta", "nubes", "estirar", "desfase", "feedback", "borde", "brillo", "contraste", "imagen",
              "color", "semilla", "mezcla"]
     PARAMS = [
@@ -112,7 +118,9 @@ class Portal(FXBase):
         P("brillo", "float", 1.08, "Glow", 0, 3, help="Brightness of the inverted feedback (the rig's level2)."),
         P("contraste", "float", 1.5, "Contrast", 0, 4, help="Contrast of the inverted feedback."),
         P("imagen", "float", 1.0, "Image", 0, 2, help="Brightness of the picture before the cut (the rig's level3)."),
-        P("color", "float", 0.0, "Color", 0, 1, help="0 = black and white like the rig, 1 = the image's own colors."),
+        P("color", "float", 1.0, "Color", 0, 1,
+          help="1 = the video's own colors (the portal gives the light, the video its hue and saturation, like a "
+               "Luminosity blend); 0 = black and white like the original rig."),
         P("semilla", "float", 0.0, "Seed", 0, 100, help="Another storm."),
         P("extremos", "menu", "estirar", "Edges", options=["estirar", "espejo"], option_labels=["Stretch", "Mirror"],
           help="What the drag picks up past the image's edges: stretched edge pixels (the rig) or a mirror."),
