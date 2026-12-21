@@ -65,7 +65,7 @@ expanded with `toeexpand`. Findings that drive the roadmap:
   - Projector window: borderless fullscreen per monitor, shared GL context.
   - Offline frame-exact export through ffmpeg (imageio-ffmpeg): H.264, NVENC, H.265,
     ProRes 422/4444, HAP, PNG; any resolution incl. 4K/portrait.
-- 53 nodes:
+- 54 nodes:
   - Generators: Visualizer, Constant, Ramp, Noise, Rectangle, Text, Movie File In (video or image), Webcam,
     Video Bank (up to 8 clips or a folder, all kept open; cuts on the beat / by number keys / by index,
     sequential, random or ping-pong; output stays at the project size).
@@ -82,7 +82,8 @@ expanded with `toeexpand`. Findings that drive the roadmap:
   - 3D: Geometry (primitives, DNA helix, mannequin, .obj/.glb/.gltf/.stl/.ply via trimesh),
     Camera (orbit, or Free (TD): translate/rotate/pivot and horizontal FOV, to copy a .toe camera),
     Light, Render (MSAA), Point Cloud (one point per pixel of a positions TOP, RGB = XYZ: TD's instancing of a
-    point sprite from a TOP; 1280x1280 = 1.6M points), Particles (GPU ping-pong sim from a mesh or an image/video:
+    point sprite from a TOP; 1280x1280 = 1.6M points), Particles GPU (TD's particlesGpu Palette COMP as one
+    node, `scene3d/particulas_gpu.py`: same forces as its compute shader, see below), Particles (GPU ping-pong sim from a mesh or an image/video:
     curl noise, "break away" zone, curved strand trails from a position-history atlas,
     additive/ink/normal blending).
   - Values (CHOP-like): Constant, LFO, Noise, Math, Time/BPM, Count, Speed, Lag, Limit,
@@ -163,6 +164,7 @@ python herramientas/crear_estilo_jardin.py  # regenerate demos/estilo_jardin.sul
 python herramientas/crear_m4gico.py          # regenerate demos/m4gico.sulfur (the owner's M4GICO.4.toe glitch rig)
 python herramientas/crear_logo.py           # regenerate the logo, loading screen and icon in sulfur/assets/
 python herramientas/crear_dementor.py       # regenerate demos/dementor.sulfur (the owner's Dementor.toe point cloud, 1920x1080)
+python herramientas/crear_cosmic.py         # regenerate demos/cosmic_particles.sulfur (the owner's Cosmic Particles.toe, 4K-ready)
 ```
 
 - **Render fingerprint** (use it to prove a refactor changes nothing):
@@ -318,6 +320,18 @@ class Pixelado(ShaderTOP):
   and seeking every time it fell 12 frames behind used to make them play at ~0.6x showing 1 frame a
   second. A direct `get(idx)` (export) also sets `target`, so the thread doesn't drag the decoder back.
   Frames come out BGRA (the driver's fast upload path) and the thread itself releases the capture.
+- **Particles GPU** (`geo.particulas_gpu`, PRT, drawn by a Render): a port of TD's particlesGpu palette COMP.
+  State = four RGBA32F ping-pong textures, one texel per particle (pos+alive, vel+life left, max life/size/
+  spin, color), updated by one MRT fragment pass with the palette compute shader's logic: External, Wind
+  (pushes only up to the wind's own speed), Turbulence (Wombat SimplexPerlin3D_Deriv, free with credit),
+  max velocity, bounds/Hit, Drag, life, fade in/out. 'Per Frame' births: dead slots are born with probability
+  births/dead, where the alive count is the position texture's last mip level (TD uses an atomic counter);
+  births are Birth per 1/60 s (TD's frame) at any fps. Drawing: instanced camera-facing quads of 0.1 x size
+  world units (TD instances a 0.1 x 0.1 rectangle), antialiased circle via fwidth, so a 4K render is sharp.
+  The state survives resolution changes (on_resize does nothing), so a 4K export continues the same sky.
+  Expanding a .toe: the owner double-clicks `Escritorio/SULFUR/fase0/EXPANDIR_TOE.bat` (TD's toeexpand.exe);
+  files copied into `fase0/toes/nuevos` are expanded to `<name>.toe.dir`. A COMP's inputs live in its
+  `.network` file (`compinputs`), not in its `.n`.
 - `P(..., kind "file", save=True)`: the "..." button opens a Save dialog (files to write).
 - **Number sliders** (`parametros.deslizador`): drag changes the value; a click without dragging opens the
   field to type any number (outside the slider range too, nothing clamps it); Enter accepts, Esc cancels.
