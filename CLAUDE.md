@@ -497,7 +497,10 @@ class Pixelado(ShaderTOP):
   Depth x (subject mask, or nearer than the blurred depth), MSX-style edges, palettes, HUD with a 3x5 bitmap
   font (spot temperature, range 16-40 °C). Night vision: tube gain x ABC (mean of the small copy, eased),
   IR lamp ~ nearness² in a cone, depth fog, scintillation, halos, phosphor, tube masks. X-ray: thickness =
-  blurred subject mask, depth-edge rim. The rack shows only the current mode's knobs and menus
+  blurred subject mask, depth-edge rim. Invert (all modes) is a negative that keeps the effect: night vision
+  inverts the intensity inside the phosphor color, thermal swaps the palette (HUD bar too), X-ray and the depth
+  map flip. Skin Glow (night vision / X-ray) paints skin white over the effect: YCbCr skin on a 4-tap blurred
+  sample, gated by the blurred subject mask (beige walls and wood are skin-colored too). The rack shows only the current mode's knobs and menus
   (`perillas()` / `controles()` overrides). Without onnxruntime/model/internet it falls back to a rough depth
   (`FALSA_SRC`). `huella.py` sets its Depth Model to Off (the worker's timing is not deterministic).
 - Undo snapshots are taken automatically when no widget is active and no mouse button is down

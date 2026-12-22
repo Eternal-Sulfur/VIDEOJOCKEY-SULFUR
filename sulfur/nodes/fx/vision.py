@@ -299,8 +299,8 @@ void main(){
  fragColor = c;
 }"""
 
-SALIDA_SRC = COMUN + """uniform int uModo, uPaleta, uFosforo, uTubo, uHud;
-uniform float uProf, uGanancia, uContraste, uDetalle, uBrillo, uRuido, uResol, uNiebla, uFrame, uTmin, uTmax;
+SALIDA_SRC = COMUN + """uniform int uModo, uPaleta, uFosforo, uTubo, uHud, uInvertir;
+uniform float uPielBlanca, uProf, uGanancia, uContraste, uDetalle, uBrillo, uRuido, uResol, uNiebla, uFrame, uTmin, uTmax;
 out vec4 fragColor;
 vec2 RES; vec2 TX;
 const int GLIFOS[14] = int[14](31599, 11415, 29671, 29647, 23497, 31183, 31215, 29257, 31727, 31695, 2, 31015,
@@ -308,6 +308,7 @@ const int GLIFOS[14] = int[14](31599, 11415, 29671, 29647, 23497, 31183, 31215, 
 
 vec3 paleta(float t){
  t = clamp(t, 0.0, 1.0);
+ if(uInvertir > 0) t = 1.0 - t;
  vec3 k[7];
  if(uPaleta == 0) return vec3(t);
  if(uPaleta == 1) return vec3(1.0 - t);
@@ -341,6 +342,21 @@ float temperatura(float v, vec2 frag, vec2 o, float s){
  float c = 0.0;
  for(int i = 0; i < 7; i++){ if(i < n) c = max(c, glifo(g[i], p - vec2(float(i)*4.0, 0.0))); }
  return c;
+}
+
+// skin by color (YCbCr), on a slightly blurred sample, only where the depth says there is a subject
+// (beige walls and wood have skin colors too)
+float pielBlanca(vec2 uv, float sujeto){
+ vec3 c = vec3(0.0);
+ for(int k = 0; k < 4; k++){
+   vec2 o = vec2(k == 0 ? 2.0 : (k == 1 ? -2.0 : 0.0), k == 2 ? 2.0 : (k == 3 ? -2.0 : 0.0))*TX;
+   c += clamp(despremult(texture(sTD2DInputs[0], uv + o)), 0.0, 1.0);
+ }
+ c *= 0.25;
+ float y = luma(c), cb = 0.5 - 0.169*c.r - 0.331*c.g + 0.5*c.b, cr = 0.5 + 0.5*c.r - 0.419*c.g - 0.081*c.b;
+ float piel = smoothstep(0.025, 0.0, abs(cb - 0.40) - 0.07)*smoothstep(0.025, 0.0, abs(cr - 0.60) - 0.065)
+            * smoothstep(0.1, 0.25, y);
+ return piel*smoothstep(0.05, 0.35, sujeto);
 }
 
 float calor(vec2 uv){
@@ -414,11 +430,15 @@ void main(){
    float niebla = 0.10*uGanancia;
    L = mix(L, niebla, uNiebla*(1.0 - s.b)*0.85);                     // the far distance fades into glow
    L = max((L - 0.5)*uContraste + 0.5, 0.0);
+   if(uInvertir > 0) L = max(1.1 - L, 0.0);                           // negative, still in the phosphor's color
    L += grano*uRuido*(0.10 + 0.35*(1.0 - clamp(L, 0.0, 1.0)));      // scintillation, worse in the dark
    if(h21(floor(frag) + uFrame*3.1) < 0.0006*uRuido) L += 1.5;        // sparkles
    L = L/(1.0 + 0.35*L)*1.35;
    vec3 fosforo = uFosforo == 0 ? vec3(0.16, 1.0, 0.34) : vec3(0.82, 0.93, 1.0);
    c = fosforo*L + vec3(0.6, 0.55, 0.6)*pow(max(L - 0.75, 0.0), 2.0);
+   // skin glows white over the phosphor (with Invert too), the rest keeps the effect
+   float pb = pielBlanca(uvd, g.a)*uPielBlanca;
+   c = mix(c, vec3(1.0)*(0.85 + 0.2*grano), pb);
    // fiber-optic honeycomb, very faint
    vec2 hx = frag/(3.0*max(1.0, RES.y/720.0));
    c *= 0.97 + 0.03*sin(hx.x*6.283)*sin((hx.y + 0.5*hx.x)*6.283);
@@ -442,13 +462,15 @@ void main(){
    float dens = mix(s.r*0.55, s.r*0.3 + grueso*1.1 + s.r*s.a*0.35, uProf) + abs(hp)*uDetalle*3.0 + borde*0.35*uProf;
    dens *= uGanancia*0.85;
    dens = pow(clamp(dens, 0.0, 1.6), 1.0/max(uContraste, 0.1));
+   if(uInvertir > 0) dens = 1.05 - min(dens, 1.05);
+   dens = max(dens, pielBlanca(uv, g.a)*uPielBlanca*1.1);
    c = mix(vec3(0.005, 0.012, 0.03), vec3(0.78, 0.92, 1.0), clamp(dens, 0.0, 1.0)) + vec3(0.6, 0.85, 1.0)*max(dens - 1.0, 0.0);
    c += vec3(0.25, 0.5, 0.8)*g.a*uBrillo*0.25;
    c += grano*0.05*uRuido;
    vec2 q = uv - 0.5; c *= 1.0 - dot(q, q)*0.8;
  } else {
    float n = texture(sTD2DInputs[1], uv).b;
-   c = vec3(clamp(n, 0.0, 1.0));
+   c = vec3(uInvertir > 0 ? 1.0 - clamp(n, 0.0, 1.0) : clamp(n, 0.0, 1.0));
  }
  fragColor = TDOutputSwizzle(vec4(max(c, 0.0), 1.0));
 }"""
@@ -468,7 +490,7 @@ class Vision(FXBase):
             "Depth Model Auto uses Quality, or Fast live if the computer is too slow for it; exports always use "
             "Quality, frame by frame.")
     KNOBS = ["profundidad", "ganancia", "contraste", "detalle", "brillo", "ruido", "resolucion", "calor_piel",
-             "iluminador", "niebla", "suave_prof", "mezcla"]
+             "iluminador", "niebla", "piel_blanca", "suave_prof", "mezcla"]
     PARAMS = [
         P("modo", "menu", "termica", "Mode", options=["termica", "nocturna", "rayosx", "profundidad"],
           option_labels=["Thermal", "Night Vision", "X-Ray", "Depth Map"]),
@@ -484,6 +506,9 @@ class Vision(FXBase):
           help="Auto = Quality, or Fast live if this computer takes over ~220 ms for it (exports always Quality, "
                "frame by frame). Fast: MiDaS small (light, blurry). Quality: Depth Anything V2 Small (sharp; live "
                "it updates as often as the computer allows). Off: a rough depth from the picture, no network."),
+        P("invertir", "bool", False, "Invert",
+          help="Negative image that keeps the effect: night vision stays in its phosphor color, thermal swaps hot and "
+               "cold, X-ray turns into a negative. Combine with Skin Glow so people's skin still reads white."),
         P("hud", "bool", True, "HUD", help="Thermal: crosshair, spot temperature and the palette's range."),
         P("profundidad", "float", 0.8, "Depth", 0, 1,
           help="How much the depth map drives the effect (heat of near things, IR lamp falloff, X-ray thickness)."),
@@ -496,6 +521,9 @@ class Vision(FXBase):
         P("calor_piel", "float", 0.7, "Skin Heat", 0, 1, help="Thermal: faces and hands glow hotter."),
         P("iluminador", "float", 0.4, "IR Light", 0, 1, help="Night vision: an infrared lamp lighting near things."),
         P("niebla", "float", 0.3, "Depth Fog", 0, 1, help="Night vision: the far distance fades into the tube's glow."),
+        P("piel_blanca", "float", 0.0, "Skin Glow", 0, 1,
+          help="Night vision / X-ray: skin glows white on top of the effect (found by color, only on near subjects; "
+               "needs color footage)."),
         P("suave_prof", "float", 0.3, "Depth Smooth", 0, 1, help="Smooths the depth over time (less flicker, more lag)."),
     ]
 
@@ -510,9 +538,9 @@ class Vision(FXBase):
 
     # the rack shows only what the current mode uses (the right panel still shows everything)
     _SOLO = {"termica": {"resolucion", "calor_piel", "paleta", "hud"},
-             "nocturna": {"iluminador", "niebla", "fosforo", "tubo"},
-             "rayosx": set(), "profundidad": set()}
-    _DE_MODO = {"resolucion", "calor_piel", "paleta", "hud", "iluminador", "niebla", "fosforo", "tubo"}
+             "nocturna": {"iluminador", "niebla", "fosforo", "tubo", "piel_blanca"},
+             "rayosx": {"piel_blanca"}, "profundidad": set()}
+    _DE_MODO = {"resolucion", "calor_piel", "paleta", "hud", "iluminador", "niebla", "fosforo", "tubo", "piel_blanca"}
 
     def _visible(self, p):
         return p.name not in self._DE_MODO or p.name in self._SOLO.get(self.p("modo"), set())
@@ -637,6 +665,7 @@ class Vision(FXBase):
             "uModo": modo, "uPaleta": ["blanco", "negro", "hierro", "arcoiris", "artico", "lava"].index(self.p("paleta")),
             "uFosforo": 0 if self.p("fosforo") == "verde" else 1,
             "uTubo": ["mono", "binocular", "ninguno"].index(self.p("tubo")), "uHud": 1 if self.p("hud") else 0,
+            "uInvertir": 1 if self.p("invertir") else 0, "uPielBlanca": float(self.p("piel_blanca")),
             "uProf": float(self.p("profundidad")), "uGanancia": float(self.p("ganancia")),
             "uContraste": float(self.p("contraste")), "uDetalle": float(self.p("detalle")),
             "uBrillo": float(self.p("brillo")), "uRuido": float(self.p("ruido")),
