@@ -240,6 +240,13 @@ class MovieIn(_VideoBase):
 
     def cook(self):
         path = self.p("archivo")
+        if path and not os.path.isabs(path) and not os.path.exists(path):
+            # a relative path that is not under the current folder: try SULFUR's own folder (demos use
+            # sulfur/assets/... so they open wherever SULFUR was launched from)
+            raiz = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+            cand = os.path.join(raiz, path)
+            if os.path.exists(cand):
+                path = cand
         if path != self._path:
             if self.lector:
                 self.lector.close()

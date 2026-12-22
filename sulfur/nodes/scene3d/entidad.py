@@ -45,15 +45,20 @@ vec2 octEncode(vec3 n){
 
 SIM_FS = """#version 330
 in vec3 vUV;
-uniform sampler2D uPos, uVel, uSup, uNrm, uMalla, uMallaN, uImg;
-uniform int uAncho, uN, uForma, uCapas, uReset, uNV, uTieneMalla, uTieneImg;
+uniform sampler2D uPos, uVel, uSup, uNrm, uMalla, uMallaN, uImg, uAng, uAngN, uHome;
+uniform int uAncho, uN, uForma, uCapas, uReset, uNV, uTieneMalla, uTieneImg, uTieneAngel, uSalto;
 uniform float uG, uDt, uT, uSem, uRadio, uSep, uEspesor, uEscala, uGiro;
 uniform float uK, uC, uCaos, uCaosEsc, uCaosT, uViaje, uVelMax, uImpulso, uDispersar;
 uniform float uUmbral, uImgTam, uRelieve, uImgProf, uImgAspecto, uParches, uParcheEsc, uSpray;
 uniform vec4 uVort[8], uVortEje[8];
+uniform mat4 uAlaM[6];
+uniform vec4 uAlaAng[6];
+uniform vec3 uRaizOff;
+uniform float uRaizRot, uAngelEsc;
 layout(location = 0) out vec4 oPos;
 layout(location = 1) out vec4 oVel;
 layout(location = 2) out vec4 oNrm;
+layout(location = 3) out vec4 oHome;
 """ + WOMBAT + OCT + RND + """
 void hogar(uint i, out vec3 h, out vec3 n, out float vis, out float mask){
  int k = int(i % uint(uCapas));
@@ -78,7 +83,30 @@ void hogar(uint i, out vec3 h, out vec3 n, out float vis, out float mask){
    h = vec3((R + r*cos(v))*cos(u), r*sin(v), (R + r*cos(v))*sin(u)) + n*hh*uEspesor;
    float c = cos(0.45), s = sin(0.45);            // tilted towards the camera
    h.yz = mat2(c, s, -s, c)*h.yz; n.yz = mat2(c, s, -s, c)*n.yz;
- } else if(uForma == 3 && uTieneMalla == 1){        // any 3D mesh (sampled by area on the CPU)
+ } else if(uForma == 3 && uTieneAngel == 1){       // the winged angel (Blender add-on port), flapping
+   ivec2 c = ivec2(int(i % uint(uAncho)), int(i / uint(uAncho)));
+   vec4 A = texelFetch(uAng, c, 0);
+   vec3 q = A.xyz, nl = texelFetch(uAngN, c, 0).xyz;
+   int w = int(A.w + 0.5);
+   if(w < 6){
+     vec4 an = uAlaAng[w];                           // x: around Z, y: around Y, z: bend, w: wing length
+     float th = an.z*max(q.x, 0.0)/an.w;             // bend around local Y, growing along the wing
+     float cb = cos(th), sb = sin(th);
+     q.xz = vec2(q.x*cb + q.z*sb, -q.x*sb + q.z*cb); nl.xz = vec2(nl.x*cb + nl.z*sb, -nl.x*sb + nl.z*cb);
+     float cy = cos(an.y), sy = sin(an.y);
+     q.xz = vec2(q.x*cy + q.z*sy, -q.x*sy + q.z*cy); nl.xz = vec2(nl.x*cy + nl.z*sy, -nl.x*sy + nl.z*cy);
+     float cz = cos(an.x), sz = sin(an.x);
+     q.xy = vec2(q.x*cz - q.y*sz, q.x*sz + q.y*cz); nl.xy = vec2(nl.x*cz - nl.y*sz, nl.x*sz + nl.y*cz);
+     q = (uAlaM[w]*vec4(q, 1.0)).xyz;
+     nl = mat3(uAlaM[w])*nl;
+   }
+   float cr = cos(uRaizRot), sr = sin(uRaizRot);      // the body floats and sways
+   q.xz = vec2(q.x*cr + q.z*sr, -q.x*sr + q.z*cr); nl.xz = vec2(nl.x*cr + nl.z*sr, -nl.x*sr + nl.z*cr);
+   q += uRaizOff;
+   n = normalize(vec3(nl.x, nl.z, -nl.y) + 1e-6);    // Blender (Z up) -> SULFUR (Y up)
+   if(w >= 6) mask = 1.0;                            // the core glows like the Blender one
+   h = vec3(q.x, q.z, -q.y)*uAngelEsc + n*hh*uEspesor*0.3;
+ } else if(uForma == 5 && uTieneMalla == 1){        // any 3D mesh (sampled by area on the CPU)
    ivec2 c = ivec2(int(i % uint(uAncho)), int(i / uint(uAncho)));
    n = texelFetch(uMallaN, c, 0).xyz;
    h = texelFetch(uMalla, c, 0).xyz + n*hh*uEspesor*0.5;
@@ -100,7 +128,7 @@ void hogar(uint i, out vec3 h, out vec3 n, out float vis, out float mask){
    float rk = uRadio*(1.0 - fk*uSep);
    h = dir*rk + n*hh*uEspesor;
  }
- if(uForma != 4 && rnd(i, 4u) < uSpray){            // a little loose dust around any shape
+ if(uForma != 4 && uForma != 3 && rnd(i, 4u) < uSpray){            // a little loose dust around any shape
    float e = rnd(i, 5u);
    h += n*sign(hh)*e*e*uRadio*0.22 + (rnd3(i, 6u) - 0.5)*e*uRadio*0.12;
  }
@@ -109,21 +137,23 @@ void hogar(uint i, out vec3 h, out vec3 n, out float vis, out float mask){
    float c = cos(uGiro), s = sin(uGiro);
    h.xz = mat2(c, -s, s, c)*h.xz; n.xz = mat2(c, -s, s, c)*n.xz;
  }
- if(mask < 0.0){
-   mask = uParches > 0.0
+ if(mask < 0.0 || (uForma == 3 && mask < 1.0)){
+   float esc = uForma == 3 ? 0.45 : 1.0;
+   mask = esc*(uParches > 0.0
         ? smoothstep(0.0, 0.7, SimplexPerlin3D_Deriv(h*uParcheEsc + vec3(0.0, uT*0.35, uT*0.2), 7.0).x)
-        : 0.0;
+        : 0.0);
  }
 }
 
 void main(){
  ivec2 px = ivec2(gl_FragCoord.xy);
  int idx = px.y*uAncho + px.x;
- if(idx >= uN){ oPos = vec4(0.0); oVel = vec4(0.0); oNrm = vec4(0.0, 0.0, 1.0, 0.0); return; }
+ if(idx >= uN){ oPos = vec4(0.0); oVel = vec4(0.0); oNrm = vec4(0.0, 0.0, 1.0, 0.0); oHome = vec4(0.0); return; }
  uint i = uint(idx);
  vec3 h, n; float vis, mask;
  hogar(i, h, n, vis, mask);
  oNrm = vec4(n, mask);
+ oHome = vec4(h, 1.0);
  if(uReset == 1){                                   // birth: all the dust starts packed at the center
    oPos = vec4((rnd3(i, 11u) - 0.5)*uRadio*0.08, vis);
    oVel = vec4(0.0, 0.0, 0.0, 1.0);
@@ -132,6 +162,13 @@ void main(){
  vec4 P = texelFetch(uPos, px, 0);
  vec4 V = texelFetch(uVel, px, 0);
  vec3 p = P.xyz, v = V.xyz;
+ // grains near their home are carried along when the home moves (flapping wings, folding smoke, spin), so
+ // they keep up with any motion; grains flying free (an explosion) are not
+ vec4 H0 = texelFetch(uHome, px, 0);
+ if(H0.w > 0.5 && uSalto == 0){
+   float lleva = clamp(1.6 - length(H0.xyz - p)/uRadio, 0.0, 1.0);
+   p += (h - H0.xyz)*lleva;
+ }
  vec3 a = vec3(0.0);
  // chaos: divergence-free noise, so the dust swirls instead of clumping
  if(uCaos > 0.0){
@@ -275,7 +312,7 @@ void main(){
  fragColor = vec4(vColor*vA, vA);
 }"""
 
-FORMAS = ["Sphere", "Smoke", "Torus", "Mesh", "Image"]
+FORMAS = ["Sphere", "Smoke", "Torus", "Angel", "Image", "Mesh"]
 
 
 @register
@@ -284,10 +321,11 @@ class EntidadPolvo(Node):
     BASE = "entity"
     ORDER = 404
     HELP = ("Millions of grains of dust that behave like something alive. Every grain is pulled to its place on "
-            "the Shape (Sphere, Smoke sheets, Torus, a Mesh from a Geometry, or the bright pixels of an Image) "
+            "the Shape (Sphere, Smoke sheets, Torus, a flapping six-winged Angel, the bright pixels of an Image "
+            "or a Mesh from a Geometry) "
             "by Magnetism, while Swirls travel inside the cloud, Chaos makes it wander and Life makes it breathe "
             "and do things on its own on the beat. Explode kicks the dust out and the magnet brings it back. "
-            "Shape Keys (1-5 by default) change the shape live: the dust flies there in spirals. "
+            "Shape Keys (1-6 by default) change the shape live: the dust flies there in spirals. "
             "Connect it to a Render with a Camera.")
     INPUTS = [("Mesh", GEO), ("Image", TOP)]
     PARAMS = [
@@ -297,10 +335,10 @@ class EntidadPolvo(Node):
         P("particulas_export", "int", 3000000, "Export Particles", 0, 16000000,
           help="Grains used while exporting. Point Size shrinks to keep the same density. 0 = same as Particles. "
                "The simulation restarts when the count changes."),
-        P("forma", "int", 1, "Shape", 0, 4,
-          help="0 Sphere, 1 Smoke (folding sheets), 2 Torus, 3 Mesh (input 1), 4 Image (input 2: its bright "
-               "pixels)."),
-        P("teclas_forma", "str", "1 2 3 4 5", "Shape Keys",
+        P("forma", "int", 1, "Shape", 0, 5,
+          help="0 Sphere, 1 Smoke (folding sheets), 2 Torus, 3 Angel (six feathered wings that flap), 4 Image "
+               "(input 2: its bright pixels), 5 Mesh (input 1)."),
+        P("teclas_forma", "str", "1 2 3 4 5 6", "Shape Keys",
           help="Pressing the n-th key switches to shape n-1. Empty = off."),
         P("radio", "float", 2.0, "Radius", 0.1, 20),
         P("capas", "int", 3, "Layers", 1, 4, help="Nested shells (Sphere, Smoke, Torus)."),
@@ -328,7 +366,7 @@ class EntidadPolvo(Node):
           help="On the project's beat it breathes, beats like a heart and now and then does something on its "
                "own: a spasm, a contraction, a swirl burst, a twitch. 0 = only what you play."),
         P("giro", "float", 0.0, "Spin", -2, 2, page="Life", help="Turns per second of the shape around the vertical."),
-        P("vel_max", "float", 8.0, "Max Speed", 0.5, 50, page="Life", help="In radii per second."),
+        P("vel_max", "float", 20.0, "Max Speed", 0.5, 80, page="Life", help="In radii per second."),
         # ---- Explode
         P("explotar", "float", 0.0, "Explode Trigger", 0, 1, page="Explode",
           help="Explodes each time this goes above 0.5 (e.g. key('e'))."),
@@ -342,6 +380,14 @@ class EntidadPolvo(Node):
           help="Hold-style: 1 = pull together hard and fast."),
         P("dispersar", "float", 0.0, "Scatter", 0, 1, page="Explode",
           help="Hold-style: 1 = the magnet lets go and the dust drifts out."),
+        # ---- Angel shape
+        P("aleteo", "float", 1.0, "Flap", 0, 4, page="Angel",
+          help="Strength of the wing beat (1 = the Blender loop). The upper pair leads, the lower ones follow."),
+        P("aleteo_vel", "float", 0.5, "Flap Speed", 0, 4, page="Angel",
+          help="Wing beats per second (changes smoothly live). Tip: bpm/120 = one beat every two."),
+        P("angel_tam", "float", 1.35, "Angel Size", 0.2, 4, page="Angel", help="Wingspan relative to 2 x Radius."),
+        P("angel_semilla", "int", 7, "Angel Seed", 0, 99999, page="Angel",
+          help="The add-on's seed: 7 is the Blender angel. Other seeds change the feathers."),
         # ---- Smoke shape
         P("turb", "float", 1.0, "Turbulence", 0, 5, page="Smoke"),
         P("frecuencia", "float", 0.42, "Scale", 0.05, 10, page="Smoke"),
@@ -399,7 +445,11 @@ class EntidadPolvo(Node):
         self._impulso = 0.0
         self._beat_previo = None
         self._eventos = []            # Life: (kind, start time, strength)
-        self._fino = 0.0              # 0..1, eases in while the shape is a mesh or an image
+        self._fino = 0.0              # 0..1, eases in while the shape is thin (angel, image, mesh)
+        self._angel_tex = None
+        self._angel_clave = None
+        self._angel = None            # (rest matrices, pairs, wing lengths, scale)
+        self._fase_aleteo = 0.0
 
     # ------------------------------------------------------------------ helpers
     def _gpu(self):
@@ -447,27 +497,31 @@ class EntidadPolvo(Node):
         pos = [ctx.texture(tam, 4, dtype="f4") for _ in range(2)]
         vel = [ctx.texture(tam, 4, dtype="f4") for _ in range(2)]
         nrm = ctx.texture(tam, 4, dtype="f2")
-        for t in pos + vel + [nrm]:
+        casa = [ctx.texture(tam, 4, dtype="f4") for _ in range(2)]      # each grain's home last frame
+        for t in pos + vel + casa + [nrm]:
             t.filter = (moderngl.NEAREST, moderngl.NEAREST)
-        fbos = [ctx.framebuffer([pos[k], vel[k], nrm]) for k in range(2)]
+        fbos = [ctx.framebuffer([pos[k], vel[k], nrm, casa[k]]) for k in range(2)]
         self._est = (pos, vel, nrm, fbos)
+        self._casa = casa
         self._cap = cap
         self._cur = 0
         self._reset = True
         self._malla_clave = None
+        self._angel_clave = None
 
     def _liberar_estado(self):
         if self._est is None:
             return
         self._gpu().idle()
         pos, vel, nrm, fbos = self._est
-        for o in fbos + pos + vel + [nrm]:
+        for o in fbos + pos + vel + [nrm] + self._casa:
             o.release()
         self._est = None
-        if self._malla_tex is not None:
-            for t in self._malla_tex:
-                t.release()
-            self._malla_tex = None
+        for k in ("_malla_tex", "_angel_tex"):
+            if getattr(self, k) is not None:
+                for t in getattr(self, k):
+                    t.release()
+                setattr(self, k, None)
 
     def _atlas_humo(self):
         """Particle Sheet's folding smoke surface (only while the shape is Smoke)."""
@@ -555,6 +609,59 @@ class EntidadPolvo(Node):
         for t in self._malla_tex:
             t.filter = (moderngl.NEAREST, moderngl.NEAREST)
         return True
+
+    def _angel_listo(self):
+        """Grains on the six wings, in each wing's local frame (built once per count and seed)."""
+        from .angel_alas import muestrear
+        sem = int(self.p("angel_semilla"))
+        clave = (self._cap, sem)
+        if clave == self._angel_clave and self._angel_tex is not None:
+            return True
+        pos, nor, mats, pares, largos = muestrear(self._cap, sem)
+        ctx = self._gpu().ctx
+        tam = (ANCHO, self._cap // ANCHO)
+        if self._angel_tex is not None:
+            self._gpu().idle()
+            for t in self._angel_tex:
+                t.release()
+        self._angel_tex = [ctx.texture(tam, 4, pos.tobytes(), dtype="f4"),
+                           ctx.texture(tam, 4, nor.tobytes(), dtype="f4")]
+        for t in self._angel_tex:
+            t.filter = (moderngl.NEAREST, moderngl.NEAREST)
+        # fit: the rest pose's wingspan (Blender X) becomes Angel Size x 2 x Radius
+        P = np.concatenate([pos[:, :3], np.ones((len(pos), 1), "f4")], 1)
+        w = pos[:, 3].astype(int)
+        ancho = 0.0
+        for k in range(len(mats)):
+            q = P[w == k][:20000] @ mats[k].T
+            if len(q):
+                ancho = max(ancho, float(np.abs(q[:, 0]).max()))
+        self._angel = (mats, pares, largos, 1.0 / max(ancho, 1e-6))
+        self._angel_clave = clave
+        return True
+
+    def _poner_aleteo(self, pr):
+        """The add-on's flapping loop: per wing a rotation around Z and Y and a bend, the upper pair first and
+        each lower pair 0.45 rad later and 15% weaker; the body bobs on each beat and sways slowly."""
+        mats, pares, largos, ajuste = self._angel
+        amp = float(self.p("aleteo"))
+        ph0 = self._fase_aleteo
+        lento = ph0 / 2.0                          # the add-on loops 2 wing beats per slow sway
+        ang = []
+        for k, L in zip(pares, largos):
+            f = 1.0 - 0.15 * k
+            ph = ph0 - 0.45 * k
+            ang.append((math.radians(9) * amp * f * math.sin(ph), math.radians(15) * amp * f * math.sin(ph - 0.6),
+                        math.radians(20) * amp * f * math.sin(ph - 1.3), float(L)))
+        ln = pr["uAlaM"].array_length if "uAlaM" in pr else 0
+        if ln:
+            pr["uAlaM"].write(np.ascontiguousarray(mats[:ln].transpose(0, 2, 1), "f4").tobytes())
+        if "uAlaAng" in pr:
+            pr["uAlaAng"].value = ang[:pr["uAlaAng"].array_length]
+        R = float(self.p("radio"))
+        esc = ajuste * float(self.p("angel_tam")) * R
+        self._poner(pr, {"uRaizOff": (0.025 * amp * math.sin(lento + 0.7), 0.0, 0.045 * amp * math.sin(ph0 + 1.9)),
+                         "uRaizRot": math.radians(1.5) * amp * math.sin(lento), "uAngelEsc": float(esc)})
 
     # ------------------------------------------------------------------ the living part (CPU, a few numbers)
     def _disparos(self):
@@ -649,6 +756,7 @@ class EntidadPolvo(Node):
         dts = min(dt, 1.0 / 20.0)
         self._fase_humo += dts * float(self.p("velocidad"))
         self._fase_giro += dts * float(self.p("giro"))
+        self._fase_aleteo += dts * float(self.p("aleteo_vel")) * 2.0 * math.pi
         imp, m_iman, m_caos, m_remol, escala = self._director(t)
         self._caos_t += dts * float(self.p("caos_vel")) * m_caos ** 0.5
         # explosion: kick now, let go for Hang Time, then snap back
@@ -667,16 +775,19 @@ class EntidadPolvo(Node):
         k = (float(self.p("iman")) * max(m_iman, 0.0)) ** 2 * 30.0 + 1e-4
         c = 2.0 * math.sqrt(k) * (float(self.p("amortiguar")) + 0.6 * boost)
         forma = int(self.p("forma"))
+        salto = 1 if forma != getattr(self, "_forma_previa", forma) else 0
+        self._forma_previa = forma
         # thin shapes (a figure, letters) need to hold together: chaos and swirls ease off, the magnet firms up
-        objetivo = 1.0 if forma in (3, 4) else 0.0
+        objetivo = 1.0 if forma in (3, 4, 5) else 0.0
         self._fino += (objetivo - self._fino) * min(1.0, dts * 1.5)
         k *= 1.0 + 1.5 * self._fino
         c = 2.0 * math.sqrt(k) * (float(self.p("amortiguar")) + 0.6 * boost)
-        m_caos *= 1.0 - 0.7 * self._fino
-        m_remol *= 1.0 - 0.75 * self._fino
+        m_caos *= 1.0 - 0.85 * self._fino
+        m_remol *= 1.0 - 0.85 * self._fino
         if forma == 1:
             self._atlas_humo()
-        tiene_malla = 1 if (forma == 3 and self._malla()) else 0
+        tiene_malla = 1 if (forma == 5 and self._malla()) else 0
+        tiene_angel = 1 if (forma == 3 and self._angel_listo()) else 0
         img = self.input_tex(1)
         tiene_img = 1 if (forma == 4 and img is not None) else 0
         nv, cen, eje = self._vortices(t, m_remol)
@@ -687,7 +798,8 @@ class EntidadPolvo(Node):
         a, b = self._cur, 1 - self._cur
         pos[a].use(0)
         vel[a].use(1)
-        unidades = {"uPos": 0, "uVel": 1}
+        self._casa[a].use(9)
+        unidades = {"uPos": 0, "uVel": 1, "uHome": 9}
         if forma == 1 and self._sup is not None:
             self._sup.use(2)
             self._nrm_sup.use(3)
@@ -696,6 +808,10 @@ class EntidadPolvo(Node):
             self._malla_tex[0].use(4)
             self._malla_tex[1].use(5)
             unidades.update(uMalla=4, uMallaN=5)
+        if tiene_angel:
+            self._angel_tex[0].use(7)
+            self._angel_tex[1].use(8)
+            unidades.update(uAng=7, uAngN=8)
         aspecto = 1.0
         if tiene_img:
             img.use(6)
@@ -704,7 +820,7 @@ class EntidadPolvo(Node):
         G = int(self.p("detalle"))
         K = max(1, min(4, int(self.p("capas"))))
         u = dict(unidades, uAncho=ANCHO, uN=n, uForma=forma, uCapas=K, uReset=1 if self._reset else 0, uNV=nv,
-                 uTieneMalla=tiene_malla, uTieneImg=tiene_img, uG=float(G), uDt=float(dts), uT=t,
+                 uTieneMalla=tiene_malla, uTieneImg=tiene_img, uTieneAngel=tiene_angel, uSalto=salto, uG=float(G), uDt=float(dts), uT=t,
                  uSem=float(self.p("semilla")), uRadio=float(self.p("radio")), uSep=float(self.p("separacion")),
                  uEspesor=float(self.p("espesor")), uEscala=float(escala),
                  uGiro=2.0 * math.pi * self._fase_giro, uK=float(k), uC=float(c),
@@ -713,9 +829,12 @@ class EntidadPolvo(Node):
                  uImpulso=float(imp), uDispersar=disp, uUmbral=float(self.p("umbral")),
                  uImgTam=float(self.p("img_tam")), uRelieve=float(self.p("relieve")),
                  uImgProf=float(self.p("img_prof")), uImgAspecto=float(aspecto),
-                 uParches=float(self.p("parches")), uParcheEsc=float(self.p("parche_esc")),
+                 uParches=float(self.p("parches")),
+                 uParcheEsc=float(self.p("parche_esc")) * (1.0 + 1.5 * self._fino),   # smaller spots on a figure
                  uSpray=float(self.p("spray")))
         self._poner(pr, u)
+        if tiene_angel:
+            self._poner_aleteo(pr)
         if "uVort" in pr:
             ln = pr["uVort"].array_length
             pr["uVort"].value = cen[:ln]
@@ -787,8 +906,9 @@ class EntidadPolvo(Node):
                  uAlbedo=tuple(self.p("albedo")), uLuzColor=tuple(self.p("luz_color")),
                  uFuegoColor=tuple(self.p("fuego_color")), uLuzInt=float(self.p("luz_int")),
                  uEspec=float(self.p("especular")), uRug=float(self.p("rugosidad")),
-                 uAmb=float(self.p("ambiente")), uSombraK=sombra, uCavidad=float(self.p("cavidad")),
-                 uTrans=float(self.p("trans")), uFuego=self._fuego(), uParches=float(self.p("parches")),
+                 uAmb=float(self.p("ambiente")) + 0.2 * self._fino, uSombraK=sombra * (1.0 - 0.5 * self._fino),
+                 uCavidad=float(self.p("cavidad")), uTrans=float(self.p("trans")) + 0.3 * self._fino,
+                 uFuego=self._fuego(), uParches=float(self.p("parches")) * (1.0 - 0.75 * self._fino),
                  uExpo=float(self.p("exposicion")), uRadio=float(self.p("radio")),
                  uAditiva=1.0 if aditiva else 0.0, uBrasas=float(self.p("brasas")),
                  uFuegoCentro=1.0 - 0.8 * self._fino)
@@ -807,7 +927,7 @@ class EntidadPolvo(Node):
             ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
 
     def texto_info(self):
-        return f"{int(self.p('particulas')):,} grains, {FORMAS[max(0, min(4, int(self.p('forma'))))]}"
+        return f"{int(self.p('particulas')):,} grains, {FORMAS[max(0, min(5, int(self.p('forma'))))]}"
 
     def release(self):
         self._liberar_estado()

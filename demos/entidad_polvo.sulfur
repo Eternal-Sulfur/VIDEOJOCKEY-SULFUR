@@ -17,7 +17,7 @@
     96.0
    ],
    "params": {
-    "fuente": "maniquí de pie",
+    "fuente": "hélice ADN",
     "archivo": "",
     "normalizar": true,
     "tamano": 2.0,
@@ -55,35 +55,30 @@
   },
   {
    "id": 2,
-   "type": "top.texto",
-   "name": "text1",
+   "type": "top.video",
+   "name": "logo1",
    "pos": [
     -250.0,
     384.0
    ],
    "params": {
-    "texto": "SULFUR",
-    "fuente": "",
-    "tamano": 330.0,
-    "color": [
-     1,
-     1,
-     1,
-     1
-    ],
-    "fondo": [
-     0,
-     0,
-     0,
-     0
-    ],
-    "posicion": [
-     0.5,
-     0.5
-    ],
-    "alinear": "centro",
-    "interlineado": 1.1,
-    "res_modo": "personalizada",
+    "archivo": "sulfur/assets/logo.png",
+    "modo_play": "secuencial",
+    "play": true,
+    "velocidad": 1.0,
+    "indice": 0.0,
+    "unidad": "cuadros",
+    "cue": false,
+    "punto_cue": 0.0,
+    "reiniciar": null,
+    "ajuste": "llenar",
+    "recortar": false,
+    "trim_in": 0.0,
+    "trim_out": 1.0,
+    "unidad_trim": "fraccion",
+    "ext_izq": "bucle",
+    "ext_der": "bucle",
+    "res_modo": "entrada",
     "res": [
      1920,
      1080
@@ -95,9 +90,7 @@
    },
    "exprs": {},
    "anims": {},
-   "inputs": [
-    null
-   ]
+   "inputs": []
   },
   {
    "id": 3,
@@ -111,7 +104,7 @@
     "particulas": 1000000,
     "particulas_export": 3000000,
     "forma": 1,
-    "teclas_forma": "1 2 3 4 5",
+    "teclas_forma": "1 2 3 4 5 6",
     "radio": 2.0,
     "capas": 3,
     "separacion": 0.12,
@@ -132,7 +125,7 @@
     "viaje": 0.7,
     "vida": 0.6,
     "giro": 0.0,
-    "vel_max": 8.0,
+    "vel_max": 20.0,
     "explotar": 0.0,
     "explotar_btn": null,
     "explosion": 2.5,
@@ -140,13 +133,17 @@
     "regreso": 1.8,
     "iman_extra": 0.0,
     "dispersar": 0.0,
+    "aleteo": 1.0,
+    "aleteo_vel": 0.5,
+    "angel_tam": 1.35,
+    "angel_semilla": 7,
     "turb": 1.0,
     "frecuencia": 0.42,
     "velocidad": 0.06,
     "plegar": 1.35,
     "octavas": 2,
     "detalle": "384",
-    "umbral": 0.2,
+    "umbral": 0.35,
     "img_tam": 1.2,
     "relieve": 0.25,
     "img_prof": 0.12,
@@ -195,7 +192,9 @@
     "caos": "0.6*(1 - 0.8*op('lag1')[4])",
     "vida": "0.6*(1 - op('lag1')[4])",
     "explotar": "key('e')",
-    "renacer": "key('r')"
+    "renacer": "key('r')",
+    "aleteo": "1.0 + 0.7*op('lag1')[5]",
+    "aleteo_vel": "0.5 + 0.9*op('lag1')[5]"
    },
    "anims": {},
    "inputs": [
@@ -212,7 +211,7 @@
     -144.0
    ],
    "params": {
-    "teclas": "m s t g c",
+    "teclas": "m s t g c w",
     "modo": "mantener"
    },
    "exprs": {},
@@ -246,7 +245,7 @@
     144.0
    ],
    "params": {
-    "texto": "LIVE CONTROLS (click the canvas first)\n1-5  shape: sphere, smoke, torus, mesh (geo1), image (text1)\nE    explode (the magnet brings it back)\nR    born again from the center\nM    hold: magnet, pulls together hard\nS    hold: scatter, lets go\nT    hold: the inner swirls go wild\nG    hold: fire flare\nC    hold: calm\nLife (Life page) makes it act on its own on the beat: TAP the BPM in the status bar.\nChange geo1 to your own .glb/.obj (e.g. an angel) or text1 to any image."
+    "texto": "LIVE CONTROLS (click the canvas first)\n1-6  shape: sphere, smoke, torus, angel, image (logo1: the SULFUR logo), mesh (geo1)\nE    explode (the magnet brings it back)\nR    born again from the center\nM    hold: magnet, pulls together hard\nS    hold: scatter, lets go\nT    hold: the inner swirls go wild\nG    hold: fire flare\nC    hold: calm\nW    hold: the angel beats its wings harder\nLife (Life page) makes it act on its own on the beat: TAP the BPM in the status bar.\nChange geo1 to your own .glb/.obj (shape 6) or logo1 to any image or video (shape 5)."
    },
    "exprs": {},
    "anims": {},

@@ -82,7 +82,7 @@ expanded with `toeexpand`. Findings that drive the roadmap:
   - 3D: Geometry (primitives, DNA helix, mannequin, .obj/.glb/.gltf/.stl/.ply via trimesh),
     Camera (orbit, or Free (TD): translate/rotate/pivot and horizontal FOV, to copy a .toe camera),
     Light, Render (MSAA), Point Cloud (one point per pixel of a positions TOP, RGB = XYZ: TD's instancing of a
-    point sprite from a TOP; 1280x1280 = 1.6M points), Particle Sheet (folding smoke sphere with fire, see below), Dust Entity (living dust: magnetism, inner swirls, explode, shapes from a mesh or an image, see below), Particles GPU (TD's particlesGpu Palette COMP as one
+    point sprite from a TOP; 1280x1280 = 1.6M points), Particle Sheet (folding smoke sphere with fire, see below), Dust Entity (living dust: magnetism, inner swirls, explode, a flapping six-winged angel, shapes from a mesh or an image, see below), Particles GPU (TD's particlesGpu Palette COMP as one
     node, `scene3d/particulas_gpu.py`: same forces as its compute shader, see below), Particles (GPU ping-pong sim from a mesh or an image/video:
     curl noise, "break away" zone, curved strand trails from a position-history atlas,
     additive/ink/normal blending).
@@ -167,7 +167,7 @@ python herramientas/crear_dementor.py       # regenerate demos/dementor.sulfur (
 python herramientas/crear_cosmic.py         # regenerate demos/cosmic_particles.sulfur (the owner's Cosmic Particles.toe, 4K-ready)
 python herramientas/crear_esfera_pop.py     # regenerate demos/esfera_pop.sulfur (dust sphere moved by a lookup texture, like zoon_works' "POP Test"; 2M particles)
 python herramientas/crear_lamina.py         # regenerate demos/lamina_fuego.sulfur (Particle Sheet: smoke sphere with fire, like incrprl.dsgn's "primary fear"; 1080x1920)
-python herramientas/crear_entidad.py        # regenerate demos/entidad_polvo.sulfur (Dust Entity live rig: keys 1-5 shapes, E/R/M/S/T/G/C)
+python herramientas/crear_entidad.py        # regenerate demos/entidad_polvo.sulfur (Dust Entity live rig: keys 1-6 shapes, E/R/M/S/T/G/C/W)
 ```
 
 - **Render fingerprint** (use it to prove a refactor changes nothing):
@@ -368,15 +368,22 @@ class Pixelado(ShaderTOP):
   `.network` file (`compinputs`), not in its `.n`.
 - **Dust Entity** (`geo.entidad`, `scene3d/entidad.py`, OUT = GEO): Particle Sheet's look with a real simulation.
   State = RGBA32F ping-pong pos (w = visibility) and vel (w = how loose the grain is: dust lighting), plus a
-  RGBA16F normal (w = hot-spot mask), 1024 x ceil(n/1024), written by one MRT pass. Each grain has a home on the
-  Shape (0 Sphere, 1 Smoke = Particle Sheet's atlas shaders imported from lamina.py, 2 Torus, 3 Mesh = area-weighted
-  CPU sampling of input 1's mesh with its transform, uploaded only when it changes, 4 Image = 10-try rejection
-  sampling of input 2's bright pixels). Forces: implicit spring-damper to home (stable at any stiffness, per-grain
+  RGBA16F normal (w = hot-spot mask) and RGBA32F ping-pong home (last frame's home: grains within 1.6 x Radius
+  of it are carried by the home's motion, so they keep up with flapping wings at any speed; exploded grains are
+  not), 1024 x ceil(n/1024), written by one MRT pass. Each grain has a home on the Shape (0 Sphere, 1 Smoke =
+  Particle Sheet's atlas shaders imported from lamina.py, 2 Torus, 3 Angel = `scene3d/angel_alas.py`, a port of
+  Fabián's Blender add-on "Generador de Ángeles", preset "Serafín 6", same seed and random call order, so it is
+  the Blender model: grains are sampled in each wing's local frame and the GPU applies the add-on's flapping loop
+  (per wing: 9° around Z, 15° around Y, a 20° bend, the upper pair first, lower pairs 0.45 rad later and 15%
+  weaker; the body bobs and sways), 4 Image = 10-try rejection sampling of input 2's bright pixels, 5 Mesh =
+  area-weighted CPU sampling of input 1's mesh with its transform, uploaded only when it changes). Forces: implicit spring-damper to home (stable at any stiffness, per-grain
   stiffness 0.7-1.3), curl-like noise (cross of two Wombat gradients), up to 8 vortices that wander inside the
-  cloud (CPU), spiral travel, explosion kick + Hang Time + Snap Back, Scatter, Magnet Boost. Mesh/Image shapes
+  cloud (CPU), spiral travel, explosion kick + Hang Time + Snap Back, Scatter, Magnet Boost. Angel/Image/Mesh shapes
   ease chaos and swirls off and firm the magnet (`_fino`). Life = CPU director: breathing, heartbeat and gestures
   chosen on beat crossings, seeded by the beat number (exports repeat). A timeline jump back or a count change
-  restarts the simulation (birth from the center). Shape Keys (default 1-5) set Shape from `graph.keys_pressed`.
+  restarts the simulation (birth from the center). Shape Keys (default 1-6) set Shape from `graph.keys_pressed`.
+  Movie File In resolves a relative path that doesn't exist under the current folder against SULFUR's own
+  folder (the demo's logo1 uses `sulfur/assets/logo.png`).
 - `P(..., kind "file", save=True)`: the "..." button opens a Save dialog (files to write).
 - **Number sliders** (`parametros.deslizador`): drag changes the value; a click without dragging opens the
   field to type any number (outside the slider range too, nothing clamps it); Enter accepts, Esc cancels.
