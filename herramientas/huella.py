@@ -121,6 +121,8 @@ def huella(repo, salida):
         if t == "top.visualizador":
             n.vals["semilla"] = 7
             n.on_param_change("semilla")
+        if t == "fx.vision":
+            n.vals["modelo"] = "ninguno"  # the neural depth runs in a thread (timing-dependent) and downloads
         for i, (_, tp) in enumerate(n.INPUTS):
             if tp == TOP or (isinstance(tp, tuple) and TOP in tp):
                 g.connect(src, n, i)

@@ -8,3 +8,5 @@ opencv-python>=4.9
 Pillow>=10.0
 imageio-ffmpeg>=0.5
 sounddevice>=0.4
+onnxruntime-directml>=1.17; sys_platform == "win32"
+onnxruntime>=1.17; sys_platform != "win32"
