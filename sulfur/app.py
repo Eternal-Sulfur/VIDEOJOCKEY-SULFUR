@@ -186,9 +186,11 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
         es = ed.get_style()
         V = lambda r, g, b, a=1.0: ImVec4(r, g, b, a)
         for nombre, col in {
-            "bg": V(0.0, 0.018, 0.006), "grid": V(0.10, 0.50, 0.20, 0.16), "node_bg": V(0.0, 0.045, 0.016, 0.94),
-            "node_border": V(0.12, 0.55, 0.22, 0.75), "hov_node_border": V(0.45, 1.0, 0.55),
-            "sel_node_border": V(0.75, 1.0, 0.75), "node_sel_rect": V(0.2, 0.9, 0.35, 0.10),
+            # the node plate, edges and tabs are drawn by editor.dibujar_nodo (TD tile, cyber finish); the editor
+            # itself only draws the hover/selection frame (TD selects with a green frame)
+            "bg": V(0.012, 0.016, 0.020), "grid": V(0.25, 0.55, 0.40, 0.10), "node_bg": V(0.0, 0.0, 0.0, 0.0),
+            "node_border": V(0.0, 0.0, 0.0, 0.0), "hov_node_border": V(0.55, 1.0, 0.65, 0.55),
+            "sel_node_border": V(0.25, 1.0, 0.35), "node_sel_rect": V(0.2, 0.9, 0.35, 0.10),
             "node_sel_rect_border": V(0.4, 1.0, 0.5, 0.6), "hov_link_border": V(0.6, 1.0, 0.65),
             "sel_link_border": V(0.85, 1.0, 0.85), "highlight_link_border": V(0.6, 1.0, 0.65),
             "link_sel_rect": V(0.2, 0.9, 0.35, 0.1), "link_sel_rect_border": V(0.4, 1.0, 0.5, 0.6),
@@ -198,10 +200,13 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
             idx = getattr(ed.StyleColor, nombre, None)
             if idx is not None:
                 es.set_color_(idx, col)
-        es.node_rounding = 2.0
-        es.node_border_width = 1.2
-        es.hovered_node_border_width = 2.0
+        es.node_rounding = 0.0
+        es.node_border_width = 0.0
+        es.hovered_node_border_width = 1.5
         es.selected_node_border_width = 2.5
+        es.node_padding = ImVec4(0, 0, 0, 0)
+        es.selected_node_border_offset = 3.0
+        es.hover_node_border_offset = 3.0
         ed.set_current_editor(None)
 
     def lineas_crt(self, x0, y0, x1, y1, alfa=0.07, paso=3):
