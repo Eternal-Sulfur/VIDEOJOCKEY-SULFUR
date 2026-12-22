@@ -78,12 +78,13 @@ expanded with `toeexpand`. Findings that drive the roadmap:
   - Projector window: borderless fullscreen per monitor, shared GL context.
   - Offline frame-exact export through ffmpeg (imageio-ffmpeg): H.264, NVENC, H.265,
     ProRes 422/4444, HAP, PNG; any resolution incl. 4K/portrait.
-- 59 nodes:
+- 60 nodes:
   - Generators: Visualizer, Constant, Ramp, Noise, Rectangle, Text, Movie File In (video or image), Webcam (with a
     one-click Remove Background toggle),
     Video Bank (up to 8 clips or a folder, all kept open; cuts on the beat / by number keys / by index,
     sequential, random or ping-pong; output stays at the project size).
-  - Filters: Level, Threshold, Key, Remove Background (neural, see conventions), Crop, Tint, Grain, Transform, Mirror/Kaleido, Blur, Bloom, God Rays, RGB Delay,
+  - Filters: Level, Threshold, Key, Remove Background (neural, see conventions), Particle Image
+    (any image -> 3D particles with neural depth, see conventions), Crop, Tint, Grain, Transform, Mirror/Kaleido, Blur, Bloom, God Rays, RGB Delay,
     Edge, Displace, Blow, Lookup, Reorder (optional 2nd input, like TD), Math (TD Range page + mult/add,
     unclamped). Noise takes an optional input like TD's: its RGB is where each pixel samples the noise;
     it also has Type 2D (about 2x faster, like TD's Perlin 2D), Harmonic Spread (TD's; 6 with Roughness
@@ -146,7 +147,7 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   they came from), and the portal's brightness is applied as HSV value on that color, so bright portal
   areas stay in the video's pure color instead of turning white (a Luminosity blend made them white).
   Third effect: **Vision** (`fx.vision`, see conventions): thermal camera / night vision / X-ray / depth map,
-  driven by a neural depth map.
+  driven by a neural depth map. Fourth: **Particles** (`fx.particulas`): Particle Image on the whole output.
   See "Master FX" under conventions.
 - Ready-made effects with knobs: analog glitch, VHS, strobe synced to BPM, film grain, chromatic
   aberration, lens distortion, pixelate/posterize, Rutt-Etra scanlines.
@@ -212,6 +213,7 @@ python herramientas/crear_entidad.py        # regenerate demos/entidad_polvo.sul
 sulfur/engine/core.py     Node, P (param spec), Graph (cook, expressions, snapshot/apply_snapshot, save/load)
 sulfur/engine/gpu.py      GPU helpers, TD-compatible GLSL header, quad, run(), matrices
 sulfur/engine/neuronal.py ONNX models: registry, download, background worker (Motor), JBU/temporal/blur GLSL
+sulfur/engine/profundidad.py neural depth (models, Profundidad.mapa): used by Vision and Particle Image
 sulfur/nodes/__init__.py  imports every node module automatically and sorts the node box by ORDER
 sulfur/nodes/tops/        2D image nodes, one per file (_base.py: TOPBase, ShaderTOP, copiar, _VideoBase)
 sulfur/nodes/tops/visualizador.py  MilkDrop-style Visualizer (Fabián's zone)
@@ -499,8 +501,20 @@ class Pixelado(ShaderTOP):
   input behind) / Mask Only, Invert. All of it is `Recortador`, reused by the Webcam (`top.camara`): its
   Remove Background toggle runs it on the fitted image into `_sin_fondo` and `output_tex()` returns that.
   `huella.py` skips this node (model download, timing-dependent worker).
-- **Vision** (`fx.vision`, `nodes/fx/vision.py`): monocular depth through `engine/neuronal.py` (its own
-  `MOTOR`, "Depth"): Fast = MiDaS v2.1 small 256 (MIT, 66 MB,
+- **Particle Image** (`top.particulas_img`, `tops/particulas_imagen.py`; the Master FX `fx.particulas` reuses
+  `ParticulasImagenMixin`): one particle per cell of a jittered grid (Particles live, Export Particles offline;
+  Point Size is in grid cells, so any count gives the same coverage). Home = the pixel at (uv, nearness x Depth)
+  from `Profundidad.mapa` at half res; the person mask (`Recortador`, fondo="mascara") only when Background is
+  not Keep; both packed in a half-res field (r = nearness, g = mask). Sim: RGBA32F pos/vel ping-pong, one MRT
+  pass through `gpu.run` (3 inputs: pos, vel, field): implicit spring-damper to home, curl (cross of two noise
+  gradients), Dissolve frees particles by a fixed random rank (eased freedom in vel.w; free grains rise and
+  swirl), Scatter outward, background Disperse. Draw: standalone program, `gl_VertexID` -> texel, color from the
+  input at the home uv every frame, perspective size (1 px min, alpha by area), soft sprites additive (energy
+  ~ 1/coverage, clamped 0.5-1.6) or Solid (depth-tested discs, own depth renderbuffer); Motion Blur = GL_LINES
+  along the velocity; camera orbits the picture (Orbit/Tilt/Sway/Zoom; zoom 1 fills the frame); Glow = quarter-
+  res blur added. Paused = frozen; a jump back or a new count restarts. `huella.py` runs both with Depth Off.
+- **Vision** (`fx.vision`, `nodes/fx/vision.py`): monocular depth through `engine/profundidad.py`
+  (`Profundidad`, its `MOTOR` "Depth"): Fast = MiDaS v2.1 small 256 (MIT, 66 MB,
   blurry, misses small people), Quality = Depth Anything V2 Small dynamic ONNX by fabio-sim (Apache-2.0, 99 MB,
   sharp). Auto = Quality (196 px tall live, 364 when exporting), Fast live if Quality measures over 220 ms. The
   input gets a 14 px mirrored margin (the models invent a bright band at the frame's edges). Live: the last

@@ -1,0 +1,378 @@
+"""SULFUR - top.particulas_img: turns any image (a video, the webcam, the whole show) into 3D particles.
+
+One particle per cell of a jittered grid over the picture (Particles live, Export Particles while exporting,
+Point Size is in grid cells, so more particles = finer grain with the same look). Each particle's home is its pixel pushed
+in depth by the neural depth map (engine/profundidad.py) and it takes that pixel's color every frame, so the
+video keeps playing on the cloud. The neural background removal (tops/quitar_fondo.py) can hide the
+background or blow it away.
+
+Simulation (GPU, RGBA32F ping-pong, one texel per particle, one MRT pass): implicit spring-damper to the home
+(Hold Shape; stable at any stiffness), curl noise (Turbulence, stronger on free particles), Dissolve (a growing
+share of particles, picked by a fixed random rank, breaks free and drifts up like smoke; turning it down brings
+them back), Scatter (outward push), background Disperse. Freedom is eased per particle, so nothing jumps.
+Drawing: GL_POINTS with perspective size (1 px minimum, alpha by area below that), soft round sprites,
+additive (energy normalized by coverage) or solid (depth tested); Motion Blur draws GL_LINES along the
+velocity. Camera: Orbit / Tilt / Zoom plus an automatic Sway, so the depth reads as parallax. Glow adds a
+quarter-res blur. Timeline jump back or a new count = restart from the picture; paused = frozen.
+
+The same code is the Master FX effect "Particles" (fx/particulas.py), which turns the whole output into
+particles.
+"""
+import math
+
+import moderngl
+import numpy as np
+
+from ...engine.core import P, TOP, register
+from ...engine.gpu import look_at, mat_bytes, perspective
+from ...engine.neuronal import DESENFOQUE_SRC
+from ...engine.profundidad import Profundidad
+from ._base import TOPBase
+
+CAMPO_SRC = """uniform float uHayProf, uHayMasc; out vec4 fragColor;
+void main(){
+ float n = uHayProf > 0.5 ? texture(sTD2DInputs[0], vUV.st).r : 0.5;
+ float m = uHayMasc > 0.5 ? texture(sTD2DInputs[1], vUV.st).r : 1.0;
+ fragColor = vec4(n, m, 0.0, 1.0);
+}"""
+
+COMUN = """
+vec2 h22(vec2 p){ p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+                  return fract(sin(p)*43758.5453); }
+float h21(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1)))*43758.5453); }
+// the particle's home: its jittered pixel, pushed in depth (image height = 2 units, y up, near = +z)
+vec3 casa(ivec2 t, vec2 tam, float aspecto, float prof, float sem, sampler2D campo, out vec2 uv, out float masc){
+ vec2 j = h22(vec2(t) + sem*7.31) - 0.5;
+ uv = (vec2(t) + 0.5 + j*0.9)/tam;
+ vec4 c = texture(campo, uv);
+ masc = c.g;
+ return vec3((uv.x - 0.5)*2.0*aspecto, (uv.y - 0.5)*2.0, (c.r - 0.5)*prof*2.0);
+}
+"""
+
+SIM_SRC = COMUN + """
+uniform vec2 uTam; uniform float uAspecto, uProf, uDt, uT, uReset, uRegreso, uTurb, uDisolver, uDispersar, uSem;
+uniform int uFondo;
+layout(location = 0) out vec4 oPos;
+layout(location = 1) out vec4 oVel;
+vec3 rizo(vec3 p){
+ // curl-like field: cross of the gradients of two noise fields (forward differences, 8 lookups)
+ const float e = 0.08;
+ float a = TDSimplexNoise(p), b = TDSimplexNoise(p + vec3(31.7, 11.3, 7.1));
+ vec3 ga = vec3(TDSimplexNoise(p + vec3(e, 0, 0)) - a, TDSimplexNoise(p + vec3(0, e, 0)) - a,
+                TDSimplexNoise(p + vec3(0, 0, e)) - a);
+ vec3 q = p + vec3(31.7, 11.3, 7.1);
+ vec3 gb = vec3(TDSimplexNoise(q + vec3(e, 0, 0)) - b, TDSimplexNoise(q + vec3(0, e, 0)) - b,
+                TDSimplexNoise(q + vec3(0, 0, e)) - b);
+ return cross(ga, gb)/(e*e);
+}
+void main(){
+ ivec2 t = ivec2(gl_FragCoord.xy);
+ vec2 uv; float m;
+ vec3 home = casa(t, uTam, uAspecto, uProf, uSem, sTD2DInputs[2], uv, m);
+ vec4 P = texelFetch(sTD2DInputs[0], t, 0);
+ vec4 V = texelFetch(sTD2DInputs[1], t, 0);
+ if(uReset > 0.5 || P.w <= 0.0){ oPos = vec4(home, 1.0); oVel = vec4(0.0); return; }
+ float r = h21(vec2(t)*1.37 + 3.1 + uSem);
+ // free particles: Dissolve picks them by their fixed rank; Disperse frees the background
+ float libre = smoothstep(r - 0.04, r + 0.04, uDisolver*1.08 - 0.04);
+ if(uFondo == 2) libre = max(libre, 1.0 - smoothstep(0.3, 0.6, m));
+ float f = mix(V.w, libre, 1.0 - exp(-uDt*3.0));
+ vec3 p = P.xyz, v = V.xyz;
+ vec3 F = rizo(p*1.1 + vec3(0.0, 0.0, uT*0.12))*(uTurb*(0.08 + 1.6*f) + 1.4*f);
+ F += vec3(0.25, 1.1, 0.0)*f*(0.5 + r);                       // freed grains rise like smoke
+ F += normalize(p + vec3(1e-4))*uDispersar*7.0*(0.4 + 0.6*r);  // Scatter: outward
+ float k = mix(4.0, 160.0, uRegreso*uRegreso)*(1.0 - f);
+ float c = 1.6*sqrt(k) + 0.5;
+ v = (v + uDt*(k*(home - p) + F))/(1.0 + uDt*c + uDt*uDt*k);    // implicit spring-damper: never explodes
+ p += v*uDt;
+ oPos = vec4(p, 1.0);
+ oVel = vec4(v, f);
+}"""
+
+DIBUJO_VS = "#version 330\n" + """
+uniform sampler2D uPos, uVel, uCampo, uImg;
+uniform vec2 uTam; uniform mat4 uMVP;
+uniform float uAspecto, uProf, uSem, uTamPunto, uAlto, uDist, uObturador, uLineas, uEnergia;
+uniform int uFondo;
+out vec4 vCol;
+""" + COMUN + """
+void main(){
+ int id = uLineas > 0.5 ? gl_VertexID/2 : gl_VertexID;
+ int W = int(uTam.x);
+ ivec2 t = ivec2(id % W, id / W);
+ vec4 P = texelFetch(uPos, t, 0);
+ vec4 V = texelFetch(uVel, t, 0);
+ vec2 uv; float m;
+ vec3 home = casa(t, uTam, uAspecto, uProf, uSem, uCampo, uv, m);
+ vec4 c = texture(uImg, uv);
+ vec3 col = c.a > 1e-4 ? c.rgb/c.a : vec3(0.0);
+ float a = c.a;
+ if(uFondo == 1) a *= smoothstep(0.3, 0.6, m);
+ a *= 1.0 - smoothstep(1.2, 3.5, distance(P.xyz, home))*V.w;   // far-gone free grains fade out
+ vec3 p = P.xyz;
+ if(uLineas > 0.5 && (gl_VertexID & 1) == 1) p -= V.xyz*uObturador/30.0;
+ vec4 clip = uMVP*vec4(p, 1.0);
+ float s = uTamPunto*uDist/max(clip.w, 0.05);           // uTamPunto: pixels at the picture's plane
+ gl_PointSize = max(s, 1.0);
+ a *= min(s*s, 1.0);                                           // below 1 px: alpha by area (energy kept)
+ gl_Position = clip;
+ vCol = vec4(col*a*uEnergia, a);
+}"""
+
+DIBUJO_FS = """#version 330
+uniform float uLineas, uSolido;
+in vec4 vCol;
+out vec4 fragColor;
+void main(){
+ float w = 1.0;
+ if(uLineas < 0.5){
+   float d = length(gl_PointCoord*2.0 - 1.0);
+   if(uSolido > 0.5){ if(d > 0.9) discard; }
+   else w = smoothstep(1.0, 0.45, d);
+ }
+ fragColor = vCol*w;
+}"""
+
+SALIDA_SRC = """uniform float uGlow; out vec4 fragColor;
+void main(){
+ vec4 c = texture(sTD2DInputs[0], vUV.st) + texture(sTD2DInputs[1], vUV.st)*uGlow;
+ fragColor = TDOutputSwizzle(vec4(c.rgb, clamp(c.a, 0.0, 1.0)));
+}"""
+
+PARAMS_PARTICULAS = [
+    P("cantidad", "int", 250000, "Particles", 20000, 2000000, help="Particles while playing live."),
+    P("exportar", "int", 1000000, "Export Particles", 20000, 4000000,
+      help="Particles while exporting (finer grain, same look)."),
+    P("tamano", "float", 0.9, "Point Size", 0.2, 6,
+      help="In grid cells: 1 = neighbors touch, less = visible gaps, more = blobs. Same look at any count."),
+    P("profundidad", "float", 0.6, "Depth", 0, 2, help="How far the neural depth pushes near things forward."),
+    P("modelo", "menu", "auto", "Depth Model", options=["auto", "rapido", "calidad", "ninguno"],
+      option_labels=["Auto", "Fast", "Quality", "Off"],
+      help="Like Vision's: Auto = Quality (or Fast live on a slow computer); exports always Quality."),
+    P("fondo", "menu", "mantener", "Background", options=["mantener", "ocultar", "dispersar"],
+      option_labels=["Keep", "Hide", "Disperse"],
+      help="Hide or blow away everything that is not a person (neural background removal)."),
+    P("disolver", "float", 0.0, "Dissolve", 0, 1,
+      help="Share of particles that break free and drift away like smoke (lower it to bring them back)."),
+    P("dispersar", "float", 0.0, "Scatter", 0, 1, help="Pushes every particle outward (drive it with the beat)."),
+    P("turbulencia", "float", 0.2, "Turbulence", 0, 1, help="Curl noise; free particles feel it much more."),
+    P("regreso", "float", 0.6, "Hold Shape", 0, 1, help="How hard particles pull back to their pixel."),
+    P("orbita", "float", 0.0, "Orbit", -180, 180, help="Turns the cloud around (degrees)."),
+    P("inclinar", "float", 0.0, "Tilt", -80, 80),
+    P("balanceo", "float", 0.25, "Sway", 0, 1, help="A slow automatic camera drift, so the depth reads."),
+    P("zoom", "float", 1.0, "Zoom", 0.3, 4),
+    P("obturador", "float", 0.0, "Motion Blur", 0, 1, help="Streaks along the motion."),
+    P("glow", "float", 0.35, "Glow", 0, 1),
+    P("brillo", "float", 1.0, "Brightness", 0, 3),
+    P("mezcla_modo", "menu", "aditivo", "Blend", options=["aditivo", "solido"], option_labels=["Additive", "Solid"]),
+    P("semilla", "float", 0.0, "Seed", 0, 100),
+]
+KNOBS_PARTICULAS = ["tamano", "profundidad", "disolver", "dispersar", "turbulencia", "regreso", "orbita",
+                    "inclinar", "balanceo", "zoom", "obturador", "glow", "brillo", "cantidad"]
+
+
+class ParticulasImagenMixin:
+    """The whole system; the node and the Master FX call `_particulas(src, fbo)`."""
+
+    def _pi_init(self):
+        self._pi_est = None            # [(pos, vel), (pos, vel)] ping-pong
+        self._pi_fbos = None
+        self._pi_tam = None
+        self._pi_t = None
+        self._pi_reset = True
+        self._pi_prof = Profundidad(self, pre="_pi")
+        self._pi_recorte = None
+        self._pi_prog = None
+        self._pi_vao = None
+
+    def _pi_buf(self, attr, size, dtype):
+        tex = getattr(self, attr, None)
+        nuevo = tex is None or tex.size != tuple(size) or tex.dtype != dtype
+        fbo = self.target(size=size, attr=attr, dtype=dtype)
+        if nuevo:
+            fbo.clear(0, 0, 0, 0)
+        return getattr(self, attr), fbo
+
+    def _pi_estado(self, tam):
+        if self._pi_tam == tam:
+            return
+        ctx = self.ctx
+        self.gpu.idle()
+        for par in self._pi_est or []:
+            for t in par:
+                t.release()
+        for fb in self._pi_fbos or []:
+            fb.release()
+        self._pi_est, self._pi_fbos = [], []
+        for _ in range(2):
+            par = [ctx.texture(tam, 4, dtype="f4") for _ in range(2)]
+            for t in par:
+                t.filter = (moderngl.NEAREST, moderngl.NEAREST)
+            self._pi_est.append(par)
+            fb = ctx.framebuffer(par)
+            fb.clear(0, 0, 0, 0)
+            self._pi_fbos.append(fb)
+        self._pi_tam = tam
+        self._pi_reset = True
+
+    def _pi_render(self, size):
+        """Float render target with its own depth buffer (for Solid blending)."""
+        tex = getattr(self, "_pi_ren", None)
+        if tex is None or tex.size != tuple(size):
+            self.gpu.idle()
+            if tex is not None:
+                tex.release()
+                self._pi_ren_fbo.release()
+                self._pi_ren_prof.release()
+            self._pi_ren = self.ctx.texture(size, 4, dtype="f2")
+            self._pi_ren_prof = self.ctx.depth_renderbuffer(size)
+            self._pi_ren_fbo = self.ctx.framebuffer([self._pi_ren], self._pi_ren_prof)
+        return self._pi_ren, self._pi_ren_fbo
+
+    def _particulas(self, src, fbo):
+        g, gpu, ctx = self.graph, self.gpu, self.ctx
+        w, h = fbo.size
+        aspecto = w / float(h)
+        vivas = int(self.p("cantidad"))
+        n = int(self.p("exportar")) if g.offline else vivas
+        n = max(1000, min(n, 4000000))
+        pw = max(8, int(round(math.sqrt(n * aspecto))))
+        ph = max(8, int(round(n / float(pw))))
+        self._pi_estado((pw, ph))
+        total = pw * ph
+
+        # depth and person mask, at half resolution, packed in one "field" texture
+        medio = (max(1, w // 2), max(1, h // 2))
+        prof_k = float(self.p("profundidad"))
+        prof = self._pi_prof.mapa(src, medio, self.p("modelo"), 0.3) if prof_k > 0 else None
+        error = self.error
+        masc = None
+        if self.p("fondo") != "mantener":
+            from .quitar_fondo import Recortador
+            if self._pi_recorte is None:
+                self._pi_recorte = Recortador(self)
+            _, mfbo = self._pi_buf("_pi_masc", medio, "f2")
+            self._pi_recorte.procesar(src, mfbo, fondo="mascara")
+            masc = self._pi_masc
+            error = error or self.error
+        self.error = error
+        campo, campo_fbo = self._pi_buf("_pi_campo", medio, "f2")
+        gpu.run(gpu.program(CAMPO_SRC), campo_fbo, [prof or gpu.black, masc or gpu.black],
+                {"uHayProf": 1.0 if prof is not None else 0.0, "uHayMasc": 1.0 if masc is not None else 0.0})
+
+        # simulation: only when the timeline moves (paused = frozen), restart on a jump back
+        t = g.t
+        if self._pi_t is not None and t < self._pi_t - 1e-6:
+            self._pi_reset = True
+        corre = self._pi_t is None or t != self._pi_t or self._pi_reset
+        self._pi_t = t
+        fondo_i = ["mantener", "ocultar", "dispersar"].index(self.p("fondo"))
+        sem = float(self.p("semilla"))
+        comunes = {"uTam": (float(pw), float(ph)), "uAspecto": aspecto, "uProf": prof_k, "uSem": sem,
+                   "uFondo": fondo_i}
+        if corre:
+            dt = min(max(float(getattr(g, "dt", 1 / 30.0) or 1 / 30.0), 1e-3), 1 / 20.0)
+            previo, nuevo = self._pi_est[0], self._pi_est[1]
+            gpu.run(gpu.program(SIM_SRC), self._pi_fbos[1], [previo[0], previo[1], campo], dict(comunes, **{
+                "uDt": dt, "uT": t, "uReset": 1.0 if self._pi_reset else 0.0,
+                "uRegreso": float(self.p("regreso")), "uTurb": float(self.p("turbulencia")),
+                "uDisolver": float(self.p("disolver")), "uDispersar": float(self.p("dispersar"))}))
+            self._pi_est.reverse()
+            self._pi_fbos.reverse()
+            self._pi_reset = False
+        pos, vel = self._pi_est[0]
+
+        # camera: orbit / tilt / sway around the picture, the picture fills the frame at zoom 1
+        zoom = max(0.05, float(self.p("zoom")))
+        dist = 2.4142 / zoom
+        bal = float(self.p("balanceo"))
+        yaw = math.radians(float(self.p("orbita")) + bal * 18.0 * math.sin(t * 0.37))
+        pitch = math.radians(float(self.p("inclinar")) + bal * 7.0 * math.sin(t * 0.23 + 1.3))
+        ojo = (dist * math.sin(yaw) * math.cos(pitch), dist * math.sin(pitch), dist * math.cos(yaw) * math.cos(pitch))
+        mvp = perspective(45.0, aspecto, 0.05, 50.0) @ look_at(ojo, (0, 0, 0))
+
+        # Point Size is in grid cells (1 = neighbors touch), so more particles = finer grain, same coverage
+        celda = h / float(ph)
+        tam_punto = float(self.p("tamano")) * celda
+        aditivo = self.p("mezcla_modo") == "aditivo"
+        px = max(tam_punto, 1.0)
+        cobertura = total * 0.785 * px * px / float(w * h)
+        energia = float(self.p("brillo")) * (min(max(1.0 / max(cobertura, 1e-3), 0.5), 1.6) if aditivo else 1.0)
+        if self._pi_prog is None:
+            self._pi_prog = ctx.program(vertex_shader=DIBUJO_VS, fragment_shader=DIBUJO_FS)
+            self._pi_vao = ctx.vertex_array(self._pi_prog, [])
+        pr = self._pi_prog
+        ren, ren_fbo = self._pi_render((w, h))
+        ren_fbo.use()
+        ren_fbo.clear(0, 0, 0, 0, depth=1.0)
+        for i, (nombre, tex) in enumerate((("uPos", pos), ("uVel", vel), ("uCampo", campo), ("uImg", src))):
+            tex.use(i)
+            if nombre in pr:
+                pr[nombre].value = i
+        u = dict(comunes, uMVP=None, uTamPunto=tam_punto, uAlto=float(h), uDist=dist,
+                 uObturador=float(self.p("obturador")), uEnergia=energia, uSolido=0.0 if aditivo else 1.0)
+        for k, v in u.items():
+            if k in pr and v is not None:
+                pr[k].value = v
+        pr["uMVP"].write(mat_bytes(mvp))
+        lineas = float(self.p("obturador")) > 0.0
+        ctx.disable(moderngl.CULL_FACE)
+        if aditivo:
+            ctx.disable(moderngl.DEPTH_TEST)
+            ctx.enable(moderngl.BLEND | moderngl.PROGRAM_POINT_SIZE)
+            ctx.blend_func = moderngl.ONE, moderngl.ONE
+        else:
+            ctx.enable(moderngl.DEPTH_TEST | moderngl.BLEND | moderngl.PROGRAM_POINT_SIZE)
+            ctx.blend_func = moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA
+        if "uLineas" in pr:
+            pr["uLineas"].value = 0.0
+        self._pi_vao.render(moderngl.POINTS, vertices=total)
+        if lineas:
+            pr["uLineas"].value = 1.0
+            self._pi_vao.render(moderngl.LINES, vertices=total * 2)
+        ctx.disable(moderngl.BLEND | moderngl.DEPTH_TEST)
+        ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
+
+        glow = float(self.p("glow"))
+        brillo_tex = gpu.black
+        if glow > 0:
+            cuarto = (max(1, w // 4), max(1, h // 4))
+            ga, ga_fbo = self._pi_buf("_pi_ga", cuarto, "f2")
+            gb, gb_fbo = self._pi_buf("_pi_gb", cuarto, "f2")
+            blur = gpu.program(DESENFOQUE_SRC)
+            gpu.run(blur, ga_fbo, [ren], {"uDir": (2.0, 0.0)})
+            gpu.run(blur, gb_fbo, [ga], {"uDir": (0.0, 2.0)})
+            gpu.run(blur, ga_fbo, [gb], {"uDir": (4.0, 0.0)})
+            gpu.run(blur, gb_fbo, [ga], {"uDir": (0.0, 4.0)})
+            brillo_tex = gb
+        gpu.run(gpu.program(SALIDA_SRC), fbo, [ren, brillo_tex], {"uGlow": glow * 1.5})
+
+    def on_button(self, name):
+        if name == "reiniciar":
+            self._pi_reset = True
+
+
+@register
+class ParticulasImagen(ParticulasImagenMixin, TOPBase):
+    TYPE, LABEL, CAT = "top.particulas_img", "Particle Image", "Filters"
+    BASE = "particleimg"
+    ORDER = 92
+    HELP = ("Turns any image (video, webcam, a whole network) into hundreds of thousands of 3D particles: each one "
+            "is a pixel, pushed forward by a neural depth map and colored by the video every frame. Dissolve lets "
+            "particles break free like smoke, Scatter blows them out, Turbulence stirs them, Hold Shape pulls them "
+            "back; Background can hide or disperse everything that is not a person. Orbit / Tilt / Sway / Zoom "
+            "move the camera, so the depth shows. Light on the GPU: Particles live, more while exporting.")
+    INPUTS = [("Input", TOP)]
+    PARAMS = list(PARAMS_PARTICULAS) + [P("reiniciar", "button", None, "Restart",
+                                          help="Every particle back to its pixel.")]
+
+    def __init__(self, *a):
+        super().__init__(*a)
+        self._pi_init()
+
+    def cook(self):
+        src = self.input_tex(0)
+        if src is None:
+            return
+        self._particulas(src, self.target())
