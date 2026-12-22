@@ -88,6 +88,37 @@ void main(){
  oPos = vec4(pos, dot(d, n0)/max(uTurb, 1e-4));
 }"""
 
+FLUIDO_FS = """#version 330
+in vec3 vUV;
+uniform sampler2D uPosF, uVelF, uCasa;
+uniform float uDt, uFlujo, uFlujoEsc, uFlujoT, uInercia, uRegreso, uRadio, uReset;
+layout(location = 0) out vec4 oP;
+layout(location = 1) out vec4 oV;
+""" + WOMBAT + """
+vec3 curl(vec3 q, float s){                    // divergence-free: the cross of two noise gradients
+ vec3 g1 = SimplexPerlin3D_Deriv(q, s).yzw;
+ vec3 g2 = SimplexPerlin3D_Deriv(q + vec3(31.4, -17.2, 9.1), s + 1.0).yzw;
+ return cross(g1, g2);
+}
+void main(){
+ ivec2 px = ivec2(gl_FragCoord.xy);
+ vec4 H = texelFetch(uCasa, px, 0);            // where the classic (noise) surface would be now
+ if(uReset > 0.5){ oP = H; oV = vec4(0.0); return; }
+ vec3 p = texelFetch(uPosF, px, 0).xyz, v = texelFetch(uVelF, px, 0).xyz;
+ vec3 q = p*uFlujoEsc/max(uRadio, 1e-3) + vec3(0.0, uFlujoT, uFlujoT*0.6);
+ vec3 f = curl(q, 11.0) + 0.3*curl(q*2.3 + vec3(5.0), 13.0);      // big eddies carrying smaller ones
+ // the flow carries every point of the sheet (so it stretches, rolls and curls like smoke) while a soft pull
+ // keeps it near its shape; velocity has inertia, so nothing changes direction at once
+ vec3 objetivo = f*uFlujo*uRadio*0.08 + (H.xyz - p)*uRegreso;   // |f| is ~3.7 on average
+ v = mix(v, objetivo, 1.0 - exp(-uDt/max(uInercia, 1e-3)));
+ p += v*uDt;
+ vec3 d = p - H.xyz;                            // never further than ~1 radius from its shape (no fog)
+ float L = length(d), Lm = uRadio*0.8;
+ if(L > Lm) p = H.xyz + d*(Lm + (L - Lm)*0.2)/L;
+ oP = vec4(p, H.w);
+ oV = vec4(v, 0.0);
+}"""
+
 NORMAL_FS = """#version 330
 in vec3 vUV;
 uniform sampler2D uSup;
@@ -289,6 +320,20 @@ class LaminaParticulas(Node):
           help="Tornado: twists the shape around the vertical axis, more the higher it goes."),
         P("giro", "float", 0.0, "Spin", -2, 2, page="Motion",
           help="Turns per second around the vertical axis (negative = the other way). Changes smoothly live."),
+        P("modo_mov", "menu", "ruido", "Motion", options=["ruido", "fluido"],
+          option_labels=["Noise (classic)", "Fluid (advected)"], page="Motion",
+          help="Fluid: a flow field carries every point of the sheets, with inertia, so they stretch, roll and "
+               "curl like real smoke instead of wobbling in place."),
+        P("flujo", "float", 1.0, "Flow", 0, 6, page="Motion", enable_if=("modo_mov", ["fluido"]),
+          help="Strength of the currents that carry the smoke."),
+        P("flujo_esc", "float", 0.45, "Flow Scale", 0.05, 5, page="Motion", enable_if=("modo_mov", ["fluido"]),
+          help="Size of the eddies (lower = bigger)."),
+        P("flujo_vel", "float", 0.12, "Flow Change", 0, 3, page="Motion", enable_if=("modo_mov", ["fluido"]),
+          help="How fast the currents themselves change (changes smoothly live)."),
+        P("inercia", "float", 0.4, "Inertia (s)", 0.02, 5, page="Motion", enable_if=("modo_mov", ["fluido"]),
+          help="How long the smoke takes to change direction (higher = heavier, smoother)."),
+        P("regreso", "float", 1.5, "Hold Shape", 0, 10, page="Motion", enable_if=("modo_mov", ["fluido"]),
+          help="How strongly the smoke is pulled back to the sphere (lower = it drifts further)."),
         P("temblor", "float", 0.0, "Vibration", 0, 5, page="Motion",
           help="Every particle shakes a little every frame (drive it with an Audio File In's bass)."),
         P("embudo", "float", 0.0, "Funnel", 0, 1, page="Motion",
@@ -337,6 +382,11 @@ class LaminaParticulas(Node):
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
         self._sup = self._nrm = None
+        self._vista = None            # the surface the particles read: _sup (classic) or the advected state
+        self._fl = None               # fluid state: (pos[2], vel[2], fbos[2])
+        self._fl_cur = 0
+        self._fl_reset = True
+        self._dt_fl = 0.0
         self._fases, self._t_previo = {}, None
         self._disparo_previo = 0.0   # Speed and Spin are integrated so moving them live never jumps
         self.mesh, self.mesh_version = None, 0     # it has no triangle mesh (the Particles node checks this)
@@ -360,6 +410,13 @@ class LaminaParticulas(Node):
             t.repeat_x = t.repeat_y = False
         self._sup_fbo = ctx.framebuffer([self._sup])
         self._nrm_fbo = ctx.framebuffer([self._nrm])
+        pos = [ctx.texture(tam, 4, dtype="f4") for _ in range(2)]
+        vel = [ctx.texture(tam, 4, dtype="f4") for _ in range(2)]
+        for t in pos + vel:
+            t.repeat_x = t.repeat_y = False
+        self._fl = (pos, vel, [ctx.framebuffer([pos[k], vel[k]]) for k in range(2)])
+        self._fl_cur = 0
+        self._fl_reset = True
 
     def _liberar_atlas(self):
         if self._sup is None:
@@ -370,6 +427,12 @@ class LaminaParticulas(Node):
             if o is not None:
                 o.release()
             setattr(self, k, None)
+        if self._fl is not None:
+            pos, vel, fbos = self._fl
+            for o in fbos + pos + vel:
+                o.release()
+            self._fl = None
+        self._vista = None
 
     def _revisar_disparo(self):
         v = float(self.p("disparo"))
@@ -382,7 +445,12 @@ class LaminaParticulas(Node):
         Speed or Spin live only changes how fast it goes; a jump in the timeline resets it to t * rate."""
         t = float(self.graph.t)
         d = None if self._t_previo is None else t - self._t_previo
-        for k in ("velocidad", "giro"):
+        if d is None or not (0.0 <= d <= 0.5):
+            self._fl_reset = True                # the timeline jumped: the fluid starts again from the shape
+            self._dt_fl = 0.0
+        else:
+            self._dt_fl = d
+        for k in ("velocidad", "giro", "flujo_vel"):
             r = float(self.p(k))
             if d is None or not (0.0 <= d <= 0.5) or k not in self._fases:
                 self._fases[k] = t * r
@@ -441,12 +509,41 @@ class LaminaParticulas(Node):
         ctx.disable(moderngl.BLEND | moderngl.DEPTH_TEST | moderngl.CULL_FACE)
         self._sup_fbo.use()
         gpu.quad(self._p_sup).render(moderngl.TRIANGLE_STRIP)
-        self._sup.use(0)
+        self._vista = self._sup
+        if self.p("modo_mov") == "fluido":
+            self._fluir()
+        self._vista.use(0)
         self._poner(self._p_nrm, {"uSup": 0, "uG": float(G), "uT": float(self.graph.t),
                                   "uParcheEsc": float(self.p("parche_esc"))})
         self._nrm_fbo.use()
         gpu.quad(self._p_nrm).render(moderngl.TRIANGLE_STRIP)
         self._sombra(G, K)
+
+    def _fluir(self):
+        """Advect the sheet's points through the flow (ping-pong): the particles then read this surface."""
+        ctx = self._gpu().ctx
+        if getattr(self, "_p_fl", None) is None:
+            self._p_fl = ctx.program(vertex_shader=VERT_QUAD, fragment_shader=FLUIDO_FS)
+        pos, vel, fbos = self._fl
+        a, b = self._fl_cur, 1 - self._fl_cur
+        if self._dt_fl <= 0.0 and not self._fl_reset:
+            self._vista = pos[a]                 # paused: keep the current state
+            return
+        pos[a].use(1)
+        vel[a].use(2)
+        self._sup.use(3)
+        abierto = self._abierto()
+        self._poner(self._p_fl, {
+            "uPosF": 1, "uVelF": 2, "uCasa": 3, "uDt": float(min(self._dt_fl, 1.0 / 20.0)),
+            "uFlujo": float(self.p("flujo")) * (0.15 + 0.85 * abierto), "uFlujoEsc": float(self.p("flujo_esc")),
+            "uFlujoT": float(self._fases["flujo_vel"]), "uInercia": float(self.p("inercia")),
+            "uRegreso": float(self.p("regreso")), "uRadio": float(self.p("radio")),
+            "uReset": 1.0 if self._fl_reset else 0.0})
+        fbos[b].use()
+        self._gpu().quad(self._p_fl).render(moderngl.TRIANGLE_STRIP)
+        self._fl_cur = b
+        self._fl_reset = False
+        self._vista = pos[b]
 
     def _sombra(self, G, K):
         if float(self.p("sombra")) <= 0.0:
@@ -458,7 +555,7 @@ class LaminaParticulas(Node):
             self._s_prog = ctx.program(vertex_shader=SOMBRA_VS, fragment_shader=SOMBRA_FS)
             self._s_vao = ctx.vertex_array(self._s_prog, [])
         n = G * G * K
-        self._sup.use(0)
+        self._vista.use(0)
         self._poner(self._s_prog, dict(self._base_luz(), uSup=0, uG=float(G), uAncho=G * K,
                                        uNorm=256.0 * 256.0 / n * 1.5))
         self._s_fbo.use()
@@ -481,7 +578,7 @@ class LaminaParticulas(Node):
         return float(self.p("fuego")) * parp * pulso
 
     def draw(self, rc):
-        if self._sup is None:
+        if self._sup is None or self._vista is None:
             return
         ctx = rc.ctx
         if getattr(self, "_p_dib", None) is None:
@@ -492,7 +589,7 @@ class LaminaParticulas(Node):
         K = max(1, min(4, int(self.p("capas"))))
         if self._sup.size != (G * K, G):
             return
-        self._sup.use(0)
+        self._vista.use(0)
         self._nrm.use(1)
         sombra = float(self.p("sombra")) if getattr(self, "_s_tex", None) is not None else 0.0
         if sombra > 0:
@@ -534,7 +631,7 @@ class LaminaParticulas(Node):
 
     def release(self):
         self._liberar_atlas()
-        for k in ("_p_sup", "_p_nrm", "_p_dib", "_vao", "_s_vao", "_s_fbo", "_s_tex", "_s_prog"):
+        for k in ("_p_sup", "_p_nrm", "_p_fl", "_p_dib", "_vao", "_s_vao", "_s_fbo", "_s_tex", "_s_prog"):
             o = getattr(self, k, None)
             if o is not None:
                 o.release()

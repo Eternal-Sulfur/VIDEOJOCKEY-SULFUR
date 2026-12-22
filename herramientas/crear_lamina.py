@@ -39,7 +39,8 @@ def crear(gpu=None, **extra):
                 g.connect(src, n, i)
         return n
 
-    sheet = nodo("geo.lamina", "sheet1", 0, 1, **dict(dict(pulso=0.0, fuego_color=[1.0, 0.09, 0.07]), **extra))
+    sheet = nodo("geo.lamina", "sheet1", 0, 1, **dict(dict(pulso=0.0, fuego_color=[1.0, 0.09, 0.07], modo_mov="fluido"),
+                                                       **extra))
     # ---- the music: load your song in audio1 (File). lag2 = the same channels smoothed (slow fall), for the
     # motion; the raw channels (fast) go to the light. Motion never follows the audio directly: the music changes
     # how FAST the smoke flows and turns (integrated speeds), so it speeds up and calms down without a jump.
@@ -50,8 +51,11 @@ def crear(gpu=None, **extra):
     nodo("val.lag", "lag1", -1, 0, [teclas], subida=0.7, bajada=1.6)
     L, A, S = "op('lag1')", "op('audio1')", "op('lag2')"          # S: 0 level, 1 bass, 2 mid, 3 treble, 4 beat
     exprs = {
-        # the folds flow faster when the music is loud, and it turns faster with the bass (both integrated)
-        "velocidad": f"0.04 + 0.22*{S}[0]",
+        # Fluid motion: currents carry the smoke with inertia. The music makes the currents stronger and makes
+        # them change faster (both smooth: velocity has inertia, the change of the field is integrated)
+        "flujo": f"0.6 + 1.0*{S}[0] + 0.4*{A}['beat']",
+        "flujo_vel": f"0.08 + 0.25*{S}[0]",
+        "velocidad": f"0.03 + 0.1*{S}[0]",
         "giro": f"0.015 + 0.06*{S}[1] + 0.35*{L}[0]",
         # it twists on itself and swells outward with the (smoothed) bass; T = full tornado, E = explode
         "remolino": f"0.6*noise(t*0.12, 3) + 0.8*{S}[1] + 4.0*{L}[0]",

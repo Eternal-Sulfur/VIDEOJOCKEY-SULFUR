@@ -35,6 +35,12 @@
     "octavas": 2,
     "remolino": 0.0,
     "giro": 0.0,
+    "modo_mov": "fluido",
+    "flujo": 1.0,
+    "flujo_esc": 0.45,
+    "flujo_vel": 0.12,
+    "inercia": 0.4,
+    "regreso": 1.5,
     "temblor": 0.0,
     "embudo": 0.0,
     "intro_dur": 4.0,
@@ -86,7 +92,9 @@
     "mezcla": "opaca"
    },
    "exprs": {
-    "velocidad": "0.04 + 0.22*op('lag2')[0]",
+    "flujo": "0.6 + 1.0*op('lag2')[0] + 0.4*op('audio1')['beat']",
+    "flujo_vel": "0.08 + 0.25*op('lag2')[0]",
+    "velocidad": "0.03 + 0.1*op('lag2')[0]",
     "giro": "0.015 + 0.06*op('lag2')[1] + 0.35*op('lag1')[0]",
     "remolino": "0.6*noise(t*0.12, 3) + 0.8*op('lag2')[1] + 4.0*op('lag1')[0]",
     "embudo": "0.75*op('lag1')[0]",

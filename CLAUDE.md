@@ -359,6 +359,14 @@ class Pixelado(ShaderTOP):
   avoid bands), crevices, inner fire light (two-sided, stronger on inner layers) + emissive hot spots, flicker
   and Beat Pulse (graph.beat), hue-preserving ACES (on the max channel so the fire stays red). Fire is scaled by
   the opening, so the closed sphere is dark. Replay Opening sets 'Opening Start' to graph.t. Replay Trigger replays it when it rises above 0.5 (expression `key('r')`).
+  Motion = Fluid (advected, `FLUIDO_FS`): the classic surface becomes the "home"; a ping-pong RGBA32F pos/vel
+  state of the same atlas is carried by a curl field (cross of two Wombat gradients, 2 octaves; |f| ~3.7 on
+  average, so the target velocity is f x Flow x 0.08 R) plus a pull to home (Hold Shape), with velocity inertia
+  (mix by 1-exp(-dt/Inertia)) and a soft clamp at 0.8 R from home. Flow Change (the field's own evolution) is
+  integrated like Speed. Coherence was measured as atlas-neighbor distance: Flow Scale 0.45 + Hold Shape 1.5 keep
+  the p99 near the classic shape's (sheets stretch and roll); larger flow/scale tears them and the bilinear reads
+  between torn neighbors smear into fog. The timeline jumping back resets the state to home; paused = frozen.
+  Normals, shadow and drawing read `_vista` (the advected state in Fluid mode, `_sup` otherwise).
   Vortex (Motion page): Funnel, then Twist (angle grows with height), then Spin (turns/s). Speed and Spin are
   integrated over time (`_avanzar_fases`; a timeline jump resets to t * rate), so moving them live never jumps.
   The demo is a live rig: keys1 (Keyboard In 't e g c') -> lag1 -> expressions on sheet1: T tornado, E explode,
