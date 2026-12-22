@@ -355,7 +355,11 @@ class Pixelado(ShaderTOP):
   vertex shader: Lambert + translucency + GGX/Schlick specular, self shadow (slice index dithered per point to
   avoid bands), crevices, inner fire light (two-sided, stronger on inner layers) + emissive hot spots, flicker
   and Beat Pulse (graph.beat), hue-preserving ACES (on the max channel so the fire stays red). Fire is scaled by
-  the opening, so the closed sphere is dark. Replay Opening sets 'Opening Start' to graph.t. Particles is the live count; Export Particles (default 3.5M) is used when `graph.offline`
+  the opening, so the closed sphere is dark. Replay Opening sets 'Opening Start' to graph.t. Replay Trigger replays it when it rises above 0.5 (expression `key('r')`).
+  Vortex (Motion page): Funnel, then Twist (angle grows with height), then Spin (turns/s). Speed and Spin are
+  integrated over time (`_avanzar_fases`; a timeline jump resets to t * rate), so moving them live never jumps.
+  The demo is a live rig: keys1 (Keyboard In 't e g c') -> lag1 -> expressions on sheet1: T tornado, E explode,
+  G fire flare, C calm, R replay; the Turbulence breathes on the beat. A Text DAT 'controls' lists the keys. Particles is the live count; Export Particles (default 3.5M) is used when `graph.offline`
   (Export window / Movie File Out Render) and Point Size shrinks by sqrt(live/export), so exports are finer at the
   same density. Drawing the points is the GPU cost; Surface Detail sets the noise cost (512 is ~3.5x 256).
   Expanding a .toe: the owner double-clicks `Escritorio/SULFUR/fase0/EXPANDIR_TOE.bat` (TD's toeexpand.exe);

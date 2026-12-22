@@ -46,6 +46,7 @@ SUPERFICIE_FS = """#version 330
 in vec3 vUV;
 uniform int uCapas, uOctavas;
 uniform float uG, uRadio, uSep, uTurb, uFrec, uT, uPlegar, uSem, uAbierto, uExpandir, uAnillo;
+uniform float uRemolino, uGiro, uEmbudo;
 uniform vec3 uDesde;
 out vec4 oPos;
 """ + WOMBAT + OCT + NZ + """
@@ -76,6 +77,14 @@ void main(){
  }
  d *= uTurb*w/max(suma, 1e-4);
  vec3 pos = n0*rk + d + n0*anillo*rk*0.22;
+ // vortex: funnel (narrow at the bottom, tall), twist with height, spin around Y
+ if(uEmbudo > 0.0){
+   float h = smoothstep(-1.0, 1.0, pos.y/uRadio);
+   pos.xz *= mix(1.0, mix(0.15, 1.35, h), uEmbudo);
+   pos.y *= 1.0 + 0.8*uEmbudo;
+ }
+ float ang = uGiro + uRemolino*pos.y/uRadio;
+ if(ang != 0.0){ float c = cos(ang), sn = sin(ang); pos.xz = mat2(c, -sn, sn, c)*pos.xz; }
  oPos = vec4(pos, dot(d, n0)/max(uTurb, 1e-4));
 }"""
 
@@ -272,6 +281,12 @@ class LaminaParticulas(Node):
         P("velocidad", "float", 0.06, "Speed", 0, 2, page="Motion", help="How fast the folds change (slow = viscous)."),
         P("plegar", "float", 1.35, "Fold", 0, 5, page="Motion", help="Domain warp: how much the folds curl over."),
         P("octavas", "int", 2, "Octaves", 1, 3, page="Motion", help="Detail of the folds (each adds GPU cost)."),
+        P("remolino", "float", 0.0, "Twist", -10, 10, page="Motion",
+          help="Tornado: twists the shape around the vertical axis, more the higher it goes."),
+        P("giro", "float", 0.0, "Spin", -2, 2, page="Motion",
+          help="Turns per second around the vertical axis (negative = the other way). Changes smoothly live."),
+        P("embudo", "float", 0.0, "Funnel", 0, 1, page="Motion",
+          help="Pulls the sphere into a funnel: narrow at the bottom, wide and tall at the top."),
         # ---- Opening
         P("intro_dur", "float", 4.0, "Opening Time", 0, 60, page="Opening",
           help="Seconds the ring takes to sweep the sphere (0 = already open)."),
@@ -282,6 +297,8 @@ class LaminaParticulas(Node):
         P("anillo", "float", 0.5, "Ring", 0, 3, page="Opening", help="Bulge of the ring as it sweeps."),
         P("expandir", "float", 0.12, "Expand", 0, 2, page="Opening", help="How much the sphere grows once open."),
         P("repetir", "button", None, "Replay Opening", page="Opening"),
+        P("disparo", "float", 0.0, "Replay Trigger", 0, 1, page="Opening",
+          help="Replays the opening each time this goes above 0.5. Put an expression here, e.g. key('r')."),
         # ---- Light
         P("albedo", "rgb", [0.5, 0.48, 0.47], "Color", page="Light"),
         P("luz", "xyz", [0.25, 1.0, 0.45], "Key Light Direction", -1, 1, page="Light"),
@@ -312,6 +329,8 @@ class LaminaParticulas(Node):
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
         self._sup = self._nrm = None
+        self._fases, self._t_previo = {}, None
+        self._disparo_previo = 0.0   # Speed and Spin are integrated so moving them live never jumps
         self.mesh, self.mesh_version = None, 0     # it has no triangle mesh (the Particles node checks this)
 
     def on_button(self, name):
@@ -344,6 +363,25 @@ class LaminaParticulas(Node):
                 o.release()
             setattr(self, k, None)
 
+    def _revisar_disparo(self):
+        v = float(self.p("disparo"))
+        if v >= 0.5 and self._disparo_previo < 0.5:
+            self.vals["intro_ini"] = float(self.graph.t)
+        self._disparo_previo = v
+
+    def _avanzar_fases(self):
+        """Phase = integral of the rate over time. Playing (small steps forward) it accumulates, so changing
+        Speed or Spin live only changes how fast it goes; a jump in the timeline resets it to t * rate."""
+        t = float(self.graph.t)
+        d = None if self._t_previo is None else t - self._t_previo
+        for k in ("velocidad", "giro"):
+            r = float(self.p(k))
+            if d is None or not (0.0 <= d <= 0.5) or k not in self._fases:
+                self._fases[k] = t * r
+            else:
+                self._fases[k] += d * r
+        self._t_previo = t
+
     def _abierto(self):
         dur = float(self.p("intro_dur"))
         if dur <= 0:
@@ -361,7 +399,8 @@ class LaminaParticulas(Node):
         ly = np.cross(lz, lx)
         r = float(self.p("radio"))
         return {"uLx": tuple(lx), "uLy": tuple(ly), "uLz": tuple(lz),
-                "uExtSombra": r * 2.0 * (1.0 + float(self.p("expandir"))) + 2.0 * float(self.p("turb")) + 0.5}
+                "uExtSombra": r * 2.0 * (1.0 + float(self.p("expandir"))) + 2.0 * float(self.p("turb")) + 0.5
+                + 1.6 * r * float(self.p("embudo"))}
 
     @staticmethod
     def _poner(pr, u):
@@ -380,13 +419,17 @@ class LaminaParticulas(Node):
             self._p_nrm = ctx.program(vertex_shader=VERT_QUAD, fragment_shader=NORMAL_FS)
         desde = np.array(self.p("desde"), "f8")
         desde /= max(np.linalg.norm(desde), 1e-6)
-        t = float(self.graph.t) * float(self.p("velocidad"))
+        self._revisar_disparo()
+        self._avanzar_fases()
+        t = self._fases["velocidad"]
         self._poner(self._p_sup, {
             "uCapas": K, "uOctavas": int(self.p("octavas")), "uG": float(G), "uRadio": float(self.p("radio")),
             "uSep": float(self.p("separacion")), "uTurb": float(self.p("turb")),
             "uFrec": float(self.p("frecuencia")), "uT": t, "uPlegar": float(self.p("plegar")),
             "uSem": float(self.p("semilla")), "uAbierto": self._abierto(), "uExpandir": float(self.p("expandir")),
-            "uAnillo": float(self.p("anillo")), "uDesde": tuple(desde)})
+            "uAnillo": float(self.p("anillo")), "uDesde": tuple(desde),
+            "uRemolino": float(self.p("remolino")), "uGiro": 2.0 * math.pi * self._fases["giro"],
+            "uEmbudo": float(self.p("embudo"))})
         ctx.disable(moderngl.BLEND | moderngl.DEPTH_TEST | moderngl.CULL_FACE)
         self._sup_fbo.use()
         gpu.quad(self._p_sup).render(moderngl.TRIANGLE_STRIP)

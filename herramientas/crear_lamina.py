@@ -40,6 +40,35 @@ def crear(gpu=None, **extra):
         return n
 
     sheet = nodo("geo.lamina", "sheet1", 0, 1, **extra)
+    # ---- live play: keys -> Lag (gestures come and go smoothly) -> expressions on sheet1
+    teclas = nodo("val.teclado", "keys1", -2, 0, teclas="t e g c", modo="mantener")
+    nodo("val.lag", "lag1", -1, 0, [teclas], subida=0.7, bajada=1.6)
+    L = "op('lag1')"
+    exprs = {
+        # T = tornado (twist + funnel + spin; Spin is integrated, so it speeds up and slows down smoothly)
+        "remolino": f"0.6*noise(t*0.12, 3) + 4.0*{L}[0]",
+        "embudo": f"0.75*{L}[0]",
+        "giro": f"0.02 + 0.35*{L}[0]",
+        # E = explode (the sheets fly apart and turn to dust); C = calm; the beat makes it breathe
+        "expandir": f"0.12 + 0.55*{L}[1]",
+        "spray": f"0.18 + 0.7*{L}[1]",
+        "turb": f"(1.15 + 0.25*math.exp(-fract(beat)*4))*(1 - 0.6*{L}[3]) + 0.7*{L}[1]",
+        # slow chaos: the folds curl more and less on their own
+        "plegar": "1.35 + 0.5*noise(t*0.07, 5)",
+        # G = fire flare; R = replay the opening
+        "fuego": f"1.8 + 4.0*{L}[2]",
+        "disparo": "key('r')",
+    }
+    sheet.exprs.update({k: v for k, v in exprs.items() if k not in extra})   # values passed in win (tests)
+    nota = nodo("dat.texto", "controls", -2, 1.2)
+    nota.vals["texto"] = ("LIVE CONTROLS (click the canvas first, then hold the key)\n"
+                          "T  tornado (twist + funnel + spin)\n"
+                          "E  explode into dust\n"
+                          "G  fire flare\n"
+                          "C  calm the smoke\n"
+                          "R  replay the opening\n"
+                          "TAP the BPM in the status bar: the smoke breathes on every beat.\n"
+                          "Edit the expressions on sheet1 to change the amounts.")
     cam = nodo("geo.camara", "cam1", 0, 2.2, modo="orbita", distancia=15.0, elevacion=4.0, azimut=0.0,
                girar=0.0, fov=40.0)
     render1 = nodo("top.render", "render1", 1, 1.5, fondo=[0.0, 0.0, 0.0, 1.0], antialias=True, res_modo="proyecto")
