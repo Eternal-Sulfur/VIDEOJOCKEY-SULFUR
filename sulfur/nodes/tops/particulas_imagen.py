@@ -131,6 +131,7 @@ DIBUJO_VS = "#version 330\n" + """
 uniform sampler2D uPos, uVel, uCampo, uImg, uExpo;
 uniform vec2 uTam; uniform mat4 uMVP;
 uniform float uAspecto, uProf, uSem, uTamPunto, uAlto, uDist, uObturador, uLineas, uEnergia, uCorte, uLejos;
+uniform float uDirecto, uSim, uVaria;
 uniform int uFondo, uColorModo;
 uniform vec3 uTinte;
 out vec4 vCol;
@@ -170,7 +171,7 @@ void main(){
    vec2 ex = textureLod(uExpo, vec2(0.5), 12.0).rg;
    float lm = ex.y > 1e-3 ? ex.x/ex.y : 0.45;                  // the subject's mean luminance: auto exposure
    float alb = smoothstep(0.03, 0.8, l*clamp(0.5/max(lm, 0.02), 0.6, 3.0));
-   col = vec3(0.96, 0.98, 1.0)*(0.08 + 2.3*alb*alb*(1.6 - 0.6*alb))*luz*det;   // bright: whites burn like plaster
+   col = vec3(0.96, 0.98, 1.0)*(0.08 + 2.0*alb*alb*(1.6 - 0.6*alb))*luz*det;   // bright: whites burn like plaster
  }
  else if(uColorModo == 2){                                                     // depth, Kinect-style
    vec3 lejos = vec3(0.0, 0.03, 0.42), medio = vec3(0.0, 0.35, 0.85), cerca = vec3(0.25, 0.95, 1.0);
@@ -188,11 +189,15 @@ void main(){
    a *= 1.0 - smoothstep(0.03, 0.09, g*uProf)*uCorte;
  }
  if(uFondo == 1) a *= smoothstep(0.3, 0.6, m);
- a *= 1.0 - smoothstep(1.2, 3.5, distance(P.xyz, home))*V.w;   // far-gone free grains fade out
+ if(uDirecto < 1.5) a *= 1.0 - smoothstep(1.2, 3.5, distance(P.xyz, home))*V.w;   // far-gone free grains fade out
  vec3 p = P.xyz;
+ // Depth Camera look: attached grains sit exactly on their pixel's depth this frame (no spring lag, no wobble),
+ // like a Kinect point cloud; only freed grains (Dissolve, background Disperse) and Scatter use the simulation
+ if(uDirecto > 1.5) p = home;                      // nothing free: the simulation is not even running
+ else if(uDirecto > 0.5) p = mix(home, P.xyz, clamp(V.w*1.5 + uSim, 0.0, 1.0));
  if(uLineas > 0.5 && (gl_VertexID & 1) == 1) p -= V.xyz*uObturador/30.0;
  vec4 clip = uMVP*vec4(p, 1.0);
- float s = uTamPunto*uDist/max(clip.w, 0.05)*(0.85 + 0.3*h21(vec2(t) + 9.1));  // pixels at the picture's plane, varied
+ float s = uTamPunto*uDist/max(clip.w, 0.05)*(1.0 + uVaria*(h21(vec2(t) + 9.1) - 0.5));  // pixels at the picture's plane (varied in Free look)
  gl_PointSize = max(s, 1.0);
  a *= min(s*s, 1.0);                                           // below 1 px: alpha by area (energy kept)
  gl_Position = clip;
@@ -216,15 +221,24 @@ void main(){
 SALIDA_SRC = """uniform float uGlow; out vec4 fragColor;
 void main(){
  vec4 c = texture(sTD2DInputs[0], vUV.st) + texture(sTD2DInputs[1], vUV.st)*uGlow;
+ // soft shoulder above 0.8: piled-up grains roll off into white instead of clipping into salt-and-pepper
+ vec3 x = max(c.rgb - 0.8, 0.0);
+ c.rgb = min(c.rgb, 0.8) + 0.2*(1.0 - exp(-x/0.2));
  fragColor = TDOutputSwizzle(vec4(c.rgb, clamp(c.a, 0.0, 1.0)));
 }"""
 
 PARAMS_PARTICULAS = [
-    P("cantidad", "int", 400000, "Particles", 20000, 2000000, help="Particles while playing live."),
-    P("exportar", "int", 1000000, "Export Particles", 20000, 4000000,
+    # key "estilo": missing in older projects, so they get the new Depth Camera look too
+    P("estilo", "menu", "kinect", "Look", options=["kinect", "libre"], option_labels=["Depth Camera", "Free"],
+      help="Depth Camera: a clean Kinect-style point cloud: one grain per cell of a straight grid, all the same "
+           "size, sitting exactly on this frame's depth (no lag). Free: organic scattered grains on springs "
+           "(Jitter, Edge Spray and Turbulence apply)."),
+    P("cantidad", "int", 900000, "Particles", 20000, 2000000, help="Particles while playing live."),
+    P("exportar", "int", 2000000, "Export Particles", 20000, 4000000,
       help="Particles while exporting (finer grain, same look)."),
-    P("tamano", "float", 1.0, "Point Size", 0.2, 6,
-      help="In grid cells: 1 = neighbors touch, less = visible gaps, more = blobs. Same look at any count."),
+    P("tamano", "float", 2.5, "Point Size", 0.2, 6,
+      help="In grid cells: 1 = neighbors touch, less = visible gaps, more = soft overlapping splats (smooth, no "
+           "noise: each pixel is the sum of several grains). Same look at any count."),
     P("profundidad", "float", 0.35, "Depth", 0, 2, help="How far the neural depth pushes near things forward."),
     P("modelo", "menu", "auto", "Depth Model", options=["auto", "rapido", "calidad", "ninguno"],
       option_labels=["Auto", "Fast", "Quality", "Off"],
@@ -379,10 +393,20 @@ class ParticulasImagenMixin:
         corre = self._pi_t is None or t != self._pi_t or self._pi_reset
         self._pi_t = t
         fondo_i = ["mantener", "ocultar", "dispersar"].index(self.p("fondo"))
+        kinect = self.p("estilo") == "kinect"
+        # Depth Camera look with nothing set free: every grain is drawn at its home, so the simulation (8 noise
+        # lookups per grain) is skipped; when something is freed again it restarts from the homes
+        quieto = kinect and float(self.p("disolver")) <= 0 and float(self.p("dispersar")) <= 0 and fondo_i != 2
+        if quieto:
+            corre = False
+            self._pi_quieto = True
+        elif getattr(self, "_pi_quieto", False):
+            self._pi_quieto = False
+            self._pi_reset = corre = True
         sem = float(self.p("semilla"))
         comunes = {"uTam": (float(pw), float(ph)), "uAspecto": aspecto, "uProf": prof_k, "uSem": sem,
-                   "uFondo": fondo_i, "uJitter": float(self.p("rejilla")),
-                   "uRelieve": float(self.p("relieve")), "uRocio": float(self.p("rocio"))}
+                   "uFondo": fondo_i, "uJitter": 1.0 if kinect else float(self.p("rejilla")),
+                   "uRelieve": float(self.p("relieve")), "uRocio": 0.0 if kinect else float(self.p("rocio"))}
         if corre:
             dt = min(max(float(getattr(g, "dt", 1 / 30.0) or 1 / 30.0), 1e-3), 1 / 20.0)
             previo, nuevo = self._pi_est[0], self._pi_est[1]
@@ -407,10 +431,17 @@ class ParticulasImagenMixin:
         # Point Size is in grid cells (1 = neighbors touch), so more particles = finer grain, same coverage
         celda = h / float(ph)
         tam_punto = float(self.p("tamano")) * celda
+        if self.p("estilo") == "kinect" and self.p("mezcla_modo") == "aditivo":
+            tam_punto = max(tam_punto, 2.6)      # a splat always spans a few pixels: smooth at any count
         aditivo = self.p("mezcla_modo") == "aditivo"
         px = max(tam_punto, 1.0)
         cobertura = total * 0.785 * px * px / float(w * h)
-        energia = float(self.p("brillo")) * (min(max(1.0 / max(cobertura, 1e-3), 0.5), 1.6) if aditivo else 1.0)
+        if kinect and aditivo:
+            # soft overlapping splats (each covers several pixels, so no pixel depends on one random grain):
+            # the energy follows the real coverage (the splat's mean weight is ~0.45)
+            energia = float(self.p("brillo")) * min(max(0.5 / max(cobertura * 0.45, 1e-3), 0.02), 1.6)
+        else:
+            energia = float(self.p("brillo")) * (min(max(1.0 / max(cobertura, 1e-3), 0.5), 1.6) if aditivo else 1.0)
         if self._pi_prog is None:
             self._pi_prog = ctx.program(vertex_shader=DIBUJO_VS, fragment_shader=DIBUJO_FS)
             self._pi_vao = ctx.vertex_array(self._pi_prog, [])
@@ -431,7 +462,9 @@ class ParticulasImagenMixin:
         u = dict(comunes, uMVP=None, uTamPunto=tam_punto, uAlto=float(h), uDist=dist,
                  uObturador=float(self.p("obturador")), uEnergia=energia, uSolido=0.0 if aditivo else 1.0,
                  uColorModo=["video", "blanco", "profundidad", "tinte"].index(self.p("color")),
-                 uTinte=tuple(self.p("tinte"))[:3], uCorte=float(self.p("corte")), uLejos=float(self.p("lejos")))
+                 uTinte=tuple(self.p("tinte"))[:3], uCorte=(0.6 + 0.4 * float(self.p("corte"))) if kinect else float(self.p("corte")), uLejos=float(self.p("lejos")),
+                 uDirecto=(2.0 if quieto else 1.0) if kinect else 0.0, uSim=min(1.0, float(self.p("dispersar")) * 20.0),
+                 uVaria=0.0 if kinect else 0.3)
         for k, v in u.items():
             if k in pr and v is not None:
                 pr[k].value = v

@@ -91,7 +91,8 @@ def _prohibir_gpu():
 
 
 class _Proceso:
-    """The single inference worker process shared by every Motor (models run one at a time, on one device)."""
+    """An inference worker process. Each Motor has its own, so a slow model (depth, ~100-300 ms) never makes a
+    fast one (the person mask, a few ms) wait behind it: that queue was the effects' latency."""
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -144,12 +145,15 @@ class _Proceso:
         return r[1]
 
 
-PROCESO = _Proceso()
+PROCESOS = []
 
 
 def aviso():
     """A recent worker notice for the node's error line (shown for 10 s), or ''."""
-    return PROCESO.aviso if time.time() - PROCESO.aviso_t < 10.0 else ""
+    for p in PROCESOS:
+        if time.time() - p.aviso_t < 10.0:
+            return p.aviso
+    return ""
 
 
 def registrar(clave, archivo, nombre, url, sha, preparar, terminar):
@@ -184,6 +188,8 @@ class Motor:
         self.estado = ""                # text for the UI while downloading / loading
         self.fallo = {}                 # modelo -> error text (not retried)
         self.ms = {}                    # modelo -> inference time (ms, eased)
+        self.proceso = _Proceso()       # its own worker process (started on the first run)
+        PROCESOS.append(self.proceso)
 
     # ---- models ----
     def _descargar(self, modelo):
@@ -220,7 +226,7 @@ class Motor:
         m = MODELOS[modelo]
         x, extra = m["preparar"](rgb)
         t0 = time.perf_counter()
-        y = PROCESO.correr(ruta, np.ascontiguousarray(x, np.float32))
+        y = self.proceso.correr(ruta, np.ascontiguousarray(x, np.float32))
         ms = (time.perf_counter() - t0) * 1000.0
         if modelo in self.sesiones:      # the first run includes loading the model
             self.ms[modelo] = ms if modelo not in self.ms else self.ms[modelo] * 0.8 + ms * 0.2

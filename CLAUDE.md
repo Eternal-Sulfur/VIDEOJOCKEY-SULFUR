@@ -494,7 +494,8 @@ class Pixelado(ShaderTOP):
   worker thread per node family): live `pedir()`/`tomar()` (the last result is used meanwhile), offline
   `sincrono()` (exports are exact). Models download once (urllib, sha256 checked) to `%APPDATA%/SULFUR/modelos`
   (or `~/.sulfur/modelos`; `SULFUR_MODELOS` overrides it for tests); failures go to `Motor.fallo` and the node
-  falls back (the node's error text says why: `Motor.motivo`). The networks run in ONE separate worker process
+  falls back (the node's error text says why: `Motor.motivo`). The networks run in a separate worker process PER MOTOR (the person mask never waits behind the
+  depth model: that queue was the effects' latency)
   (`engine/trabajador.py`, started by path with python.exe and no window, length-prefixed pickles over stdin/stdout;
   preparing/finishing the arrays stays in SULFUR: `registrar(..., preparar, terminar)`), because DirectML crashed
   inside the NVIDIA D3D driver (nvwgf2umx.dll access violation) on the owner's hybrid laptop and took SULFUR down.
@@ -532,7 +533,13 @@ class Pixelado(ShaderTOP):
   jumps scatter in depth (noisy depth-camera silhouette); Background defaults to Hide (person mask: a crisp
   Kinect-like silhouette); Shape adds (depth - its wide blur) x 2 x Shape (FORMA_SRC, blur at 1/8 res), so the
   subject's own relief survives the frame-wide depth normalization; Far Cut fades what is far by nearness; Jitter 0 = scan rows; Edge Cut drops grains on depth jumps; point sizes vary
-  0.7-1.3 per grain. Paused = frozen; a jump back or a new count restarts. `huella.py` runs both
+  0.7-1.3 per grain. Look (key `estilo`, default Depth Camera, so older projects get it too; the owner's Kinect
+  reference): stratified grid, one size, every grain drawn exactly at this frame's home (no spring lag; the sim pass
+  is skipped while nothing is freed and restarts from the homes when Dissolve/Scatter/Disperse come back), no Edge
+  Spray, Edge Cut at least 0.6 (no stretched sheets between near and far), and soft additive splats of at least
+  2.6 px whose energy follows the real coverage (several grains per pixel: no salt-and-pepper noise); a soft
+  shoulder above 0.8 rolls piled-up grains into white. Free = the older organic springy look.
+  Paused = frozen; a jump back or a new count restarts. `huella.py` runs both
   with Depth Off.
 - **Vision** (`fx.vision`, `nodes/fx/vision.py`): monocular depth through `engine/profundidad.py`
   (`Profundidad`, its `MOTOR` "Depth"): Fast = MiDaS v2.1 small 256 (MIT, 66 MB,
