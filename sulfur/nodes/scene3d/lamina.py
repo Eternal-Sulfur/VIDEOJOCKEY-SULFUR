@@ -151,7 +151,7 @@ uniform int uCapas;
 uniform float uG, uEspesor, uTam, uAltoPx, uT, uSem;
 uniform vec3 uOjo, uAlbedo, uLuzColor, uFuegoColor;
 uniform float uLuzInt, uEspec, uRug, uAmb, uSombraK, uCavidad, uTrans;
-uniform float uFuego, uParches, uParcheEsc, uExpo, uRadio, uAditiva, uAbierto, uSpray, uSprayDist, uTemblor, uCuadro;
+uniform float uFuego, uParches, uParcheEsc, uExpo, uRadio, uAditiva, uAbierto, uSpray, uSprayDist, uTemblor, uCuadro, uBlanco;
 """ + LUZ + """
 out vec3 vColor; out float vPx; out float vA;
 uint pcg(uint v){ uint s = v*747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s)*277803737u;
@@ -228,7 +228,8 @@ void main(){
  float fuego = uFuego*mix(0.05, 1.0, uAbierto);                // the fire shows as the sphere opens
  col += uAlbedo*uFuegoColor*fuego*caida*cara*capa*(0.2 + 0.8*mask);
  col += uFuegoColor*fuego*uParches*mask*mask*mask*caida*2.2*mix(0.35, 1.0, fk);
- vColor = tono(col*uExpo);
+ vec3 ce = col*uExpo;                              // Hot White: the hottest light burns towards white
+ vColor = mix(tono(ce), vec3(acesS(ce.r), acesS(ce.g), acesS(ce.b)), uBlanco);
 }"""
 
 DIBUJO_FS = """#version 330
@@ -327,6 +328,8 @@ class LaminaParticulas(Node):
           help="The fire jumps on every beat of the project tempo (BPM in the status bar)."),
         P("pulso_caida", "float", 5.0, "Pulse Decay", 0.5, 30, page="Fire", help="How fast each pulse fades."),
         P("exposicion", "float", 1.0, "Exposure", 0, 8, page="Fire"),
+        P("blanco", "float", 0.0, "Hot White", 0, 1, page="Fire",
+          help="0 = the fire stays red however bright; 1 = the brightest light burns towards white."),
         P("mezcla", "menu", "opaca", "Blending", options=["opaca", "aditiva"], option_labels=["Opaque", "Additive"],
           page="Fire", help="Opaque: particles hide what is behind them (solid sheets). Additive: they add up."),
     ]
@@ -510,7 +513,8 @@ class LaminaParticulas(Node):
                  uParcheEsc=float(self.p("parche_esc")), uExpo=float(self.p("exposicion")),
                  uRadio=float(self.p("radio")), uAditiva=1.0 if aditiva else 0.0, uAbierto=self._abierto(),
                  uSpray=float(self.p("spray")), uSprayDist=float(self.p("spray_dist")),
-                 uTemblor=float(self.p("temblor")), uCuadro=float(self.graph.frame % 100000))
+                 uTemblor=float(self.p("temblor")), uCuadro=float(self.graph.frame % 100000),
+                 uBlanco=float(self.p("blanco")))
         self._poner(pr, u)
         pr["uV"].write(mat_bytes(rc.view))
         pr["uP"].write(mat_bytes(rc.proj))

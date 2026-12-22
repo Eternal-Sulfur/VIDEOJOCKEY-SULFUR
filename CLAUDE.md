@@ -65,11 +65,11 @@ expanded with `toeexpand`. Findings that drive the roadmap:
   - Projector window: borderless fullscreen per monitor, shared GL context.
   - Offline frame-exact export through ffmpeg (imageio-ffmpeg): H.264, NVENC, H.265,
     ProRes 422/4444, HAP, PNG; any resolution incl. 4K/portrait.
-- 57 nodes:
+- 58 nodes:
   - Generators: Visualizer, Constant, Ramp, Noise, Rectangle, Text, Movie File In (video or image), Webcam,
     Video Bank (up to 8 clips or a folder, all kept open; cuts on the beat / by number keys / by index,
     sequential, random or ping-pong; output stays at the project size).
-  - Filters: Level, Threshold, Key, Crop, Tint, Grain, Transform, Mirror/Kaleido, Blur, Bloom, RGB Delay,
+  - Filters: Level, Threshold, Key, Crop, Tint, Grain, Transform, Mirror/Kaleido, Blur, Bloom, God Rays, RGB Delay,
     Edge, Displace, Blow, Lookup, Reorder (optional 2nd input, like TD), Math (TD Range page + mult/add,
     unclamped). Noise takes an optional input like TD's: its RGB is where each pixel samples the noise;
     it also has Type 2D (about 2x faster, like TD's Perlin 2D), Harmonic Spread (TD's; 6 with Roughness
@@ -396,6 +396,15 @@ class Pixelado(ShaderTOP):
   drifts more than 0.12 s; silent while paused, exporting, or without sounddevice (the channels still work).
   Channels: level, bass, mid, treble, beat (Gain multiplies all but beat). The Particle Sheet demo maps them with
   expressions; Particle Sheet's Vibration (Motion page) jitters every particle each frame in the draw shader.
+  Demo rule for fluid audio-reactive motion (the owner's reference: marekmarekmarek1's "Unsteady core"): the
+  music never moves the shape directly; it drives integrated rates (Speed, Spin) and Lag-smoothed channels
+  (lag2: rise 0.3 s, fall 1.2 s) for twist/swell/turbulence; only the light uses the fast channels, and modestly
+  (strobing flashes looked harsh). Particle Sheet's Hot White (Fire page) mixes the hue-preserving tone map with a
+  per-channel ACES so the hottest light burns towards white.
+- **God Rays** (`top.rayos`, `tops/rayos.py`): screen-space volumetric light scattering. Bright pass at half res
+  (Threshold/Softness; Colored Only weights by saturation so gray highlights don't cast rays), two radial passes
+  towards Light Position (32 steps over Length with Decay, then 32 over Length/16 to fill the gaps, random start
+  per pixel: no bands), added on the full-res input. The Particle Sheet demo puts it right after render1.
 - `P(..., kind "file", save=True)`: the "..." button opens a Save dialog (files to write).
 - **Number sliders** (`parametros.deslizador`): drag changes the value; a click without dragging opens the
   field to type any number (outside the slider range too, nothing clamps it); Enter accepts, Esc cancels.

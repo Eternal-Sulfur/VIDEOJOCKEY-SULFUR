@@ -72,8 +72,8 @@
     "cavidad": 0.8,
     "fuego_color": [
      1.0,
-     0.2,
-     0.035
+     0.09,
+     0.07
     ],
     "fuego": 1.8,
     "parches": 1.2,
@@ -82,20 +82,22 @@
     "pulso": 0.0,
     "pulso_caida": 5.0,
     "exposicion": 1.0,
+    "blanco": 0.0,
     "mezcla": "opaca"
    },
    "exprs": {
-    "remolino": "0.6*noise(t*0.12, 3) + 1.2*op('audio1')['bass'] + 4.0*op('lag1')[0]",
+    "velocidad": "0.04 + 0.22*op('lag2')[0]",
+    "giro": "0.015 + 0.06*op('lag2')[1] + 0.35*op('lag1')[0]",
+    "remolino": "0.6*noise(t*0.12, 3) + 0.8*op('lag2')[1] + 4.0*op('lag1')[0]",
     "embudo": "0.75*op('lag1')[0]",
-    "giro": "0.02 + 0.15*op('audio1')['level'] + 0.35*op('lag1')[0]",
-    "expandir": "0.12 + 0.3*op('audio1')['bass'] + 0.55*op('lag1')[1]",
-    "spray": "0.18 + 0.25*op('audio1')['beat'] + 0.7*op('lag1')[1]",
-    "turb": "(1.0 + 0.5*op('audio1')['bass'])*(1 - 0.6*op('lag1')[3]) + 0.7*op('lag1')[1]",
-    "temblor": "0.1 + 1.5*op('audio1')['bass'] + 1.5*op('audio1')['beat']",
+    "expandir": "0.12 + 0.25*op('lag2')[1] + 0.55*op('lag1')[1]",
+    "spray": "0.18 + 0.15*op('lag2')[4] + 0.7*op('lag1')[1]",
+    "turb": "(0.95 + 0.35*op('lag2')[1])*(1 - 0.6*op('lag1')[3]) + 0.7*op('lag1')[1]",
     "plegar": "1.35 + 0.5*noise(t*0.07, 5)",
-    "fuego": "1.0 + 5.0*op('audio1')['level'] + 3.0*op('audio1')['beat'] + 4.0*op('lag1')[2]",
-    "luz_int": "1.4 + 0.8*op('audio1')['mid']",
-    "exposicion": "0.95 + 0.4*op('audio1')['treble']",
+    "fuego": "0.7 + 2.5*op('lag2')[0] + 1.0*op('audio1')['level'] + 1.2*op('audio1')['beat'] + 4.0*op('lag1')[2]",
+    "blanco": "0.35*op('audio1')['beat']*op('audio1')['level']",
+    "luz_int": "1.2 + 0.6*op('lag2')[2]",
+    "exposicion": "0.95 + 0.3*op('lag2')[3]",
     "disparo": "key('r')"
    },
    "anims": {},
@@ -126,6 +128,24 @@
   },
   {
    "id": 3,
+   "type": "val.lag",
+   "name": "lag2",
+   "pos": [
+    -250.0,
+    -288.0
+   ],
+   "params": {
+    "subida": 0.3,
+    "bajada": 1.2
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    2
+   ]
+  },
+  {
+   "id": 4,
    "type": "val.teclado",
    "name": "keys1",
    "pos": [
@@ -141,7 +161,7 @@
    "inputs": []
   },
   {
-   "id": 4,
+   "id": 5,
    "type": "val.lag",
    "name": "lag1",
    "pos": [
@@ -155,11 +175,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    3
+    4
    ]
   },
   {
-   "id": 5,
+   "id": 6,
    "type": "dat.texto",
    "name": "controls",
    "pos": [
@@ -167,14 +187,14 @@
     288.0
    ],
    "params": {
-    "texto": "AUDIO: load your song in audio1 (File). Bass = twist, swell and vibration;\nloudness and hits = the fire inside; mids = key light; treble = sparkle.\nSpace pauses image and sound together; exports react exactly like the preview.\nLIVE CONTROLS (click the canvas first, then hold the key)\nT  tornado (twist + funnel + spin)\nE  explode into dust\nG  fire flare\nC  calm the smoke\nR  replay the opening (the fire ignites again)\nEdit the expressions on sheet1 to change the amounts."
+    "texto": "AUDIO: load your song in audio1 (File). Loudness = how fast the smoke flows;\nbass = turn, twist and swell (smoothed in lag2); loudness and hits = the core light,\nwhich shines through the smoke (godrays1); mids = key light; treble = sparkle.\nSpace pauses image and sound together; exports react exactly like the preview.\nLIVE CONTROLS (click the canvas first, then hold the key)\nT  tornado (twist + funnel + spin)\nE  explode into dust\nG  fire flare\nC  calm the smoke\nR  replay the opening (the fire ignites again)\nEdit the expressions on sheet1 to change the amounts."
    },
    "exprs": {},
    "anims": {},
    "inputs": []
   },
   {
-   "id": 6,
+   "id": 7,
    "type": "geo.camara",
    "name": "cam1",
    "pos": [
@@ -191,7 +211,7 @@
      0,
      0
     ],
-    "girar": 0.0,
+    "girar": 4.0,
     "fov": 40.0,
     "cerca": 0.05,
     "lejos": 200.0,
@@ -212,12 +232,14 @@
      0.0
     ]
    },
-   "exprs": {},
+   "exprs": {
+    "distancia": "15.0 - 2.0*op('lag2')[0]"
+   },
    "anims": {},
    "inputs": []
   },
   {
-   "id": 7,
+   "id": 8,
    "type": "top.render",
    "name": "render1",
    "pos": [
@@ -254,13 +276,56 @@
     null,
     null,
     null,
-    6,
+    7,
     null,
     null
    ]
   },
   {
-   "id": 8,
+   "id": 9,
+   "type": "top.rayos",
+   "name": "godrays1",
+   "pos": [
+    500.0,
+    144.0
+   ],
+   "params": {
+    "centro": [
+     0.5,
+     0.5
+    ],
+    "umbral": 0.45,
+    "suavidad": 0.3,
+    "saturado": 1.0,
+    "longitud": 0.6,
+    "caida": 0.97,
+    "intensidad": 1.0,
+    "tinte": [
+     1,
+     1,
+     1
+    ],
+    "solo": false,
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {
+    "intensidad": "0.2 + 0.6*op('lag2')[0] + 0.4*op('audio1')['beat']"
+   },
+   "anims": {},
+   "inputs": [
+    8
+   ]
+  },
+  {
+   "id": 10,
    "type": "top.bloom",
    "name": "bloom1",
    "pos": [
@@ -292,11 +357,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    7
+    9
    ]
   },
   {
-   "id": 9,
+   "id": 11,
    "type": "top.grano",
    "name": "grain1",
    "pos": [
@@ -325,11 +390,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    8
+    10
    ]
   },
   {
-   "id": 10,
+   "id": 12,
    "type": "top.nivel",
    "name": "level1",
    "pos": [
@@ -360,11 +425,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    9
+    11
    ]
   },
   {
-   "id": 11,
+   "id": 13,
    "type": "top.null",
    "name": "null1",
    "pos": [
@@ -375,11 +440,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    10
+    12
    ]
   },
   {
-   "id": 12,
+   "id": 14,
    "type": "top.salida",
    "name": "out1",
    "pos": [
@@ -392,11 +457,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    11
+    13
    ]
   },
   {
-   "id": 13,
+   "id": 15,
    "type": "top.grabar",
    "name": "moviefileout1",
    "pos": [
@@ -420,7 +485,7 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    11
+    13
    ]
   }
  ],

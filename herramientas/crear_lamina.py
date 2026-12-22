@@ -39,37 +39,42 @@ def crear(gpu=None, **extra):
                 g.connect(src, n, i)
         return n
 
-    sheet = nodo("geo.lamina", "sheet1", 0, 1, **dict(dict(pulso=0.0), **extra))
-    # ---- the music: load your song in audio1 (File); its channels move the sphere through expressions
-    nodo("val.audio_archivo", "audio1", -2, -1.2)
+    sheet = nodo("geo.lamina", "sheet1", 0, 1, **dict(dict(pulso=0.0, fuego_color=[1.0, 0.09, 0.07]), **extra))
+    # ---- the music: load your song in audio1 (File). lag2 = the same channels smoothed (slow fall), for the
+    # motion; the raw channels (fast) go to the light. Motion never follows the audio directly: the music changes
+    # how FAST the smoke flows and turns (integrated speeds), so it speeds up and calms down without a jump.
+    audio = nodo("val.audio_archivo", "audio1", -2, -1.2)
+    nodo("val.lag", "lag2", -1, -1.2, [audio], subida=0.3, bajada=1.2)
     # ---- live play: keys -> Lag (gestures come and go smoothly) -> expressions on sheet1
     teclas = nodo("val.teclado", "keys1", -2, 0, teclas="t e g c", modo="mantener")
     nodo("val.lag", "lag1", -1, 0, [teclas], subida=0.7, bajada=1.6)
-    L, A = "op('lag1')", "op('audio1')"
+    L, A, S = "op('lag1')", "op('audio1')", "op('lag2')"          # S: 0 level, 1 bass, 2 mid, 3 treble, 4 beat
     exprs = {
-        # it twists on itself with the bass (T = full tornado); Spin is integrated, so it never jumps
-        "remolino": f"0.6*noise(t*0.12, 3) + 1.2*{A}['bass'] + 4.0*{L}[0]",
+        # the folds flow faster when the music is loud, and it turns faster with the bass (both integrated)
+        "velocidad": f"0.04 + 0.22*{S}[0]",
+        "giro": f"0.015 + 0.06*{S}[1] + 0.35*{L}[0]",
+        # it twists on itself and swells outward with the (smoothed) bass; T = full tornado, E = explode
+        "remolino": f"0.6*noise(t*0.12, 3) + 0.8*{S}[1] + 4.0*{L}[0]",
         "embudo": f"0.75*{L}[0]",
-        "giro": f"0.02 + 0.15*{A}['level'] + 0.35*{L}[0]",
-        # and outward: the bass swells it, every hit throws dust out (E = explode)
-        "expandir": f"0.12 + 0.3*{A}['bass'] + 0.55*{L}[1]",
-        "spray": f"0.18 + 0.25*{A}['beat'] + 0.7*{L}[1]",
-        "turb": f"(1.0 + 0.5*{A}['bass'])*(1 - 0.6*{L}[3]) + 0.7*{L}[1]",
-        # the particles vibrate with the bass and the hits
-        "temblor": f"0.1 + 1.5*{A}['bass'] + 1.5*{A}['beat']",
+        "expandir": f"0.12 + 0.25*{S}[1] + 0.55*{L}[1]",
+        "spray": f"0.18 + 0.15*{S}[4] + 0.7*{L}[1]",
+        "turb": f"(0.95 + 0.35*{S}[1])*(1 - 0.6*{L}[3]) + 0.7*{L}[1]",
         # slow chaos: the folds curl more and less on their own
         "plegar": "1.35 + 0.5*noise(t*0.07, 5)",
-        # the fire inside follows the loudness and flashes on the hits (G = flare); the key light follows the
-        # mids and the treble adds sparkle. The fire still ignites with the opening (R = replay it)
-        "fuego": f"1.0 + 5.0*{A}['level'] + 3.0*{A}['beat'] + 4.0*{L}[2]",
-        "luz_int": f"1.4 + 0.8*{A}['mid']",
-        "exposicion": f"0.95 + 0.4*{A}['treble']",
+        # the light: the core breathes with the (smoothed) loudness and glows a bit more on every hit, burning white
+        # only on loud hits
+        # (G = flare); mids light the smoke, treble adds sparkle. The fire still ignites with the opening (R)
+        "fuego": f"0.7 + 2.5*{S}[0] + 1.0*{A}['level'] + 1.2*{A}['beat'] + 4.0*{L}[2]",
+        "blanco": f"0.35*{A}['beat']*{A}['level']",
+        "luz_int": f"1.2 + 0.6*{S}[2]",
+        "exposicion": f"0.95 + 0.3*{S}[3]",
         "disparo": "key('r')",
     }
     sheet.exprs.update({k: v for k, v in exprs.items() if k not in extra})   # values passed in win (tests)
     nota = nodo("dat.texto", "controls", -2, 1.2)
-    nota.vals["texto"] = ("AUDIO: load your song in audio1 (File). Bass = twist, swell and vibration;\n"
-                          "loudness and hits = the fire inside; mids = key light; treble = sparkle.\n"
+    nota.vals["texto"] = ("AUDIO: load your song in audio1 (File). Loudness = how fast the smoke flows;\n"
+                          "bass = turn, twist and swell (smoothed in lag2); loudness and hits = the core light,\n"
+                          "which shines through the smoke (godrays1); mids = key light; treble = sparkle.\n"
                           "Space pauses image and sound together; exports react exactly like the preview.\n"
                           "LIVE CONTROLS (click the canvas first, then hold the key)\n"
                           "T  tornado (twist + funnel + spin)\n"
@@ -80,10 +85,15 @@ def crear(gpu=None, **extra):
                           "Edit the expressions on sheet1 to change the amounts.")
     cam = nodo("geo.camara", "cam1", 0, 2.2, modo="orbita", distancia=15.0, elevacion=4.0, azimut=0.0,
                girar=0.0, fov=40.0)
+    cam.vals["girar"] = 4.0                                             # slow orbit
+    cam.exprs["distancia"] = f"15.0 - 2.0*{S}[0]"                       # pushes in with the music
     render1 = nodo("top.render", "render1", 1, 1.5, fondo=[0.0, 0.0, 0.0, 1.0], antialias=True, res_modo="proyecto")
     g.connect(sheet, render1, 0)
     g.connect(cam, render1, 4)
-    bloom1 = nodo("top.bloom", "bloom1", 2, 1.5, [render1], umbral=0.45, suavidad=0.35, intensidad=0.7, tamano=7)
+    rayos = nodo("top.rayos", "godrays1", 2, 0.6, [render1], umbral=0.45, suavidad=0.3, saturado=1.0, longitud=0.6,
+                  caida=0.97)
+    rayos.exprs["intensidad"] = f"0.2 + 0.6*{S}[0] + 0.4*{A}['beat']"
+    bloom1 = nodo("top.bloom", "bloom1", 2, 1.5, [rayos], umbral=0.45, suavidad=0.35, intensidad=0.7, tamano=7)
     grain1 = nodo("top.grano", "grain1", 3, 1.5, [bloom1], cantidad=0.05, tamano=1.0, respuesta=0.8)
     level1 = nodo("top.nivel", "level1", 4, 1.5, [grain1], orden="td")
     null1 = nodo("top.null", "null1", 5, 1.5, [level1])
