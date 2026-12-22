@@ -39,7 +39,7 @@ def crear(gpu=None, **extra):
                 g.connect(src, n, i)
         return n
 
-    sheet = nodo("geo.lamina", "sheet1", 0, 1, **dict(dict(pulso=0.0, fuego_color=[1.0, 0.09, 0.07], modo_mov="fluido", esponja=0.45,
+    sheet = nodo("geo.lamina", "sheet1", 0, 1, **dict(dict(pulso=0.0, fuego_color=[1.0, 0.09, 0.07], modo_mov="fluido", esponja=0.45, eje_vaga=1.0,
                                                             esponja_dist=0.1),
                                                        **extra))
     # ---- the music: load your song in audio1 (File). lag2 = the same channels smoothed (slow fall), for the
@@ -64,6 +64,11 @@ def crear(gpu=None, **extra):
         # and it TURNS: the whole smoke tumbles faster the louder it is (the axis wanders), the inside whirls
         # more than the outside with the bass, and every hit flicks it around; streaks show the speed
         "rotacion": f"0.05 + 0.7*{S}[0]",
+        # in every direction: the axis drifts faster on loud parts and strong hits throw it to a new axis
+        "eje_vel": f"0.08 + 0.5*{S}[0]",
+        "eje_salto": f"{A}['beat']*{A}['level']",
+        # and now and then it stretches out (or squashes) along a drifting direction, more with the bass
+        "estirar": f"(0.9*{S}[1] + 0.6*{A}['beat']*{A}['level'])*max(0.0, noise(t*0.25, 9) + 0.3)",
         "vortice": f"3.5*{S}[1]",
         "obturador": "0.8",
         "velocidad": f"0.03 + 0.1*{S}[0]",

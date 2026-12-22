@@ -374,6 +374,10 @@ class Pixelado(ShaderTOP):
   that axis, more inside than outside (Vortex radians); the advected smoke follows with inertia, so it tumbles
   and trails. Motion Blur (shutter): the solid pass draws GL_LINES, 2 vertices per particle, the tail at
   pos - velocity x shutter / 30 (velocity read bilinearly from the fluid state); the veil stays points.
+  Axis Speed / Axis Jump: the axis eases (0.35 s) toward a noise target whose phase is integrated; a rising edge
+  of Axis Jump (strong hits) shifts the noise by the jump count, so it throws the turn into a new direction and
+  exports repeat. Stretch / Stretch Drift: a volume-keeping matrix (k along a drifting direction, 1/sqrt(k)
+  across) applied to the home after the rotation (uEstira x uRot x home).
   The reference for turning + streaks: zoon_works' "While testing new motion blur".
   Fluff / Fluff Size: the last Fluff x n particles (index >= uNSolido) are a veil around the sheets (gaussian
   depth, fainter further out), drawn in a second pass as soft additive gaussian blobs 3x bigger, depth-tested

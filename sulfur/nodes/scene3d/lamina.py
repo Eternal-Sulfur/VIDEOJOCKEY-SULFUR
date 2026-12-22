@@ -92,7 +92,7 @@ FLUIDO_FS = """#version 330
 in vec3 vUV;
 uniform sampler2D uPosF, uVelF, uCasa;
 uniform float uDt, uFlujo, uFlujoEsc, uFlujoT, uInercia, uRegreso, uRadio, uReset, uEmpuje, uEmpujeGiro, uVortice;
-uniform mat3 uRot;
+uniform mat3 uRot, uEstira;
 uniform vec3 uEje;
 layout(location = 0) out vec4 oP;
 layout(location = 1) out vec4 oV;
@@ -107,7 +107,7 @@ void main(){
  vec4 H = texelFetch(uCasa, px, 0);            // where the classic (noise) surface would be now
  // the whole shape tumbles (an accumulated rotation whose axis wanders) and the inside turns more than the
  // outside around that axis (a vortex): the smoke follows with inertia, so the outer parts trail and smear
- H.xyz = uRot*H.xyz;
+ H.xyz = uEstira*(uRot*H.xyz);
  if(uVortice != 0.0){
    vec3 ax = uEje;
    float al = dot(H.xyz, ax);
@@ -387,6 +387,15 @@ class LaminaParticulas(Node):
           help="Turns per second of the whole smoke (it tumbles; the smoke trails behind with its inertia)."),
         P("eje_vaga", "float", 0.6, "Axis Wander", 0, 1, page="Motion", enable_if=("modo_mov", ["fluido"]),
           help="0 = it turns around the vertical; 1 = the axis drifts freely, so it tumbles in every direction."),
+        P("eje_vel", "float", 0.1, "Axis Speed", 0, 3, page="Motion", enable_if=("modo_mov", ["fluido"]),
+          help="How fast the rotation axis drifts to other directions."),
+        P("eje_salto", "float", 0.0, "Axis Jump", 0, 1, page="Motion", enable_if=("modo_mov", ["fluido"]),
+          help="Each time this goes above 0.5 the rotation picks a new random axis (it eases there). Drive it "
+               "with strong hits, e.g. op('audio1')['beat']*op('audio1')['level']."),
+        P("estirar", "float", 0.0, "Stretch", -0.85, 3, page="Motion", enable_if=("modo_mov", ["fluido"]),
+          help="Stretches the smoke along a drifting direction (negative = squashes it), keeping its volume."),
+        P("estirar_vel", "float", 0.15, "Stretch Drift", 0, 3, page="Motion", enable_if=("modo_mov", ["fluido"]),
+          help="How fast the stretch direction changes."),
         P("vortice", "float", 0.0, "Vortex", -12, 12, page="Motion", enable_if=("modo_mov", ["fluido"]),
           help="The inside turns more than the outside around the rotation axis (radians): a whirl."),
         P("obturador", "float", 0.0, "Motion Blur", 0, 3, page="Motion", enable_if=("modo_mov", ["fluido"]),
@@ -451,6 +460,10 @@ class LaminaParticulas(Node):
         self._dt_fl = 0.0
         self._rot = np.eye(3)         # accumulated tumble of the fluid shape
         self._eje = np.array([0.0, 1.0, 0.0])
+        self._estira = np.eye(3)
+        self._fase_eje = 0.0
+        self._salto_eje = 0
+        self._salto_previo = 0.0
         self._fases, self._t_previo = {}, None
         self._disparo_previo = 0.0   # Speed and Spin are integrated so moving them live never jumps
         self.mesh, self.mesh_version = None, 0     # it has no triangle mesh (the Particles node checks this)
@@ -584,15 +597,30 @@ class LaminaParticulas(Node):
         self._sombra(G, K)
 
     def _girar(self, dt):
-        """Tumble: rotate the accumulated orientation around an axis that wanders slowly (turns/s = Rotation)."""
+        """Tumble: rotate the accumulated orientation around an axis that wanders (Axis Speed) and jumps to a new
+        random direction on Axis Jump, easing there in ~0.35 s; plus a volume-keeping Stretch along a direction
+        that wanders too. Everything here is a few numbers on the CPU; the GPU applies them to the home."""
         if self._fl_reset:
             self._rot = np.eye(3)
-        t = float(self.graph.t) * 0.11
+            self._eje = np.array([0.0, 1.0, 0.0])
+            self._fase_eje = 0.0
+            self._salto_eje = 0
         sem = int(self.p("semilla"))
-        ax = np.array([_ruido1d(t, 301 + sem), 1.2 + _ruido1d(t * 0.7, 302 + sem), _ruido1d(t * 0.9, 303 + sem)])
-        ax /= max(np.linalg.norm(ax), 1e-6)
+        # Axis Jump: a rising edge picks a new random axis (seeded by the jump count, so exports repeat)
+        v = float(self.p("eje_salto"))
+        if v >= 0.5 and self._salto_previo < 0.5:
+            self._salto_eje += 1
+        self._salto_previo = v
+        self._fase_eje += dt * float(self.p("eje_vel"))
+        t = self._fase_eje + self._salto_eje * 17.31
+        obj = np.array([_ruido1d(t, 301 + sem), _ruido1d(t * 0.83 + 5.0, 302 + sem),
+                        _ruido1d(t * 0.91 + 9.0, 303 + sem)])
+        obj /= max(np.linalg.norm(obj), 1e-6)
         mezcla = float(self.p("eje_vaga"))       # 0 = always around the vertical, 1 = the axis wanders freely
-        ax = np.array([0.0, 1.0, 0.0]) * (1 - mezcla) + ax * mezcla
+        obj = np.array([0.0, 1.0, 0.0]) * (1 - mezcla) + obj * mezcla
+        obj /= max(np.linalg.norm(obj), 1e-6)
+        k = 1.0 - math.exp(-dt / 0.35) if dt > 0 else 0.0
+        ax = self._eje + (obj - self._eje) * k
         ax /= max(np.linalg.norm(ax), 1e-6)
         self._eje = ax
         ang = 2 * math.pi * float(self.p("rotacion")) * dt
@@ -604,6 +632,14 @@ class LaminaParticulas(Node):
             self._rot = R @ self._rot
             u, _, vt = np.linalg.svd(self._rot)      # keep it a pure rotation over time
             self._rot = u @ vt
+        # Stretch: k along a wandering direction, 1/sqrt(k) across it (volume stays the same)
+        e = max(-0.85, float(self.p("estirar")))
+        te = float(self.graph.t) * float(self.p("estirar_vel"))
+        d = np.array([_ruido1d(te, 311 + sem), _ruido1d(te * 0.87 + 3.0, 312 + sem),
+                      _ruido1d(te * 0.79 + 7.0, 313 + sem)])
+        d /= max(np.linalg.norm(d), 1e-6)
+        kk = 1.0 + e
+        self._estira = np.eye(3) / math.sqrt(kk) + (kk - 1.0 / math.sqrt(kk)) * np.outer(d, d)
 
     def _fluir(self):
         """Advect the sheet's points through the flow (ping-pong): the particles then read this surface."""
@@ -628,7 +664,8 @@ class LaminaParticulas(Node):
             "uReset": 1.0 if self._fl_reset else 0.0,
             "uEmpuje": float(self.p("empuje")) * abierto, "uEmpujeGiro": float(self.p("empuje_giro")) * abierto,
             "uVortice": float(self.p("vortice")) * abierto, "uEje": tuple(float(x) for x in self._eje),
-            "uRot": tuple(float(x) for x in self._rot.T.ravel())})
+            "uRot": tuple(float(x) for x in self._rot.T.ravel()),
+            "uEstira": tuple(float(x) for x in self._estira.T.ravel())})
         fbos[b].use()
         self._gpu().quad(self._p_fl).render(moderngl.TRIANGLE_STRIP)
         self._fl_cur = b
