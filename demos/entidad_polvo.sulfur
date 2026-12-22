@@ -1,0 +1,508 @@
+{
+ "app": "SULFUR",
+ "version": 1,
+ "res": [
+  1080,
+  1920
+ ],
+ "fps": 60,
+ "bpm": 100.0,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "geo.geometria",
+   "name": "geo1",
+   "pos": [
+    -250.0,
+    96.0
+   ],
+   "params": {
+    "fuente": "maniquí de pie",
+    "archivo": "",
+    "normalizar": true,
+    "tamano": 2.0,
+    "trasladar": [
+     0,
+     0,
+     0
+    ],
+    "rotar": [
+     0,
+     0,
+     0
+    ],
+    "escala": 1.0,
+    "girar": [
+     0,
+     0,
+     0
+    ],
+    "modo": "oculto",
+    "color": [
+     0.8,
+     0.8,
+     0.85,
+     1.0
+    ],
+    "emisivo": 0.0,
+    "especular": 0.4,
+    "brillo": 32.0,
+    "tam_punto": 2.0
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 2,
+   "type": "top.texto",
+   "name": "text1",
+   "pos": [
+    -250.0,
+    384.0
+   ],
+   "params": {
+    "texto": "SULFUR",
+    "fuente": "",
+    "tamano": 330.0,
+    "color": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "fondo": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "posicion": [
+     0.5,
+     0.5
+    ],
+    "alinear": "centro",
+    "interlineado": 1.1,
+    "res_modo": "personalizada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    null
+   ]
+  },
+  {
+   "id": 3,
+   "type": "geo.entidad",
+   "name": "entity1",
+   "pos": [
+    0.0,
+    240.0
+   ],
+   "params": {
+    "particulas": 1000000,
+    "particulas_export": 3000000,
+    "forma": 1,
+    "teclas_forma": "1 2 3 4 5",
+    "radio": 2.0,
+    "capas": 3,
+    "separacion": 0.12,
+    "espesor": 0.06,
+    "spray": 0.12,
+    "tam": 0.013,
+    "semilla": 0.0,
+    "renacer": 0.0,
+    "repetir": null,
+    "iman": 1.0,
+    "amortiguar": 0.3,
+    "caos": 0.6,
+    "caos_esc": 1.2,
+    "caos_vel": 0.25,
+    "remolinos": 1.0,
+    "remolino_num": 5,
+    "remolino_tam": 0.6,
+    "viaje": 0.7,
+    "vida": 0.6,
+    "giro": 0.0,
+    "vel_max": 8.0,
+    "explotar": 0.0,
+    "explotar_btn": null,
+    "explosion": 2.5,
+    "suspension": 0.45,
+    "regreso": 1.8,
+    "iman_extra": 0.0,
+    "dispersar": 0.0,
+    "turb": 1.0,
+    "frecuencia": 0.42,
+    "velocidad": 0.06,
+    "plegar": 1.35,
+    "octavas": 2,
+    "detalle": "384",
+    "umbral": 0.2,
+    "img_tam": 1.2,
+    "relieve": 0.25,
+    "img_prof": 0.12,
+    "albedo": [
+     0.5,
+     0.48,
+     0.47
+    ],
+    "luz": [
+     0.25,
+     1.0,
+     0.45
+    ],
+    "luz_int": 1.6,
+    "luz_color": [
+     1.0,
+     0.96,
+     0.9
+    ],
+    "especular": 0.5,
+    "rugosidad": 0.32,
+    "trans": 0.25,
+    "ambiente": 0.03,
+    "sombra": 1.2,
+    "cavidad": 0.8,
+    "fuego_color": [
+     1.0,
+     0.2,
+     0.035
+    ],
+    "fuego": 1.8,
+    "parches": 1.2,
+    "parche_esc": 0.75,
+    "brasas": 1.0,
+    "parpadeo": 0.35,
+    "pulso": 0.8,
+    "pulso_caida": 5.0,
+    "exposicion": 1.0,
+    "mezcla": "opaca"
+   },
+   "exprs": {
+    "iman_extra": "op('lag1')[0]",
+    "dispersar": "op('lag1')[1]",
+    "remolinos": "1.0 + 4.0*op('lag1')[2]",
+    "fuego": "1.8 + 4.0*op('lag1')[3]",
+    "caos": "0.6*(1 - 0.8*op('lag1')[4])",
+    "vida": "0.6*(1 - op('lag1')[4])",
+    "explotar": "key('e')",
+    "renacer": "key('r')"
+   },
+   "anims": {},
+   "inputs": [
+    1,
+    2
+   ]
+  },
+  {
+   "id": 4,
+   "type": "val.teclado",
+   "name": "keys1",
+   "pos": [
+    -500.0,
+    -144.0
+   ],
+   "params": {
+    "teclas": "m s t g c",
+    "modo": "mantener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 5,
+   "type": "val.lag",
+   "name": "lag1",
+   "pos": [
+    -250.0,
+    -144.0
+   ],
+   "params": {
+    "subida": 0.25,
+    "bajada": 0.8
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    4
+   ]
+  },
+  {
+   "id": 6,
+   "type": "dat.texto",
+   "name": "controls",
+   "pos": [
+    -500.0,
+    144.0
+   ],
+   "params": {
+    "texto": "LIVE CONTROLS (click the canvas first)\n1-5  shape: sphere, smoke, torus, mesh (geo1), image (text1)\nE    explode (the magnet brings it back)\nR    born again from the center\nM    hold: magnet, pulls together hard\nS    hold: scatter, lets go\nT    hold: the inner swirls go wild\nG    hold: fire flare\nC    hold: calm\nLife (Life page) makes it act on its own on the beat: TAP the BPM in the status bar.\nChange geo1 to your own .glb/.obj (e.g. an angel) or text1 to any image."
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 7,
+   "type": "geo.camara",
+   "name": "cam1",
+   "pos": [
+    0.0,
+    528.0
+   ],
+   "params": {
+    "modo": "orbita",
+    "distancia": 15.0,
+    "azimut": 0.0,
+    "elevacion": 4.0,
+    "objetivo": [
+     0,
+     0,
+     0
+    ],
+    "girar": 0.0,
+    "fov": 40.0,
+    "cerca": 0.05,
+    "lejos": 200.0,
+    "fov_eje": "vertical",
+    "t": [
+     0.0,
+     0.0,
+     5.0
+    ],
+    "r": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "pivote": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 8,
+   "type": "top.render",
+   "name": "render1",
+   "pos": [
+    250.0,
+    360.0
+   ],
+   "params": {
+    "fondo": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "ambiente": [
+     0.15,
+     0.15,
+     0.18
+    ],
+    "antialias": true,
+    "res_modo": "proyecto",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    3,
+    null,
+    null,
+    null,
+    7,
+    null,
+    null
+   ]
+  },
+  {
+   "id": 9,
+   "type": "top.bloom",
+   "name": "bloom1",
+   "pos": [
+    500.0,
+    360.0
+   ],
+   "params": {
+    "umbral": 0.45,
+    "suavidad": 0.35,
+    "intensidad": 0.7,
+    "tamano": 7,
+    "difusion": 1.0,
+    "tinte": [
+     1,
+     1,
+     1
+    ],
+    "solo_bloom": false,
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    8
+   ]
+  },
+  {
+   "id": 10,
+   "type": "top.grano",
+   "name": "grain1",
+   "pos": [
+    750.0,
+    360.0
+   ],
+   "params": {
+    "cantidad": 0.05,
+    "tamano": 1.0,
+    "color": false,
+    "velocidad": 24.0,
+    "respuesta": 0.8,
+    "polvo": 0.0,
+    "parpadeo": 0.0,
+    "semilla": 0.0,
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    9
+   ]
+  },
+  {
+   "id": 11,
+   "type": "top.nivel",
+   "name": "level1",
+   "pos": [
+    1000.0,
+    360.0
+   ],
+   "params": {
+    "brillo": 1.0,
+    "contraste": 1.0,
+    "gamma": 1.0,
+    "saturacion": 1.0,
+    "tono": 0.0,
+    "negro": 0.0,
+    "blanco": 1.0,
+    "invertir": false,
+    "opacidad": 1.0,
+    "orden": "td",
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    10
+   ]
+  },
+  {
+   "id": 12,
+   "type": "top.null",
+   "name": "null1",
+   "pos": [
+    1250.0,
+    360.0
+   ],
+   "params": {},
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    11
+   ]
+  },
+  {
+   "id": 13,
+   "type": "top.salida",
+   "name": "out1",
+   "pos": [
+    1500.0,
+    288.0
+   ],
+   "params": {
+    "pantalla": 1
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    12
+   ]
+  },
+  {
+   "id": 14,
+   "type": "top.grabar",
+   "name": "moviefileout1",
+   "pos": [
+    1500.0,
+    528.0
+   ],
+   "params": {
+    "archivo": "",
+    "formato": "h264",
+    "resolucion": "2160x3840",
+    "res": [
+     3840,
+     2160
+    ],
+    "fps": 60.0,
+    "duracion": 20.0,
+    "desde_cero": true,
+    "renderizar": null,
+    "grabar": false
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    12
+   ]
+  }
+ ],
+ "fx": [],
+ "fx_fuente": null
+}
