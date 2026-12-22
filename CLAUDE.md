@@ -523,10 +523,12 @@ class Pixelado(ShaderTOP):
   swirl), Scatter outward, background Disperse. Draw: standalone program, `gl_VertexID` -> texel, color from the
   input at the home uv every frame, perspective size (1 px min, alpha by area), soft sprites additive (energy
   ~ 1/coverage, clamped 0.5-1.6) or Solid (depth-tested discs, own depth renderbuffer); Motion Blur = GL_LINES
-  along the velocity; camera orbits the picture (Orbit/Tilt/Sway/Zoom; zoom 1 fills the frame); Glow = quarter-
-  res blur added. The field also carries luma (b) and luma high-pass (a). Color: White (default; the owner's Kinect
+  along the velocity; camera orbits the picture (Orbit/Tilt/Sway/Zoom; zoom 1 fills the frame); Bloom (key `bloom`, was
+  `glow`; default 0, crisp like the owner's reference) = quarter-res blur added. The field also carries luma (b) and luma high-pass (a). Color: White (default; the owner's Kinect
   reference: white grains lit by normals from depth + luma detail) / Video / Depth (deep blue far -> cyan near) /
-  Tint. White grains are also darkened/brightened by the luma detail (eyes, brows, lips stay readable). Relief = luma detail pushed into depth (a face is not a smooth "balloon/bag"); Edge Spray = grains on depth
+  Tint. White = bright plaster: the picture's own luminance, auto-exposed by the subject's mean (mask-weighted, averaged by the
+  mipmaps of a 64x32 texture, no read back), x a key light on normals from the depth (compressed gradient, so
+  silhouettes don't emboss) x the luma detail (eyes, brows, lips stay readable). Relief = luma detail pushed into depth (a face is not a smooth "balloon/bag"); Edge Spray = grains on depth
   jumps scatter in depth (noisy depth-camera silhouette); Background defaults to Hide (person mask: a crisp
   Kinect-like silhouette); Shape adds (depth - its wide blur) x 2 x Shape (FORMA_SRC, blur at 1/8 res), so the
   subject's own relief survives the frame-wide depth normalization; Far Cut fades what is far by nearness; Jitter 0 = scan rows; Edge Cut drops grains on depth jumps; point sizes vary
@@ -548,9 +550,9 @@ class Pixelado(ShaderTOP):
   font (spot temperature, range 16-40 °C). Night vision: tube gain x ABC (mean of the small copy, eased),
   the output reads the input at FULL resolution (the half-res signal only gives depth and glow; reading it made faces
   blurry), red-heavy IR response (skin bright and smooth), IR lamp = falloff by nearness (background sinks into
-  murk), 4-key phosphor ramp (green-black -> deep green -> mint -> near white, or a cool gray for White) instead
-  of a flat neon tint (the owner's references), depth fog, scintillation, halos plus a wide soft bloom of the whole picture (the owner's
-  "mist"), tube contrast around 0.42 and a 1-exp(-1.6 L) shoulder (no flat blown green), ABC aims at 0.3, phosphor;
+  murk), 4-key phosphor ramp (green-black -> deep green -> vivid P43 green -> pale green-white, or a cool gray for White;
+  the owner asked for a livelier green) instead of a flat neon tint, depth fog, scintillation; halos/mist only with
+  Bloom (key `bloom`, default 0: the owner wanted every effect crisp; the old key `brillo` is ignored on load), tube contrast around 0.42 and a 1-exp(-1.6 L) shoulder (no flat blown green), ABC aims at 0.3, phosphor;
   no honeycomb (its sin pattern aliased into diagonal stripes); Tube defaults to None (soft vignette; the owner found the circle ugly). X-ray: thickness =
   blurred subject mask, depth-edge rim. Invert (all modes) is a negative that keeps the effect: night vision
   inverts the intensity inside the phosphor color, thermal swaps the palette (HUD bar too), X-ray and the depth

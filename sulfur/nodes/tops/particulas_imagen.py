@@ -52,6 +52,10 @@ void main(){
  fragColor = vec4(n, m, l, l - media);
 }"""
 
+# exposure: the subject's luminance (field b x mask g) and its area, averaged by the mipmaps (no read back)
+EXPO_SRC = """out vec4 fragColor;
+void main(){ vec4 c = texture(sTD2DInputs[0], vUV.st); fragColor = vec4(c.b*c.g, c.g, 0.0, 1.0); }"""
+
 COMUN = """
 // integer hash (PCG) on the float's bits: the usual fract(sin(...)) hash loses precision on real GPUs with big
 // arguments (pixel coordinates x 300) and draws diagonal stripes; this one is exact everywhere
@@ -124,7 +128,7 @@ void main(){
 }"""
 
 DIBUJO_VS = "#version 330\n" + """
-uniform sampler2D uPos, uVel, uCampo, uImg;
+uniform sampler2D uPos, uVel, uCampo, uImg, uExpo;
 uniform vec2 uTam; uniform mat4 uMVP;
 uniform float uAspecto, uProf, uSem, uTamPunto, uAlto, uDist, uObturador, uLineas, uEnergia, uCorte, uLejos;
 uniform int uFondo, uColorModo;
@@ -144,18 +148,29 @@ void main(){
  float a = c.a;
  float l = dot(col, vec3(0.299, 0.587, 0.114));
  float n = texture(uCampo, uv).r;
- if(uColorModo == 1){                                                          // white, lit by its relief
-   vec2 e = 1.5/vec2(textureSize(uCampo, 0));
+ if(uColorModo == 1){                                                          // white plaster, lit by its relief
+   // normals from the depth (and a little from the luminance detail), taken over a few texels so they are smooth;
+   // a strong key light from the upper left and little ambient: the shading carves the face like a statue
+   vec2 e = 2.5/vec2(textureSize(uCampo, 0));
    vec4 cx1 = texture(uCampo, uv + vec2(e.x, 0.0)), cx0 = texture(uCampo, uv - vec2(e.x, 0.0));
    vec4 cy1 = texture(uCampo, uv + vec2(0.0, e.y)), cy0 = texture(uCampo, uv - vec2(0.0, e.y));
-   float dx = (cx1.r - cx0.r)*uProf*6.0 + (cx1.b - cx0.b)*uRelieve*3.0;
-   float dy = (cy1.r - cy0.r)*uProf*6.0 + (cy1.b - cy0.b)*uRelieve*3.0;
-   vec3 nrm = normalize(vec3(-dx, -dy, 1.0));
-   float luz = 0.4 + 0.8*max(dot(nrm, normalize(vec3(-0.4, 0.5, 0.75))), 0.0);
-   // features (eyes, brows, nostrils, lips) are darker than the skin around them: the field's luminance detail
-   // darkens/brightens each grain, so a face keeps its features even where the depth is smooth
-   float det = clamp(1.0 + texture(uCampo, uv).a*(2.0 + 6.0*uRelieve), 0.15, 1.8);
-   col = vec3(0.9, 0.95, 1.0)*(0.2 + 1.1*pow(l, 0.9))*luz*det;
+   // a face's relief is a few hundredths of the depth range: a strong gain shows it, and the gradient is
+   // compressed so the depth jumps at the silhouette don't turn into bright embossed rims
+   vec2 gr = vec2(cx1.r - cx0.r, cy1.r - cy0.r)*uProf*55.0 + vec2(cx1.b - cx0.b, cy1.b - cy0.b)*uRelieve*3.0;
+   gr /= 1.0 + 0.6*length(gr);
+   vec3 nrm = normalize(vec3(-gr, 1.0));
+   float dif = max(dot(nrm, normalize(vec3(-0.45, 0.55, 0.7))), 0.0);
+   float relleno = max(dot(nrm, normalize(vec3(0.6, -0.1, 0.8))), 0.0);
+   float luz = 0.45 + 0.7*dif + 0.15*relleno;
+   // features (eyes, brows, nostrils, lips) are darker than the skin around them: the luminance detail darkens or
+   // brightens each grain, so a face keeps them where the depth is smooth; the albedo is mostly white
+   float det = clamp(1.0 + texture(uCampo, uv).a*(1.5 + 5.0*uRelieve), 0.2, 1.6);
+   // the picture's own light does most of the modelling (a lit face is darker at its sides, under the brows and
+   // the nose), stretched so skin goes white like plaster and the shadows go deep
+   vec2 ex = textureLod(uExpo, vec2(0.5), 12.0).rg;
+   float lm = ex.y > 1e-3 ? ex.x/ex.y : 0.45;                  // the subject's mean luminance: auto exposure
+   float alb = smoothstep(0.03, 0.8, l*clamp(0.5/max(lm, 0.02), 0.6, 3.0));
+   col = vec3(0.96, 0.98, 1.0)*(0.08 + 2.3*alb*alb*(1.6 - 0.6*alb))*luz*det;   // bright: whites burn like plaster
  }
  else if(uColorModo == 2){                                                     // depth, Kinect-style
    vec3 lejos = vec3(0.0, 0.03, 0.42), medio = vec3(0.0, 0.35, 0.85), cerca = vec3(0.25, 0.95, 1.0);
@@ -177,7 +192,7 @@ void main(){
  vec3 p = P.xyz;
  if(uLineas > 0.5 && (gl_VertexID & 1) == 1) p -= V.xyz*uObturador/30.0;
  vec4 clip = uMVP*vec4(p, 1.0);
- float s = uTamPunto*uDist/max(clip.w, 0.05)*(0.7 + 0.6*h21(vec2(t) + 9.1));  // pixels at the picture's plane, varied
+ float s = uTamPunto*uDist/max(clip.w, 0.05)*(0.85 + 0.3*h21(vec2(t) + 9.1));  // pixels at the picture's plane, varied
  gl_PointSize = max(s, 1.0);
  a *= min(s*s, 1.0);                                           // below 1 px: alpha by area (energy kept)
  gl_Position = clip;
@@ -205,10 +220,10 @@ void main(){
 }"""
 
 PARAMS_PARTICULAS = [
-    P("cantidad", "int", 250000, "Particles", 20000, 2000000, help="Particles while playing live."),
+    P("cantidad", "int", 400000, "Particles", 20000, 2000000, help="Particles while playing live."),
     P("exportar", "int", 1000000, "Export Particles", 20000, 4000000,
       help="Particles while exporting (finer grain, same look)."),
-    P("tamano", "float", 1.2, "Point Size", 0.2, 6,
+    P("tamano", "float", 1.0, "Point Size", 0.2, 6,
       help="In grid cells: 1 = neighbors touch, less = visible gaps, more = blobs. Same look at any count."),
     P("profundidad", "float", 0.35, "Depth", 0, 2, help="How far the neural depth pushes near things forward."),
     P("modelo", "menu", "auto", "Depth Model", options=["auto", "rapido", "calidad", "ninguno"],
@@ -227,7 +242,7 @@ PARAMS_PARTICULAS = [
     P("balanceo", "float", 0.25, "Sway", 0, 1, help="A slow automatic camera drift, so the depth reads."),
     P("zoom", "float", 1.0, "Zoom", 0.3, 4),
     P("obturador", "float", 0.0, "Motion Blur", 0, 1, help="Streaks along the motion."),
-    P("glow", "float", 0.6, "Glow", 0, 1),
+    P("bloom", "float", 0.0, "Bloom", 0, 1),   # key was "glow" (0.6): crisp by default, old projects too
     P("forma", "float", 1.0, "Shape", 0, 3,
       help="Brings out the subject's own depth (nose, chin, shoulders) over the depth of the whole frame."),
     P("relieve", "float", 0.5, "Relief", 0, 2,
@@ -250,7 +265,7 @@ PARAMS_PARTICULAS = [
     P("semilla", "float", 0.0, "Seed", 0, 100),
 ]
 KNOBS_PARTICULAS = ["tamano", "profundidad", "disolver", "dispersar", "turbulencia", "regreso", "orbita",
-                    "inclinar", "balanceo", "zoom", "obturador", "glow", "brillo", "forma", "relieve", "rocio", "lejos", "rejilla", "corte",
+                    "inclinar", "balanceo", "zoom", "obturador", "bloom", "brillo", "forma", "relieve", "rocio", "lejos", "rejilla", "corte",
                     "cantidad"]
 
 
@@ -403,7 +418,13 @@ class ParticulasImagenMixin:
         ren, ren_fbo = self._pi_render((w, h))
         ren_fbo.use()
         ren_fbo.clear(0, 0, 0, 0, depth=1.0)
-        for i, (nombre, tex) in enumerate((("uPos", pos), ("uVel", vel), ("uCampo", campo), ("uImg", src))):
+        expo, expo_fbo = self._pi_buf("_pi_expo", (64, 32), "f2")
+        gpu.run(gpu.program(EXPO_SRC), expo_fbo, [campo])
+        expo.build_mipmaps()
+        expo.filter = (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR)
+        ren_fbo.use()
+        for i, (nombre, tex) in enumerate((("uPos", pos), ("uVel", vel), ("uCampo", campo), ("uImg", src),
+                                           ("uExpo", expo))):
             tex.use(i)
             if nombre in pr:
                 pr[nombre].value = i
@@ -433,7 +454,7 @@ class ParticulasImagenMixin:
         ctx.disable(moderngl.BLEND | moderngl.DEPTH_TEST)
         ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
 
-        glow = float(self.p("glow"))
+        glow = float(self.p("bloom"))
         brillo_tex = gpu.black
         if glow > 0:
             cuarto = (max(1, w // 4), max(1, h // 4))

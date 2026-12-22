@@ -196,7 +196,7 @@ void main(){
    float lir = dot(ci, vec3(0.55, 0.35, 0.10));
    float caida = mix(1.0, 0.2 + 0.95*pow(clamp(s.b, 0.0, 1.0), 1.6), uIR);
    float L = lir*uGanancia*uABC*caida;
-   L = mix(L, g.r, 0.12);                                          // a touch of soft focus, like real optics
+   L = mix(L, g.r, 0.12*uBrillo);                                  // soft focus, only with Bloom
    L += g.g*uBrillo*1.1 + g.r*uBrillo*0.22;                        // halos on highlights + a soft mist
    L += hp*uDetalle*0.6;
    L = mix(L, 0.06*uGanancia, uNiebla*(1.0 - clamp(s.b, 0.0, 1.0))*0.8);   // the far distance sinks into murk
@@ -207,8 +207,9 @@ void main(){
    L = 1.0 - exp(-L*1.4);                                           // soft shoulder: highlights bloom, never clip
    // phosphor as a 4-key ramp (dark green-black -> deep green -> mint -> almost white), not a flat neon tint
    vec3 k0, k1, k2, k3;
-   if(uFosforo == 0){ k0 = vec3(0.004, 0.016, 0.008); k1 = vec3(0.07, 0.18, 0.09); k2 = vec3(0.40, 0.60, 0.42);
-                      k3 = vec3(0.86, 0.97, 0.86); }
+   // vivid P43 green (the owner: "more alive"), white only at the very top
+   if(uFosforo == 0){ k0 = vec3(0.0, 0.025, 0.004); k1 = vec3(0.02, 0.26, 0.04); k2 = vec3(0.20, 0.86, 0.18);
+                      k3 = vec3(0.72, 1.0, 0.60); }
    else { k0 = vec3(0.008, 0.010, 0.014); k1 = vec3(0.15, 0.17, 0.21); k2 = vec3(0.58, 0.62, 0.68);
           k3 = vec3(0.95, 0.97, 1.0); }
    c = L < 0.33 ? mix(k0, k1, L/0.33) : (L < 0.7 ? mix(k1, k2, (L - 0.33)/0.37) : mix(k2, k3, (L - 0.7)/0.3));
@@ -262,7 +263,7 @@ class Vision(FXBase):
             "translucent, thicker inside, with depth edges. Depth Map shows the estimated depth (white = near). "
             "Depth Model Auto uses Quality, or Fast live if the computer is too slow for it; exports always use "
             "Quality, frame by frame.")
-    KNOBS = ["profundidad", "ganancia", "contraste", "detalle", "brillo", "ruido", "resolucion", "calor_piel",
+    KNOBS = ["profundidad", "ganancia", "contraste", "detalle", "bloom", "ruido", "resolucion", "calor_piel",
              "iluminador", "niebla", "piel_blanca", "suave_prof", "mezcla"]
     PARAMS = [
         P("modo", "menu", "termica", "Mode", options=["termica", "nocturna", "rayosx", "profundidad"],
@@ -288,8 +289,9 @@ class Vision(FXBase):
         P("ganancia", "float", 1.0, "Gain", 0, 4, help="Exposure / tube gain."),
         P("contraste", "float", 1.2, "Contrast", 0.2, 3),
         P("detalle", "float", 0.35, "Detail", 0, 1, help="Visible-light edges laid into the image."),
-        P("brillo", "float", 0.6, "Bloom", 0, 1, help="Halos around hot or bright things, and in night vision a soft "
-          "mist over the whole picture."),
+        # key "bloom" (was "brillo", default 0.6): the owner wanted the effects crisp, so old projects lose it too
+        P("bloom", "float", 0.0, "Bloom", 0, 1, help="Halos around hot or bright things, and in night vision a soft "
+          "mist over the whole picture. Off by default: the effects stay crisp."),
         P("ruido", "float", 0.4, "Noise", 0, 1, help="Sensor noise, scintillation and grain."),
         P("resolucion", "float", 0.35, "Sensor Res", 0, 1, help="Thermal: lower sensor resolution as it grows."),
         P("calor_piel", "float", 0.7, "Skin Heat", 0, 1, help="Thermal: faces and hands glow hotter."),
@@ -370,7 +372,7 @@ class Vision(FXBase):
             "uInvertir": 1 if self.p("invertir") else 0, "uPielBlanca": float(self.p("piel_blanca")),
             "uProf": float(self.p("profundidad")), "uGanancia": float(self.p("ganancia")),
             "uContraste": float(self.p("contraste")), "uDetalle": float(self.p("detalle")),
-            "uBrillo": float(self.p("brillo")), "uRuido": float(self.p("ruido")),
+            "uBrillo": float(self.p("bloom")), "uRuido": float(self.p("ruido")),
             "uResol": float(self.p("resolucion")), "uNiebla": float(self.p("niebla")),
             "uFrame": float(int(round(g.t * 60.0)) % 100000), "uTmin": 16.0, "uTmax": 40.0,
             "uIR": float(self.p("iluminador")), "uABC": self._abc})
