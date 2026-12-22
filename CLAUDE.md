@@ -132,9 +132,15 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   It is inserted right after one node: screen 1's Out by default, or any Null/Out/TOP chosen in the bar's
   Input menu or with node right-click > "Send to Master FX" (that node shows a yellow "FX" tag). Everything
   that reads that node (Out, projector, Export, Movie File Out, the viewer and thumbnails) gets the processed
-  image. First effect: **Glitchcore** (`fx.glitchcore`), made only from the image's own colors (the owner
-  asked for no palette on top, no rainbow, no blocks): Crush + per-channel Levels, Color, vertical Melt
-  drips, Data Lines, Edge Split (RGB fringes), Slices, Scatter; Rate in Hz or synced to BPM.
+  image. First effect: **Glitchcore** (`fx.glitchcore`), rebuilt after the owner's reference (mikke.edit's VFX for
+  kato_0444's "estrellas en tu cara"): Neon Edges (Sobel at Edge Width on 2x2-averaged samples, colored with the
+  brightest neighbor's pure hue; gray edges take a rainbow hue from their direction; Iridescence turns the hue)
+  over a dimmed Interior, with a quarter-res Glow; real datamosh (`Mosh`: block matching of quarter-res luminance
+  gives one motion vector per Block Size block, plus a curl-noise Swirl with per-block shards; the state moves
+  by whole pixels so it never blurs; blocks refresh with probability (1 - Mosh)^1.6, all of them on a keyframe:
+  Keyframes chance per Rate step, or the Keyframe button); Echo ghosts, Chroma split, Streaks, Emboss, Color and
+  Punch on the incoming frame; a hue-preserving clip keeps overbright neon colored. Paused = the mosh holds; a
+  timeline jump back restarts it. Old projects' Glitchcore values load into the keys that still exist.
   Second effect: **Portal** (`fx.portal`), the owner's M4GICO rig (thunder video -> soft inverted Threshold ->
   luminance-difference Composite -> Displace of a Feedback with offset (0,1) and Extend stretch -> inverted
   Level 0.921 -> Difference with a soft Threshold; Lookup + gamma 0.8; all 8-bit) in two passes with its
