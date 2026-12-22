@@ -35,6 +35,7 @@
     "octavas": 2,
     "remolino": 0.0,
     "giro": 0.0,
+    "temblor": 0.0,
     "embudo": 0.0,
     "intro_dur": 4.0,
     "intro_ini": 0.0,
@@ -78,20 +79,23 @@
     "parches": 1.2,
     "parche_esc": 0.75,
     "parpadeo": 0.35,
-    "pulso": 0.8,
+    "pulso": 0.0,
     "pulso_caida": 5.0,
     "exposicion": 1.0,
     "mezcla": "opaca"
    },
    "exprs": {
-    "remolino": "0.6*noise(t*0.12, 3) + 4.0*op('lag1')[0]",
+    "remolino": "0.6*noise(t*0.12, 3) + 1.2*op('audio1')['bass'] + 4.0*op('lag1')[0]",
     "embudo": "0.75*op('lag1')[0]",
-    "giro": "0.02 + 0.35*op('lag1')[0]",
-    "expandir": "0.12 + 0.55*op('lag1')[1]",
-    "spray": "0.18 + 0.7*op('lag1')[1]",
-    "turb": "(1.15 + 0.25*math.exp(-fract(beat)*4))*(1 - 0.6*op('lag1')[3]) + 0.7*op('lag1')[1]",
+    "giro": "0.02 + 0.15*op('audio1')['level'] + 0.35*op('lag1')[0]",
+    "expandir": "0.12 + 0.3*op('audio1')['bass'] + 0.55*op('lag1')[1]",
+    "spray": "0.18 + 0.25*op('audio1')['beat'] + 0.7*op('lag1')[1]",
+    "turb": "(1.0 + 0.5*op('audio1')['bass'])*(1 - 0.6*op('lag1')[3]) + 0.7*op('lag1')[1]",
+    "temblor": "0.1 + 1.5*op('audio1')['bass'] + 1.5*op('audio1')['beat']",
     "plegar": "1.35 + 0.5*noise(t*0.07, 5)",
-    "fuego": "1.8 + 4.0*op('lag1')[2]",
+    "fuego": "1.0 + 5.0*op('audio1')['level'] + 3.0*op('audio1')['beat'] + 4.0*op('lag1')[2]",
+    "luz_int": "1.4 + 0.8*op('audio1')['mid']",
+    "exposicion": "0.95 + 0.4*op('audio1')['treble']",
     "disparo": "key('r')"
    },
    "anims": {},
@@ -99,6 +103,29 @@
   },
   {
    "id": 2,
+   "type": "val.audio_archivo",
+   "name": "audio1",
+   "pos": [
+    -500.0,
+    -288.0
+   ],
+   "params": {
+    "archivo": "",
+    "sonar": true,
+    "volumen": 1.0,
+    "inicio": 0.0,
+    "bucle": true,
+    "ganancia": 1.0,
+    "ataque": 0.02,
+    "caida": 0.18,
+    "umbral_beat": 1.6
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 3,
    "type": "val.teclado",
    "name": "keys1",
    "pos": [
@@ -114,7 +141,7 @@
    "inputs": []
   },
   {
-   "id": 3,
+   "id": 4,
    "type": "val.lag",
    "name": "lag1",
    "pos": [
@@ -128,11 +155,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    2
+    3
    ]
   },
   {
-   "id": 4,
+   "id": 5,
    "type": "dat.texto",
    "name": "controls",
    "pos": [
@@ -140,14 +167,14 @@
     288.0
    ],
    "params": {
-    "texto": "LIVE CONTROLS (click the canvas first, then hold the key)\nT  tornado (twist + funnel + spin)\nE  explode into dust\nG  fire flare\nC  calm the smoke\nR  replay the opening\nTAP the BPM in the status bar: the smoke breathes on every beat.\nEdit the expressions on sheet1 to change the amounts."
+    "texto": "AUDIO: load your song in audio1 (File). Bass = twist, swell and vibration;\nloudness and hits = the fire inside; mids = key light; treble = sparkle.\nSpace pauses image and sound together; exports react exactly like the preview.\nLIVE CONTROLS (click the canvas first, then hold the key)\nT  tornado (twist + funnel + spin)\nE  explode into dust\nG  fire flare\nC  calm the smoke\nR  replay the opening (the fire ignites again)\nEdit the expressions on sheet1 to change the amounts."
    },
    "exprs": {},
    "anims": {},
    "inputs": []
   },
   {
-   "id": 5,
+   "id": 6,
    "type": "geo.camara",
    "name": "cam1",
    "pos": [
@@ -190,7 +217,7 @@
    "inputs": []
   },
   {
-   "id": 6,
+   "id": 7,
    "type": "top.render",
    "name": "render1",
    "pos": [
@@ -227,13 +254,13 @@
     null,
     null,
     null,
-    5,
+    6,
     null,
     null
    ]
   },
   {
-   "id": 7,
+   "id": 8,
    "type": "top.bloom",
    "name": "bloom1",
    "pos": [
@@ -265,11 +292,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    6
+    7
    ]
   },
   {
-   "id": 8,
+   "id": 9,
    "type": "top.grano",
    "name": "grain1",
    "pos": [
@@ -298,11 +325,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    7
+    8
    ]
   },
   {
-   "id": 9,
+   "id": 10,
    "type": "top.nivel",
    "name": "level1",
    "pos": [
@@ -333,11 +360,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    8
+    9
    ]
   },
   {
-   "id": 10,
+   "id": 11,
    "type": "top.null",
    "name": "null1",
    "pos": [
@@ -348,11 +375,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    9
+    10
    ]
   },
   {
-   "id": 11,
+   "id": 12,
    "type": "top.salida",
    "name": "out1",
    "pos": [
@@ -365,11 +392,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    10
+    11
    ]
   },
   {
-   "id": 12,
+   "id": 13,
    "type": "top.grabar",
    "name": "moviefileout1",
    "pos": [
@@ -393,7 +420,7 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    10
+    11
    ]
   }
  ],

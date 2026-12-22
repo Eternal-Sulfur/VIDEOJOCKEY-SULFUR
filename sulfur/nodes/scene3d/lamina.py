@@ -151,7 +151,7 @@ uniform int uCapas;
 uniform float uG, uEspesor, uTam, uAltoPx, uT, uSem;
 uniform vec3 uOjo, uAlbedo, uLuzColor, uFuegoColor;
 uniform float uLuzInt, uEspec, uRug, uAmb, uSombraK, uCavidad, uTrans;
-uniform float uFuego, uParches, uParcheEsc, uExpo, uRadio, uAditiva, uAbierto, uSpray, uSprayDist;
+uniform float uFuego, uParches, uParcheEsc, uExpo, uRadio, uAditiva, uAbierto, uSpray, uSprayDist, uTemblor, uCuadro;
 """ + LUZ + """
 out vec3 vColor; out float vPx; out float vA;
 uint pcg(uint v){ uint s = v*747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s)*277803737u;
@@ -184,6 +184,9 @@ void main(){
    float e = rnd(i, 5u);
    pos += n*sign(h)*e*e*uSprayDist + (vec3(rnd(i, 6u), rnd(i, 7u), rnd(i, 8u)) - 0.5)*e*uSprayDist*0.6;
  }
+ if(uTemblor > 0.0)                                  // vibration: a new tiny random offset every frame
+   pos += (vec3(rnd(i, 80u + uint(uCuadro)*3u), rnd(i, 81u + uint(uCuadro)*3u), rnd(i, 82u + uint(uCuadro)*3u)) - 0.5)
+          *uTemblor*uRadio*0.04*(0.3 + 0.7*rnd(i, 79u));
  vec4 vp = uV*vec4(pos, 1.0);
  float z = max(-vp.z, 1e-3);
  float diam = uTam*uP[1][1]*uAltoPx*0.5/z;
@@ -285,6 +288,8 @@ class LaminaParticulas(Node):
           help="Tornado: twists the shape around the vertical axis, more the higher it goes."),
         P("giro", "float", 0.0, "Spin", -2, 2, page="Motion",
           help="Turns per second around the vertical axis (negative = the other way). Changes smoothly live."),
+        P("temblor", "float", 0.0, "Vibration", 0, 5, page="Motion",
+          help="Every particle shakes a little every frame (drive it with an Audio File In's bass)."),
         P("embudo", "float", 0.0, "Funnel", 0, 1, page="Motion",
           help="Pulls the sphere into a funnel: narrow at the bottom, wide and tall at the top."),
         # ---- Opening
@@ -504,7 +509,8 @@ class LaminaParticulas(Node):
                  uTrans=float(self.p("trans")), uFuego=self._fuego(), uParches=float(self.p("parches")),
                  uParcheEsc=float(self.p("parche_esc")), uExpo=float(self.p("exposicion")),
                  uRadio=float(self.p("radio")), uAditiva=1.0 if aditiva else 0.0, uAbierto=self._abierto(),
-                 uSpray=float(self.p("spray")), uSprayDist=float(self.p("spray_dist")))
+                 uSpray=float(self.p("spray")), uSprayDist=float(self.p("spray_dist")),
+                 uTemblor=float(self.p("temblor")), uCuadro=float(self.graph.frame % 100000))
         self._poner(pr, u)
         pr["uV"].write(mat_bytes(rc.view))
         pr["uP"].write(mat_bytes(rc.proj))
