@@ -39,35 +39,44 @@ def crear(gpu=None, **extra):
                 g.connect(src, n, i)
         return n
 
-    sheet = nodo("geo.lamina", "sheet1", 0, 1, **extra)
+    sheet = nodo("geo.lamina", "sheet1", 0, 1, **dict(dict(pulso=0.0), **extra))
+    # ---- the music: load your song in audio1 (File); its channels move the sphere through expressions
+    nodo("val.audio_archivo", "audio1", -2, -1.2)
     # ---- live play: keys -> Lag (gestures come and go smoothly) -> expressions on sheet1
     teclas = nodo("val.teclado", "keys1", -2, 0, teclas="t e g c", modo="mantener")
     nodo("val.lag", "lag1", -1, 0, [teclas], subida=0.7, bajada=1.6)
-    L = "op('lag1')"
+    L, A = "op('lag1')", "op('audio1')"
     exprs = {
-        # T = tornado (twist + funnel + spin; Spin is integrated, so it speeds up and slows down smoothly)
-        "remolino": f"0.6*noise(t*0.12, 3) + 4.0*{L}[0]",
+        # it twists on itself with the bass (T = full tornado); Spin is integrated, so it never jumps
+        "remolino": f"0.6*noise(t*0.12, 3) + 1.2*{A}['bass'] + 4.0*{L}[0]",
         "embudo": f"0.75*{L}[0]",
-        "giro": f"0.02 + 0.35*{L}[0]",
-        # E = explode (the sheets fly apart and turn to dust); C = calm; the beat makes it breathe
-        "expandir": f"0.12 + 0.55*{L}[1]",
-        "spray": f"0.18 + 0.7*{L}[1]",
-        "turb": f"(1.15 + 0.25*math.exp(-fract(beat)*4))*(1 - 0.6*{L}[3]) + 0.7*{L}[1]",
+        "giro": f"0.02 + 0.15*{A}['level'] + 0.35*{L}[0]",
+        # and outward: the bass swells it, every hit throws dust out (E = explode)
+        "expandir": f"0.12 + 0.3*{A}['bass'] + 0.55*{L}[1]",
+        "spray": f"0.18 + 0.25*{A}['beat'] + 0.7*{L}[1]",
+        "turb": f"(1.0 + 0.5*{A}['bass'])*(1 - 0.6*{L}[3]) + 0.7*{L}[1]",
+        # the particles vibrate with the bass and the hits
+        "temblor": f"0.1 + 1.5*{A}['bass'] + 1.5*{A}['beat']",
         # slow chaos: the folds curl more and less on their own
         "plegar": "1.35 + 0.5*noise(t*0.07, 5)",
-        # G = fire flare; R = replay the opening
-        "fuego": f"1.8 + 4.0*{L}[2]",
+        # the fire inside follows the loudness and flashes on the hits (G = flare); the key light follows the
+        # mids and the treble adds sparkle. The fire still ignites with the opening (R = replay it)
+        "fuego": f"1.0 + 5.0*{A}['level'] + 3.0*{A}['beat'] + 4.0*{L}[2]",
+        "luz_int": f"1.4 + 0.8*{A}['mid']",
+        "exposicion": f"0.95 + 0.4*{A}['treble']",
         "disparo": "key('r')",
     }
     sheet.exprs.update({k: v for k, v in exprs.items() if k not in extra})   # values passed in win (tests)
     nota = nodo("dat.texto", "controls", -2, 1.2)
-    nota.vals["texto"] = ("LIVE CONTROLS (click the canvas first, then hold the key)\n"
+    nota.vals["texto"] = ("AUDIO: load your song in audio1 (File). Bass = twist, swell and vibration;\n"
+                          "loudness and hits = the fire inside; mids = key light; treble = sparkle.\n"
+                          "Space pauses image and sound together; exports react exactly like the preview.\n"
+                          "LIVE CONTROLS (click the canvas first, then hold the key)\n"
                           "T  tornado (twist + funnel + spin)\n"
                           "E  explode into dust\n"
                           "G  fire flare\n"
                           "C  calm the smoke\n"
-                          "R  replay the opening\n"
-                          "TAP the BPM in the status bar: the smoke breathes on every beat.\n"
+                          "R  replay the opening (the fire ignites again)\n"
                           "Edit the expressions on sheet1 to change the amounts.")
     cam = nodo("geo.camara", "cam1", 0, 2.2, modo="orbita", distancia=15.0, elevacion=4.0, azimut=0.0,
                girar=0.0, fov=40.0)

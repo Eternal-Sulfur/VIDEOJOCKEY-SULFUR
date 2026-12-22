@@ -65,7 +65,7 @@ expanded with `toeexpand`. Findings that drive the roadmap:
   - Projector window: borderless fullscreen per monitor, shared GL context.
   - Offline frame-exact export through ffmpeg (imageio-ffmpeg): H.264, NVENC, H.265,
     ProRes 422/4444, HAP, PNG; any resolution incl. 4K/portrait.
-- 56 nodes:
+- 57 nodes:
   - Generators: Visualizer, Constant, Ramp, Noise, Rectangle, Text, Movie File In (video or image), Webcam,
     Video Bank (up to 8 clips or a folder, all kept open; cuts on the beat / by number keys / by index,
     sequential, random or ping-pong; output stays at the project size).
@@ -87,7 +87,8 @@ expanded with `toeexpand`. Findings that drive the roadmap:
     curl noise, "break away" zone, curved strand trails from a position-history atlas,
     additive/ink/normal blending).
   - Values (CHOP-like): Constant, LFO, Noise, Math, Time/BPM, Count, Speed, Lag, Limit,
-    Keyboard In, Gamepad In (TD Joystick channel names: xaxis…slider1/2, b1..b16), Analyze.
+    Keyboard In, Gamepad In (TD Joystick channel names: xaxis…slider1/2, b1..b16), Analyze,
+    Audio File In (see below).
   - Data: Text DAT, Table DAT.
   - Code: GLSL (TD header: vUV, sTD2DInputs, uTD2DInfos, uTDOutputInfo, TDOutputSwizzle,
     TDSimplexNoise…; uTime auto; u1–u4 uniforms; code can come from a Text DAT).
@@ -136,7 +137,8 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
 - "Show" view (Resolume-like): layers with opacity and blend mode, clip grid per layer (videos,
   generators or saved node networks), transitions, per-layer and master effects.
 - Live control: MIDI learn on any parameter, OSC in, assignable keyboard shortcuts.
-- **Audio node:** device in and file in, with bass/mid/treble, beat, envelope and BPM detection.
+- **Audio node:** started: **Audio File In** (`val.audio_archivo`, see conventions). Still to do: device in
+  (mic/line, Windows loopback), BPM detection, muxing the song into exports.
   Wire it into the Visualizer (replace `AudioFalso`; feed a real waveform texture).
 
 **Phase 3: tracking and heavy effects** (zone: Andrés; these go in the left arrow panel)
@@ -166,7 +168,7 @@ python herramientas/crear_logo.py           # regenerate the logo, loading scree
 python herramientas/crear_dementor.py       # regenerate demos/dementor.sulfur (the owner's Dementor.toe point cloud, 1920x1080)
 python herramientas/crear_cosmic.py         # regenerate demos/cosmic_particles.sulfur (the owner's Cosmic Particles.toe, 4K-ready)
 python herramientas/crear_esfera_pop.py     # regenerate demos/esfera_pop.sulfur (dust sphere moved by a lookup texture, like zoon_works' "POP Test"; 2M particles)
-python herramientas/crear_lamina.py         # regenerate demos/lamina_fuego.sulfur (Particle Sheet: smoke sphere with fire, like incrprl.dsgn's "primary fear"; 1080x1920)
+python herramientas/crear_lamina.py         # regenerate demos/lamina_fuego.sulfur (Particle Sheet: smoke sphere with fire, like incrprl.dsgn's "primary fear"; 1080x1920; audio-reactive through audio1)
 python herramientas/crear_entidad.py        # regenerate demos/entidad_polvo.sulfur (Dust Entity live rig: keys 1-6 shapes, E/R/M/S/T/G/C/W)
 ```
 
@@ -384,6 +386,16 @@ class Pixelado(ShaderTOP):
   restarts the simulation (birth from the center). Shape Keys (default 1-6) set Shape from `graph.keys_pressed`.
   Movie File In resolves a relative path that doesn't exist under the current folder against SULFUR's own
   folder (the demo's logo1 uses `sulfur/assets/logo.png`).
+- **Audio File In** (`val.audio_archivo`, `values/audio_archivo.py`): decodes the whole file (any audio, or a
+  video's sound) with imageio-ffmpeg to 44.1 kHz stereo float in a background thread (`esperar_carga()` blocks,
+  for tests), analyses it once at 100 fps (Hann 2048 FFT: level = RMS, bass 20-150 Hz, mid 150-2000, treble 2-12k,
+  each normalized to its own 97th percentile; onsets = rise of 0.7 bass + 0.3 level) and keeps a table smoothed
+  with Attack/Release plus a beat envelope (onset over Threshold x local mean, min 0.18 s apart, 80 ms decay).
+  `cook` reads the table at `graph.t - Start At` (Loop wraps), so offline exports react exactly like the preview.
+  Sound: a sounddevice OutputStream (requirements.txt) whose callback follows the timeline and resyncs when it
+  drifts more than 0.12 s; silent while paused, exporting, or without sounddevice (the channels still work).
+  Channels: level, bass, mid, treble, beat (Gain multiplies all but beat). The Particle Sheet demo maps them with
+  expressions; Particle Sheet's Vibration (Motion page) jitters every particle each frame in the draw shader.
 - `P(..., kind "file", save=True)`: the "..." button opens a Save dialog (files to write).
 - **Number sliders** (`parametros.deslizador`): drag changes the value; a click without dragging opens the
   field to type any number (outside the slider range too, nothing clamps it); Enter accepts, Esc cancels.
