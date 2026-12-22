@@ -309,7 +309,8 @@ class EditorMixin:
                 imgui.text(f"{k}: {v: .3f}")
         elif n.OUT == GEO:
             m = getattr(n, "mesh", None)
-            imgui.text_disabled(f"{len(m.vertices)} vertices" if m is not None else "no mesh")
+            info = getattr(n, "texto_info", None)     # a GEO without a mesh (Particle Sheet) says what it draws
+            imgui.text_disabled(info() if info else f"{len(m.vertices)} vertices" if m is not None else "no mesh")
         elif n.OUT == PRT:
             imgui.text_disabled(f"{getattr(n, 'n', 0):,} particles")
         elif n.OUT == DAT:
