@@ -13,7 +13,10 @@ it.
 GLSL helpers used by those nodes live here too (joint bilateral upsampling, temporal blend, blur).
 """
 import hashlib
+import importlib
 import os
+import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -21,6 +24,43 @@ import urllib.request
 import numpy as np
 
 MODELOS = {}
+_INSTALAR = threading.Lock()
+_intento_instalar = [False]
+
+
+def importar_onnxruntime(motor=None):
+    """onnxruntime, installed into SULFUR's own Python the first time it is missing (pip, no window), so the
+    neural nodes work even if INSTALL.bat was not run again after updating."""
+    try:
+        import onnxruntime
+        return onnxruntime
+    except ImportError:
+        pass
+    with _INSTALAR:
+        try:
+            import onnxruntime
+            return onnxruntime
+        except ImportError:
+            pass
+        paquete = "onnxruntime-directml" if sys.platform == "win32" else "onnxruntime"
+        if getattr(sys, "frozen", False) or _intento_instalar[0]:
+            raise RuntimeError(f"{paquete} is not installed: run INSTALL.bat and restart SULFUR")
+        _intento_instalar[0] = True
+        if motor is not None:
+            motor.estado = f"{motor.tema}: installing {paquete} (first time only, about a minute)..."
+        exe = sys.executable
+        if os.path.basename(exe).lower() == "pythonw.exe":
+            consola = os.path.join(os.path.dirname(exe), "python.exe")
+            exe = consola if os.path.exists(consola) else exe
+        r = subprocess.run([exe, "-m", "pip", "install", "--disable-pip-version-check", paquete],
+                           capture_output=True, text=True,
+                           creationflags=0x08000000 if sys.platform == "win32" else 0)   # no console window
+        if r.returncode != 0:
+            ultima = (r.stderr or r.stdout or "").strip().splitlines()[-1:] or ["pip failed"]
+            raise RuntimeError(f"could not install {paquete} ({ultima[0][:120]}): run INSTALL.bat")
+        importlib.invalidate_caches()
+        import onnxruntime
+        return onnxruntime
 
 
 def registrar(clave, archivo, nombre, url, sha, correr):
@@ -84,7 +124,7 @@ class Motor:
         s = self.sesiones.get(modelo)
         if s is not None:
             return s
-        import onnxruntime as ort
+        ort = importar_onnxruntime(self)
         ruta = self._descargar(modelo)
         self.estado = f"{self.tema}: loading the {MODELOS[modelo]['nombre']} model..."
         so = ort.SessionOptions()
@@ -113,6 +153,10 @@ class Motor:
         return y
 
     # ---- background ----
+    def motivo(self, modelo):
+        """Why a model is not available (short text for the node), or ''."""
+        return self.fallo.get(modelo, "")
+
     def libre(self):
         return self.pedido is None
 

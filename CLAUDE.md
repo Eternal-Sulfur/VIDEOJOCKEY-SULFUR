@@ -491,7 +491,9 @@ class Pixelado(ShaderTOP):
   worker thread per node family): live `pedir()`/`tomar()` (the last result is used meanwhile), offline
   `sincrono()` (exports are exact). Models download once (urllib, sha256 checked) to `%APPDATA%/SULFUR/modelos`
   (or `~/.sulfur/modelos`; `SULFUR_MODELOS` overrides it for tests); failures go to `Motor.fallo` and the node
-  falls back. Download/loading progress shows as the node's error text. Shared GLSL: `COPIA_SRC` (model-size
+  falls back (the node's error text says why: `Motor.motivo`). If onnxruntime is missing (INSTALL.bat not run after
+  updating), `importar_onnxruntime` pip-installs it once into SULFUR's own Python (python.exe next to pythonw,
+  no window). Download/loading progress shows as the node's error text. Shared GLSL: `COPIA_SRC` (model-size
   8-bit copy to read back with `leer_rgb`), `JBU_SRC` (joint bilateral upsampling, `uNitidez`),
   `TEMPORAL_SRC` (eases flicker, takes big changes at once), `DESENFOQUE_SRC`; `subir_mapa` uploads a map.
 - **Remove Background** (`top.quitar_fondo`, `tops/quitar_fondo.py`): person segmentation, Fast = PP-HumanSeg

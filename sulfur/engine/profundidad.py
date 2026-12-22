@@ -138,6 +138,10 @@ class Profundidad:
                     if MOTOR.pedir(id(self), modelo, neuronal.leer_rgb(guia)):
                         self.t_pedido = g.t
         n.error = MOTOR.estado or None
+        if modelo is None and eleccion != "ninguno" and not n.error:
+            motivo = MOTOR.motivo("calidad") or MOTOR.motivo("rapido")
+            if motivo:                  # still works with the rough depth, but say why
+                n.error = ("Depth (rough, no model): " + motivo)[:160]
         baja = self.baja
         if modelo is None or baja is None:
             falsa, falsa_fbo = self._buf("_falsa", tam, "f2")

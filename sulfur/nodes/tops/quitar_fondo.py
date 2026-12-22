@@ -109,7 +109,8 @@ class Recortador:
                         self.t_pedido = g.t
         estado = MOTOR.estado
         if modelo is None:
-            estado = "Background: no model (needs onnxruntime and internet the first time)"
+            m = "fondo_calidad" if eleccion == "calidad" else "fondo_rapido"
+            estado = "Background: " + (MOTOR.motivo(m) or "no model")[:160]
         n.error = estado or None
         hay = self.baja is not None and modelo is not None
         mascara = gpu.black
