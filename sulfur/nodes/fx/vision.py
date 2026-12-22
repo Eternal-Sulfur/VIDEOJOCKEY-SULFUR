@@ -16,237 +16,64 @@ GPU passes:
   4. glow: two separable blurs at quarter res (halos, bloom, X-ray thickness).
   5. output: palette, phosphor or film, sensor noise, tube, HUD.
 """
-import hashlib
 import math
-import os
-import threading
-import time
-import urllib.request
 
 import numpy as np
 
 from ...engine.core import P, register
+from ...engine import neuronal
+from ...engine.neuronal import COPIA_SRC, DESENFOQUE_SRC, GLSL_COMUN as COMUN, JBU_SRC, TEMPORAL_SRC
 from ._base import FXBase
 
-MODELOS = {
-    "rapido": {"archivo": "midas_v21_small_256.onnx", "nombre": "Fast",
-               "url": "https://github.com/isl-org/MiDaS/releases/download/v2_1/model-small.onnx",
-               "sha": "2d8c6cb8f415229daf1eb041024208e2608c9f98e17c81cc7c6ecb449c56fd58"},
-    "calidad": {"archivo": "depth_anything_v2_vits_dynamic.onnx", "nombre": "Quality",
-                "url": "https://github.com/fabio-sim/Depth-Anything-ONNX/releases/download/v2.0.0/"
-                       "depth_anything_v2_vits_dynamic.onnx",
-                "sha": "46c4e8eeda3a27f34701831b6a2ec7753d7b38779b215acb5633424703deed8f"},
-}
 MEDIA = np.array([0.485, 0.456, 0.406], np.float32)
 DESV = np.array([0.229, 0.224, 0.225], np.float32)
 
 
-def carpeta_modelos():
-    d = os.environ.get("SULFUR_MODELOS")
-    if not d:
-        base = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), ".sulfur")
-        d = os.path.join(base, "SULFUR", "modelos") if os.environ.get("APPDATA") else os.path.join(base, "modelos")
-    os.makedirs(d, exist_ok=True)
-    return d
+def _profundidad(rapido):
+    def correr(s, rgb):
+        # a mirrored margin: the models invent a bright band along the frame's edges, it lands in the margin
+        m = 14
+        rgb = np.pad(rgb, ((m, m), (m, m), (0, 0)), mode="reflect")
+        h0, w0 = rgb.shape[:2]
+        if rapido:
+            import cv2
+            rgb = cv2.resize(rgb, (256, 256), interpolation=cv2.INTER_AREA)
+        x = (rgb.astype(np.float32) / 255.0 - MEDIA) / DESV
+        x = np.ascontiguousarray(x.transpose(2, 0, 1)[None])
+        y = s.run(None, {s.get_inputs()[0].name: x})[0]
+        d = np.asarray(y, np.float32).reshape(y.shape[-2], y.shape[-1])
+        if rapido:
+            import cv2
+            d = cv2.resize(d, (w0, h0), interpolation=cv2.INTER_LINEAR)
+        return np.ascontiguousarray(d[m:-m, m:-m])
+    return correr
+
+
+neuronal.registrar("rapido", "midas_v21_small_256.onnx", "Fast",
+                   "https://github.com/isl-org/MiDaS/releases/download/v2_1/model-small.onnx",
+                   "2d8c6cb8f415229daf1eb041024208e2608c9f98e17c81cc7c6ecb449c56fd58", _profundidad(True))
+neuronal.registrar("calidad", "depth_anything_v2_vits_dynamic.onnx", "Quality",
+                   "https://github.com/fabio-sim/Depth-Anything-ONNX/releases/download/v2.0.0/"
+                   "depth_anything_v2_vits_dynamic.onnx",
+                   "46c4e8eeda3a27f34701831b6a2ec7753d7b38779b215acb5633424703deed8f", _profundidad(False))
+MOTOR = neuronal.Motor("Depth")
 
 
 def tamano_modelo(modelo, aspecto, export):
-    """Model input size (w, h)."""
+    """Model input size (w, h), without the 14 px margins added in correr()."""
     if modelo == "rapido":
-        return (228, 228)          # + the 14 px margins = the model's 256x256
+        return (228, 228)          # + the margins = the model's 256x256
     alto = 364 if export else 196
     ancho = int(round(alto * aspecto / 14.0)) * 14
     return (max(14, min(ancho, 924)), alto)
 
 
-class _Motor:
-    """One depth worker for every Vision effect: downloads and loads the models, runs one frame at a time."""
-
-    def __init__(self):
-        self.lock = threading.Lock()
-        self.evento = threading.Event()
-        self.hilo = None
-        self.pedido = None              # (dueno, modelo, rgb uint8 top-first)
-        self.resultados = {}            # dueno -> (modelo, disparity float32 top-first)
-        self.sesiones = {}
-        self.estado = ""                # text for the UI while downloading / loading / on error
-        self.fallo = {}                 # modelo -> error text (not retried every frame)
-        self.ms = {}                    # modelo -> last inference time (ms)
-
-    # ---- models ----
-    def _descargar(self, modelo):
-        m = MODELOS[modelo]
-        ruta = os.path.join(carpeta_modelos(), m["archivo"])
-        if os.path.exists(ruta):
-            return ruta
-        tmp = ruta + ".parcial"
-        self.estado = f"Depth: downloading the {m['nombre']} model..."
-        with urllib.request.urlopen(m["url"], timeout=30) as r, open(tmp, "wb") as f:
-            total = int(r.headers.get("Content-Length") or 0)
-            h, hecho = hashlib.sha256(), 0
-            while True:
-                b = r.read(1 << 20)
-                if not b:
-                    break
-                f.write(b)
-                h.update(b)
-                hecho += len(b)
-                if total:
-                    self.estado = f"Depth: downloading the {m['nombre']} model {100 * hecho // total}%"
-        if h.hexdigest() != m["sha"]:
-            os.remove(tmp)
-            raise RuntimeError("the downloaded depth model is damaged (checksum)")
-        os.replace(tmp, ruta)
-        return ruta
-
-    def _sesion(self, modelo):
-        s = self.sesiones.get(modelo)
-        if s is not None:
-            return s
-        import onnxruntime as ort
-        ruta = self._descargar(modelo)
-        self.estado = f"Depth: loading the {MODELOS[modelo]['nombre']} model..."
-        disp = ort.get_available_providers()
-        so = ort.SessionOptions()
-        so.intra_op_num_threads = max(1, (os.cpu_count() or 2) - 1)
-        s = None
-        if "DmlExecutionProvider" in disp:
-            try:
-                so.enable_mem_pattern = False
-                so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-                s = ort.InferenceSession(ruta, so, providers=["DmlExecutionProvider", "CPUExecutionProvider"])
-            except Exception:
-                s = None
-        if s is None:
-            s = ort.InferenceSession(ruta, so, providers=["CPUExecutionProvider"])
-        self.sesiones[modelo] = s
-        self.estado = ""
-        return s
-
-    def correr(self, modelo, rgb):
-        """Disparity (bigger = nearer), top-first, same size as rgb. Raises on failure."""
-        s = self._sesion(modelo)
-        # a mirrored margin: the models invent a bright band along the frame's edges, it lands in the margin
-        m = 14
-        rgb = np.pad(rgb, ((m, m), (m, m), (0, 0)), mode="reflect")
-        if modelo == "rapido":
-            import cv2
-            h0, w0 = rgb.shape[:2]
-            rgb = cv2.resize(rgb, (256, 256), interpolation=cv2.INTER_AREA)
-        x = (rgb.astype(np.float32) / 255.0 - MEDIA) / DESV
-        x = np.ascontiguousarray(x.transpose(2, 0, 1)[None])
-        t0 = time.perf_counter()
-        y = s.run(None, {s.get_inputs()[0].name: x})[0]
-        ms = (time.perf_counter() - t0) * 1000.0
-        self.ms[modelo] = ms if modelo not in self.ms else self.ms[modelo] * 0.8 + ms * 0.2
-        d = np.asarray(y, np.float32).reshape(y.shape[-2], y.shape[-1])
-        if modelo == "rapido":
-            import cv2
-            d = cv2.resize(d, (w0, h0), interpolation=cv2.INTER_LINEAR)
-        return np.ascontiguousarray(d[m:-m, m:-m])
-
-    # ---- background ----
-    def libre(self):
-        return self.pedido is None
-
-    def pedir(self, dueno, modelo, rgb):
-        with self.lock:
-            if self.pedido is not None:
-                return False
-            self.pedido = (dueno, modelo, rgb)
-        if self.hilo is None or not self.hilo.is_alive():
-            self.hilo = threading.Thread(target=self._bucle, daemon=True)
-            self.hilo.start()
-        self.evento.set()
-        return True
-
-    def tomar(self, dueno):
-        with self.lock:
-            return self.resultados.pop(dueno, None)
-
-    def _bucle(self):
-        while True:
-            self.evento.wait(1.0)
-            self.evento.clear()
-            with self.lock:
-                p = self.pedido
-            if p is None:
-                continue
-            dueno, modelo, rgb = p
-            try:
-                if modelo not in self.fallo:
-                    d = self.correr(modelo, rgb)
-                    with self.lock:
-                        self.resultados[dueno] = (modelo, d)
-            except Exception as e:     # no onnxruntime, no internet, bad file: fall back to the rough depth
-                self.fallo[modelo] = str(e)
-                self.estado = ""
-            with self.lock:
-                self.pedido = None
-
-    def sincrono(self, modelo, rgb):
-        """For exports: wait for the worker to be free, then run in this thread."""
-        while not self.libre():
-            time.sleep(0.002)
-        if modelo in self.fallo:
-            return None
-        try:
-            return self.correr(modelo, rgb)
-        except Exception as e:
-            self.fallo[modelo] = str(e)
-            self.estado = ""
-            return None
-
-
-MOTOR = _Motor()
-
-COMUN = """
-float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
-vec3 despremult(vec4 c){ return c.a > 1e-4 ? c.rgb / c.a : vec3(0.0); }
-float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)))*43758.5453); }
-"""
-
-COPIA_SRC = COMUN + """out vec4 fragColor;
-void main(){ fragColor = vec4(clamp(despremult(texture(sTD2DInputs[0], vUV.st)), 0.0, 1.0), 1.0); }"""
-
-# rough depth when there is no model: lower in the frame = nearer, dark and saturated = a bit nearer
 FALSA_SRC = COMUN + """out vec4 fragColor;
 void main(){
  vec3 c = texture(sTD2DInputs[0], vUV.st).rgb;
  float mx = max(max(c.r, c.g), c.b), mn = min(min(c.r, c.g), c.b);
  float n = 0.6*(1.0 - vUV.t) + 0.25*(1.0 - luma(c)) + 0.15*(mx - mn);
  fragColor = vec4(n, 0.0, 0.0, 1.0);
-}"""
-
-# joint bilateral upsampling (Kopf et al.): low-res depth, weights from distance and from how close each low-res
-# guide color is to this pixel's full-res color, so depth edges follow the picture's edges
-JBU_SRC = COMUN + """uniform float uK, uReinicio; out vec4 fragColor;
-void main(){
- vec2 bs = vec2(textureSize(sTD2DInputs[0], 0));
- vec2 p = vUV.st*bs - 0.5;
- vec2 b = floor(p);
- vec3 gc = clamp(despremult(texture(sTD2DInputs[2], vUV.st)), 0.0, 1.0);
- float sw = 0.0, sd = 0.0;
- for(int j = -1; j <= 2; j++) for(int i = -1; i <= 2; i++){
-   vec2 q = b + vec2(i, j);
-   vec2 uvq = (q + 0.5)/bs;
-   float d = texelFetch(sTD2DInputs[0], ivec2(clamp(q, vec2(0.0), bs - 1.0)), 0).r;
-   vec3 g = texture(sTD2DInputs[1], uvq).rgb;
-   vec2 dq = p - q;
-   vec3 dg = gc - g;
-   float w = exp(-dot(dq, dq)*0.5)*exp(-dot(dg, dg)*40.0) + 1e-5;
-   sw += w; sd += w*d;
- }
- fragColor = vec4(sd/sw, 0.0, 0.0, 1.0);
-}"""
-
-TEMPORAL_SRC = """uniform float uK, uReinicio; out vec4 fragColor;
-void main(){
- float n = texture(sTD2DInputs[0], vUV.st).r;
- float v = texture(sTD2DInputs[1], vUV.st).r;
- // small changes are flicker (smoothed), big ones are motion (taken at once: no ghost trails)
- float k = mix(uK, 1.0, smoothstep(0.04, 0.15, abs(n - v)));
- fragColor = vec4(uReinicio > 0.5 ? n : mix(v, n, k), 0.0, 0.0, 1.0);
 }"""
 
 # signal: r = heat / light / density, g = halo source, b = nearness, a = subject mask
@@ -287,17 +114,7 @@ void main(){
  fragColor = vec4(s, halo, n, mascara);
 }"""
 
-DESENFOQUE_SRC = """uniform vec2 uDir; out vec4 fragColor;
-void main(){
- vec2 tx = uDir/vec2(textureSize(sTD2DInputs[0], 0));
- const float w[5] = float[5](0.227, 0.195, 0.122, 0.054, 0.016);
- vec4 c = texture(sTD2DInputs[0], vUV.st)*w[0];
- for(int i = 1; i < 5; i++){
-   c += texture(sTD2DInputs[0], vUV.st + tx*float(i))*w[i];
-   c += texture(sTD2DInputs[0], vUV.st - tx*float(i))*w[i];
- }
- fragColor = c;
-}"""
+
 
 SALIDA_SRC = COMUN + """uniform int uModo, uPaleta, uFosforo, uTubo, uHud, uInvertir;
 uniform float uPielBlanca, uProf, uGanancia, uContraste, uDetalle, uBrillo, uRuido, uResol, uNiebla, uFrame, uTmin, uTmax;
@@ -581,19 +398,11 @@ class Vision(FXBase):
             self._lo += (lo - self._lo) * 0.3
             self._hi += (hi - self._hi) * 0.3
         # not clipped at 1: the nearest ground keeps its slope (a flat clipped band would read as upright)
-        n = np.clip((disp - self._lo) / max(self._hi - self._lo, 1e-6), 0.0, 1.6)[::-1]
-        size = (n.shape[1], n.shape[0])
-        t = self._prof_baja
-        if t is None or t.size != size:
-            if t is not None:
-                self.gpu.idle()
-                t.release()
-            t = self._prof_baja = self.ctx.texture(size, 1, dtype="f4")
-        t.write(np.ascontiguousarray(n, np.float32).tobytes())
+        n = np.clip((disp - self._lo) / max(self._hi - self._lo, 1e-6), 0.0, 1.6)
+        self._prof_baja = neuronal.subir_mapa(self.ctx, self.gpu, self._prof_baja, n)
 
     def _leer(self, tex):
-        a = np.frombuffer(tex.read(), np.uint8).reshape(tex.height, tex.width, 4)
-        return np.ascontiguousarray(a[::-1, :, :3])
+        return neuronal.leer_rgb(tex)
 
     def procesar(self):
         g, gpu = self.graph, self.gpu
@@ -629,7 +438,7 @@ class Vision(FXBase):
             baja = self._falsa
         medio = (max(1, w // 2), max(1, h // 2))
         _, jbu_fbo = self._buf("_jbu", medio, "f2")
-        gpu.run(gpu.program(JBU_SRC), jbu_fbo, [baja, guia, src])
+        gpu.run(gpu.program(JBU_SRC), jbu_fbo, [baja, guia, src], {"uNitidez": 40.0})
         prev, _ = self._buf("_prof_a", medio, "f2")
         _, nuevo_fbo = self._buf("_prof_b", medio, "f2")
         k = 1.0 - math.exp(-max(g.dt if hasattr(g, "dt") else 1 / 30.0, 1e-3) /

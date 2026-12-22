@@ -15,12 +15,19 @@ class Camara(_VideoBase):
         P("resolucion", "menu", "1280x720", "Resolution", options=["640x480", "1280x720", "1920x1080"]),
         P("ajuste", "menu", "llenar", "Fit", options=["llenar", "encajar", "estirar"], option_labels=["fill", "fit inside", "stretch"]),
         P("espejo", "bool", True, "Mirror"),
+        P("quitar_fondo", "bool", False, "Remove Background",
+          help="One click: a neural network cuts the person out (no green screen). For more control use the "
+               "Remove Background node."),
+        P("fondo", "menu", "transparente", "Background", options=["transparente", "color", "desenfoque"],
+          option_labels=["Transparent", "Color", "Blur"], enable_if=("quitar_fondo", [True])),
+        P("fondo_color", "rgb", [0.0, 0.0, 0.0], "Background Color", enable_if=("quitar_fondo", [True])),
     ]
 
     def __init__(self, *a):
         super().__init__(*a)
         self.cap, self._key, self.frame, self._new = None, None, None, False
         self.alive = False
+        self._recorte = None
 
     def _abrir(self, idx, res):
         import cv2
@@ -65,6 +72,17 @@ class Camara(_VideoBase):
             self._new = False
             self._upload(self.frame)
         self._fit(espejo=self.p("espejo"))
+        if self.p("quitar_fondo"):
+            from .quitar_fondo import Recortador
+            if self._recorte is None:
+                self._recorte = Recortador(self)
+            fbo = self.target(attr="_sin_fondo")
+            self._recorte.procesar(self.tex, fbo, fondo=self.p("fondo"), color=self.p("fondo_color"))
+
+    def output_tex(self):
+        if self.p("quitar_fondo") and getattr(self, "_sin_fondo", None) is not None:
+            return self._sin_fondo
+        return getattr(self, "tex", None)
 
     def destroy(self):
         self._cerrar()

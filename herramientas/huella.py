@@ -108,7 +108,7 @@ def huella(repo, salida):
         g.clear()
 
     for t in sorted(REGISTRY):
-        if t in ("top.camara", "top.video"):  # need a camera / a file
+        if t in ("top.camara", "top.video", "top.quitar_fondo"):  # need a camera / a file / a model download
             continue
         random.seed(0)
         np.random.seed(0)
