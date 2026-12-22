@@ -16,65 +16,13 @@ GPU passes:
   4. glow: two separable blurs at quarter res (halos, bloom, X-ray thickness).
   5. output: palette, phosphor or film, sensor noise, tube, HUD.
 """
-import math
-
 import numpy as np
 
 from ...engine.core import P, register
 from ...engine import neuronal
-from ...engine.neuronal import COPIA_SRC, DESENFOQUE_SRC, GLSL_COMUN as COMUN, JBU_SRC, TEMPORAL_SRC
+from ...engine.neuronal import DESENFOQUE_SRC, GLSL_COMUN as COMUN
+from ...engine.profundidad import MOTOR, Profundidad
 from ._base import FXBase
-
-MEDIA = np.array([0.485, 0.456, 0.406], np.float32)
-DESV = np.array([0.229, 0.224, 0.225], np.float32)
-
-
-def _profundidad(rapido):
-    def correr(s, rgb):
-        # a mirrored margin: the models invent a bright band along the frame's edges, it lands in the margin
-        m = 14
-        rgb = np.pad(rgb, ((m, m), (m, m), (0, 0)), mode="reflect")
-        h0, w0 = rgb.shape[:2]
-        if rapido:
-            import cv2
-            rgb = cv2.resize(rgb, (256, 256), interpolation=cv2.INTER_AREA)
-        x = (rgb.astype(np.float32) / 255.0 - MEDIA) / DESV
-        x = np.ascontiguousarray(x.transpose(2, 0, 1)[None])
-        y = s.run(None, {s.get_inputs()[0].name: x})[0]
-        d = np.asarray(y, np.float32).reshape(y.shape[-2], y.shape[-1])
-        if rapido:
-            import cv2
-            d = cv2.resize(d, (w0, h0), interpolation=cv2.INTER_LINEAR)
-        return np.ascontiguousarray(d[m:-m, m:-m])
-    return correr
-
-
-neuronal.registrar("rapido", "midas_v21_small_256.onnx", "Fast",
-                   "https://github.com/isl-org/MiDaS/releases/download/v2_1/model-small.onnx",
-                   "2d8c6cb8f415229daf1eb041024208e2608c9f98e17c81cc7c6ecb449c56fd58", _profundidad(True))
-neuronal.registrar("calidad", "depth_anything_v2_vits_dynamic.onnx", "Quality",
-                   "https://github.com/fabio-sim/Depth-Anything-ONNX/releases/download/v2.0.0/"
-                   "depth_anything_v2_vits_dynamic.onnx",
-                   "46c4e8eeda3a27f34701831b6a2ec7753d7b38779b215acb5633424703deed8f", _profundidad(False))
-MOTOR = neuronal.Motor("Depth")
-
-
-def tamano_modelo(modelo, aspecto, export):
-    """Model input size (w, h), without the 14 px margins added in correr()."""
-    if modelo == "rapido":
-        return (228, 228)          # + the margins = the model's 256x256
-    alto = 364 if export else 196
-    ancho = int(round(alto * aspecto / 14.0)) * 14
-    return (max(14, min(ancho, 924)), alto)
-
-
-FALSA_SRC = COMUN + """out vec4 fragColor;
-void main(){
- vec3 c = texture(sTD2DInputs[0], vUV.st).rgb;
- float mx = max(max(c.r, c.g), c.b), mn = min(min(c.r, c.g), c.b);
- float n = 0.6*(1.0 - vUV.t) + 0.25*(1.0 - luma(c)) + 0.15*(mx - mn);
- fragColor = vec4(n, 0.0, 0.0, 1.0);
-}"""
 
 # signal: r = heat / light / density, g = halo source, b = nearness, a = subject mask
 SENAL_SRC = COMUN + """uniform int uModo; uniform float uProf, uPiel, uGanancia, uIR, uABC; out vec4 fragColor;
@@ -346,10 +294,7 @@ class Vision(FXBase):
 
     def __init__(self, *a):
         super().__init__(*a)
-        self._lo = self._hi = None
-        self._prof_baja = None
-        self._t_pedido = None
-        self._reiniciar = True
+        self._prof = Profundidad(self)
         self._abc = 1.0
         self._t_abc = None
 
@@ -370,16 +315,6 @@ class Vision(FXBase):
     def controles(self):
         return [p for p in super().controles() if self._visible(p)]
 
-    def _modelo(self):
-        m = self.p("modelo")
-        if m == "ninguno":
-            return None
-        if m == "auto":
-            # Quality, unless this computer takes too long for it live (then Fast); exports always Quality
-            lento = MOTOR.ms.get("calidad", 0.0) > 220.0 and "rapido" not in MOTOR.fallo
-            m = "rapido" if (lento and not self.graph.offline) else "calidad"
-        return None if m in MOTOR.fallo else m
-
     def _buf(self, attr, size, dtype):
         tex = getattr(self, attr, None)
         nuevo = tex is None or tex.size != tuple(size) or tex.dtype != dtype
@@ -388,76 +323,25 @@ class Vision(FXBase):
             fbo.clear(0, 0, 0, 0)
         return getattr(self, attr), fbo
 
-    def _subir(self, disp):
-        """Normalize the disparity to 0..1 nearness (robust range, eased over time) and upload it."""
-        sub = disp[::4, ::4]
-        lo, hi = (float(x) for x in np.percentile(sub, [2.0, 98.0]))
-        if self._lo is None:
-            self._lo, self._hi = lo, hi
-        else:
-            self._lo += (lo - self._lo) * 0.3
-            self._hi += (hi - self._hi) * 0.3
-        # not clipped at 1: the nearest ground keeps its slope (a flat clipped band would read as upright)
-        n = np.clip((disp - self._lo) / max(self._hi - self._lo, 1e-6), 0.0, 1.6)
-        self._prof_baja = neuronal.subir_mapa(self.ctx, self.gpu, self._prof_baja, n)
-
-    def _leer(self, tex):
-        return neuronal.leer_rgb(tex)
-
     def procesar(self):
         g, gpu = self.graph, self.gpu
         src = self.input_tex(0)
         if src is None:
             return
         w, h = (int(x) for x in self.out_size())
-        modelo = self._modelo()
-        tam = tamano_modelo(modelo or "calidad", w / float(h), g.offline)
-        if modelo is None:
-            tam = (max(16, w // 8), max(16, h // 8))
-        guia, guia_fbo = self._buf("_guia", tam, "f1")
-        gpu.run(gpu.program(COPIA_SRC), guia_fbo, [src])
-
-        # depth: exact per frame while exporting, in the background live (the last result is used meanwhile)
-        if modelo is not None:
-            if g.offline:
-                d = MOTOR.sincrono(modelo, self._leer(guia))
-                if d is not None:
-                    self._subir(d)
-            else:
-                r = MOTOR.tomar(id(self))
-                if r is not None:
-                    self._subir(r[1])
-                if MOTOR.libre() and (self._t_pedido != g.t or self._prof_baja is None):
-                    if MOTOR.pedir(id(self), modelo, self._leer(guia)):
-                        self._t_pedido = g.t
-        self.error = MOTOR.estado or None
-        baja = self._prof_baja
-        if modelo is None or baja is None:
-            _, falsa_fbo = self._buf("_falsa", tam, "f2")
-            gpu.run(gpu.program(FALSA_SRC), falsa_fbo, [guia])
-            baja = self._falsa
         medio = (max(1, w // 2), max(1, h // 2))
-        _, jbu_fbo = self._buf("_jbu", medio, "f2")
-        gpu.run(gpu.program(JBU_SRC), jbu_fbo, [baja, guia, src], {"uNitidez": 40.0})
-        prev, _ = self._buf("_prof_a", medio, "f2")
-        _, nuevo_fbo = self._buf("_prof_b", medio, "f2")
-        k = 1.0 - math.exp(-max(g.dt if hasattr(g, "dt") else 1 / 30.0, 1e-3) /
-                           (0.01 + 0.45 * float(self.p("suave_prof")) ** 2))
-        gpu.run(gpu.program(TEMPORAL_SRC), nuevo_fbo, [self._jbu, prev],
-                {"uK": k, "uReinicio": 1.0 if self._reiniciar else 0.0})
-        self._reiniciar = False
-        self._prof_a, self._prof_b = self._prof_b, self._prof_a
-        self._prof_a_fbo, self._prof_b_fbo = self._prof_b_fbo, self._prof_a_fbo
+        prof = self._prof.mapa(src, medio, self.p("modelo"), self.p("suave_prof"))
+        guia = self._prof.guia
 
         modo = ["termica", "nocturna", "rayosx", "profundidad"].index(self.p("modo"))
         if modo == 1 and (self._t_abc is None or abs(g.t - self._t_abc) > 0.1 or g.offline):
             # night vision ABC from the small copy: aims the average at mid-gray, eased like a real tube
             self._t_abc = g.t
-            media = float(self._leer(guia).mean()) / 255.0
+            media = float(neuronal.leer_rgb(guia).mean()) / 255.0
             meta = min(6.0, max(0.25, 0.42 / max(media, 0.01)))
             self._abc += (meta - self._abc) * (0.5 if self._abc != 1.0 else 1.0)
         senal, senal_fbo = self._buf("_senal", medio, "f2")
-        gpu.run(gpu.program(SENAL_SRC), senal_fbo, [src, self._prof_a],
+        gpu.run(gpu.program(SENAL_SRC), senal_fbo, [src, prof],
                 {"uModo": modo, "uProf": float(self.p("profundidad")), "uPiel": float(self.p("calor_piel")),
                  "uGanancia": float(self.p("ganancia")), "uIR": float(self.p("iluminador")), "uABC": self._abc})
         cuarto = (max(1, w // 4), max(1, h // 4))
