@@ -16,7 +16,7 @@ import math
 import numpy as np
 
 from . import neuronal
-from .neuronal import COPIA_SRC, GLSL_COMUN, JBU_SRC, TEMPORAL_SRC
+from .neuronal import COPIA_CAJA_SRC, COPIA_SRC, GLSL_COMUN, JBU_SRC, TEMPORAL_SRC
 
 MEDIA = np.array([0.485, 0.456, 0.406], np.float32)
 DESV = np.array([0.229, 0.224, 0.225], np.float32)
@@ -89,6 +89,8 @@ class Profundidad:
         self.t_pedido = None
         self.reiniciar = True
         self.guia = None               # the model-size 8-bit copy of the input (also handy for averages)
+        self.caja_baja = None          # the box the current low-res map covers (None = the whole picture)
+        self._caja_pedida = None
 
     def modelo(self, eleccion):
         if eleccion == "ninguno":
@@ -122,42 +124,65 @@ class Profundidad:
         n = np.clip((disp - self.lo) / max(self.hi - self.lo, 1e-6), 0.0, 1.6)
         self.baja = neuronal.subir_mapa(self.n.ctx, self.n.gpu, self.baja, n)
 
-    def mapa(self, src, size, eleccion="auto", suave=0.3, nitidez=40.0):
-        """Nearness texture at `size`. Sets node.error while a model downloads or loads."""
+    def mapa(self, src, size, eleccion="auto", suave=0.3, nitidez=40.0, caja=None):
+        """Nearness texture at `size`. Sets node.error while a model downloads or loads.
+        caja (u0, v0, u1, v1): run the model on that box of the picture only (the person, from a mask), so it
+        gets all the model's pixels (a face gets eyes, nose and mouth); outside the box the nearness is 0."""
         n, g, gpu = self.n, self.n.graph, self.n.gpu
         w, h = size
         modelo = self.modelo(eleccion)
+        if modelo is None:
+            caja = None
+        caja = None if caja is None else tuple(float(x) for x in caja)
         ow, oh = n.out_size()
-        tam = tamano_modelo(modelo or "calidad", ow / float(oh), g.offline)
+        aspecto = ow / float(oh)
+        if caja is not None:
+            aspecto *= (caja[2] - caja[0]) / max(caja[3] - caja[1], 1e-3)
+        tam = tamano_modelo(modelo or "calidad", aspecto, g.offline)
         if modelo is None:
             tam = (max(16, ow // 8), max(16, oh // 8))
         guia, guia_fbo = self._buf("_guia", tam, "f1")
-        gpu.run(gpu.program(COPIA_SRC), guia_fbo, [src])
+        if caja is None:
+            gpu.run(gpu.program(COPIA_SRC), guia_fbo, [src])
+        else:
+            gpu.run(gpu.program(COPIA_CAJA_SRC), guia_fbo, [src], {"uCaja": caja})
         self.guia = guia
         if modelo is not None:
             if g.offline:
                 d = MOTOR.sincrono(modelo, neuronal.leer_rgb(guia))
                 if d is not None:
                     self._subir(d)
+                    self.caja_baja = caja
             else:
                 r = MOTOR.tomar(id(self))
                 if r is not None:
                     self._subir(r[1])
+                    self.caja_baja = self._caja_pedida
                 if MOTOR.libre() and (self.t_pedido != g.t or self.baja is None):
                     if MOTOR.pedir(id(self), modelo, neuronal.leer_rgb(guia)):
                         self.t_pedido = g.t
+                        self._caja_pedida = caja
         n.error = MOTOR.estado or neuronal.aviso() or None
         if modelo is None and eleccion != "ninguno" and not n.error:
             motivo = MOTOR.motivo("calidad") or MOTOR.motivo("rapido")
             if motivo:                  # still works with the rough depth, but say why
                 n.error = ("Depth (rough, no model): " + motivo)[:160]
-        baja = self.baja
+        baja, caja_b = self.baja, self.caja_baja
         if modelo is None or baja is None:
             falsa, falsa_fbo = self._buf("_falsa", tam, "f2")
             gpu.run(gpu.program(FALSA_SRC), falsa_fbo, [guia])
-            baja = falsa
+            baja, caja_b = falsa, caja
+        # the guide colors must cover the same box as the low-res map (live, the map is from an earlier box)
+        guia_j = guia
+        if caja_b != caja:
+            guia_j, gj_fbo = self._buf("_guia_j", (baja.width, baja.height), "f1")
+            if caja_b is None:
+                gpu.run(gpu.program(COPIA_SRC), gj_fbo, [src])
+            else:
+                gpu.run(gpu.program(COPIA_CAJA_SRC), gj_fbo, [src], {"uCaja": caja_b})
         jbu, jbu_fbo = self._buf("_jbu", (w, h), "f2")
-        gpu.run(gpu.program(JBU_SRC), jbu_fbo, [baja, guia, src], {"uNitidez": nitidez})
+        gpu.run(gpu.program(JBU_SRC), jbu_fbo, [baja, guia_j, src],
+                {"uNitidez": nitidez, "uCaja": caja_b or (0.0, 0.0, 1.0, 1.0)})
         prev, _ = self._buf("_prof_a", (w, h), "f2")
         _, nuevo_fbo = self._buf("_prof_b", (w, h), "f2")
         k = 1.0 - math.exp(-max(g.dt if hasattr(g, "dt") else 1 / 30.0, 1e-3) / (0.01 + 0.45 * float(suave) ** 2))

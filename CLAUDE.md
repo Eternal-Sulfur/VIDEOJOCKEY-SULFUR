@@ -335,6 +335,9 @@ class Pixelado(ShaderTOP):
   `editor.boton_navegar()`: 0 when the mouse is over the background, 2 (middle) when it is over a node
   or pin, because imgui-node-editor gives panning priority over dragging when both use the same button.
   Don't change this scheme without asking the owner; he chose it.
+- GLSL random: use the PCG `h21`/`h22` of `neuronal.GLSL_COMUN` (hash on the float's bits), never
+  `fract(sin(dot(p, ...))*43758.5)` with pixel coordinates: NVIDIA's sin loses precision on big arguments and the
+  grain turns into a diagonal mesh (it looked fine on llvmpipe).
 - Textures are float16 RGBA and premultiplied alpha. GL row 0 is the bottom, so the UI shows
   images with uv (0,1)-(1,0).
 - **Video decoding** (`nodes/tops/video.py`, `_Lector`; also used by Video Bank): one thread per clip
@@ -513,7 +516,8 @@ class Pixelado(ShaderTOP):
   `ParticulasImagenMixin`): one particle per cell of a jittered grid (Particles live, Export Particles offline;
   Point Size is in grid cells, so any count gives the same coverage). Home = the pixel at (uv, nearness x Depth)
   from `Profundidad.mapa` at half res; the person mask (`Recortador`, fondo="mascara") only when Background is
-  not Keep; both packed in a half-res field (r = nearness, g = mask). Sim: RGBA32F pos/vel ping-pong, one MRT
+  not Keep (then the depth model runs on the person's box only, `Recortador.caja` -> `mapa(caja=...)`, so a face
+  gets all the model's pixels; outside the box nearness is 0); both packed in a half-res field (r = nearness, g = mask). Sim: RGBA32F pos/vel ping-pong, one MRT
   pass through `gpu.run` (3 inputs: pos, vel, field): implicit spring-damper to home, curl (cross of two noise
   gradients), Dissolve frees particles by a fixed random rank (eased freedom in vel.w; free grains rise and
   swirl), Scatter outward, background Disperse. Draw: standalone program, `gl_VertexID` -> texel, color from the
@@ -522,7 +526,7 @@ class Pixelado(ShaderTOP):
   along the velocity; camera orbits the picture (Orbit/Tilt/Sway/Zoom; zoom 1 fills the frame); Glow = quarter-
   res blur added. The field also carries luma (b) and luma high-pass (a). Color: White (default; the owner's Kinect
   reference: white grains lit by normals from depth + luma detail) / Video / Depth (deep blue far -> cyan near) /
-  Tint. Relief = luma detail pushed into depth (a face is not a smooth "balloon/bag"); Edge Spray = grains on depth
+  Tint. White grains are also darkened/brightened by the luma detail (eyes, brows, lips stay readable). Relief = luma detail pushed into depth (a face is not a smooth "balloon/bag"); Edge Spray = grains on depth
   jumps scatter in depth (noisy depth-camera silhouette); Background defaults to Hide (person mask: a crisp
   Kinect-like silhouette); Shape adds (depth - its wide blur) x 2 x Shape (FORMA_SRC, blur at 1/8 res), so the
   subject's own relief survives the frame-wide depth normalization; Far Cut fades what is far by nearness; Jitter 0 = scan rows; Edge Cut drops grains on depth jumps; point sizes vary

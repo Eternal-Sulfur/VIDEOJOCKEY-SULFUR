@@ -306,20 +306,34 @@ def subir_mapa(ctx, gpu, tex, mapa):
 GLSL_COMUN = """
 float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
 vec3 despremult(vec4 c){ return c.a > 1e-4 ? c.rgb / c.a : vec3(0.0); }
-float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)))*43758.5453); }
+// integer hash (PCG) on the float's bits: the usual fract(sin(...)) hash loses precision on real GPUs with big
+// arguments (pixel coordinates x 300) and draws diagonal stripes; this one is exact everywhere
+uint _pcg(uint v){ uint s = v*747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s)*277803737u;
+                   return (w >> 22u) ^ w; }
+float h21(vec2 p){ uvec2 q = floatBitsToUint(p); return float(_pcg(q.x ^ _pcg(q.y + 0x9E3779B9u)))/4294967295.0; }
+vec2 h22(vec2 p){ uvec2 q = floatBitsToUint(p); uint a = _pcg(q.x ^ _pcg(q.y + 0x9E3779B9u));
+                  return vec2(float(a), float(_pcg(a)))/4294967295.0; }
 """
 
 # the input, unpremultiplied and clamped, at a model's size (8-bit target, then read back)
 COPIA_SRC = GLSL_COMUN + """out vec4 fragColor;
 void main(){ fragColor = vec4(clamp(despremult(texture(sTD2DInputs[0], vUV.st)), 0.0, 1.0), 1.0); }"""
 
+# like COPIA_SRC, but only the box uCaja (u0, v0, u1, v1) of the input
+COPIA_CAJA_SRC = GLSL_COMUN + """uniform vec4 uCaja; out vec4 fragColor;
+void main(){ vec2 uv = mix(uCaja.xy, uCaja.zw, vUV.st);
+             fragColor = vec4(clamp(despremult(texture(sTD2DInputs[0], uv)), 0.0, 1.0), 1.0); }"""
+
 # joint bilateral upsampling (Kopf et al.): a low-res map (input 0), weights from distance and from how close
 # each low-res guide color (input 1) is to this pixel's full-res color (input 2), so the map's edges snap to
 # the picture's edges. uNitidez: how strictly colors must match.
-JBU_SRC = GLSL_COMUN + """uniform float uNitidez; out vec4 fragColor;
+JBU_SRC = GLSL_COMUN + """uniform float uNitidez; uniform vec4 uCaja; out vec4 fragColor;
 void main(){
  vec2 bs = vec2(textureSize(sTD2DInputs[0], 0));
- vec2 p = vUV.st*bs - 0.5;
+ // uCaja: the box of the picture the low-res map covers (0,0,1,1 = all of it); outside it the map is 0
+ vec2 cuv = (vUV.st - uCaja.xy)/max(uCaja.zw - uCaja.xy, vec2(1e-5));
+ if(any(lessThan(cuv, vec2(0.0))) || any(greaterThan(cuv, vec2(1.0)))){ fragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+ vec2 p = cuv*bs - 0.5;
  vec2 b = floor(p);
  vec3 gc = clamp(despremult(texture(sTD2DInputs[2], vUV.st)), 0.0, 1.0);
  float sw = 0.0, sd = 0.0;

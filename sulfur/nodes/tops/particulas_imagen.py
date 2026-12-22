@@ -53,9 +53,13 @@ void main(){
 }"""
 
 COMUN = """
-vec2 h22(vec2 p){ p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
-                  return fract(sin(p)*43758.5453); }
-float h21(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1)))*43758.5453); }
+// integer hash (PCG) on the float's bits: the usual fract(sin(...)) hash loses precision on real GPUs with big
+// arguments (pixel coordinates x 300) and draws diagonal stripes; this one is exact everywhere
+uint _pcg(uint v){ uint s = v*747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s)*277803737u;
+                   return (w >> 22u) ^ w; }
+float h21(vec2 p){ uvec2 q = floatBitsToUint(p); return float(_pcg(q.x ^ _pcg(q.y + 0x9E3779B9u)))/4294967295.0; }
+vec2 h22(vec2 p){ uvec2 q = floatBitsToUint(p); uint a = _pcg(q.x ^ _pcg(q.y + 0x9E3779B9u));
+                  return vec2(float(a), float(_pcg(a)))/4294967295.0; }
 // the particle's home: its jittered pixel, pushed in depth (image height = 2 units, y up, near = +z)
 uniform float uJitter, uRelieve, uRocio;
 vec3 casa(ivec2 t, vec2 tam, float aspecto, float prof, float sem, sampler2D campo, out vec2 uv, out float masc){
@@ -147,8 +151,11 @@ void main(){
    float dx = (cx1.r - cx0.r)*uProf*6.0 + (cx1.b - cx0.b)*uRelieve*3.0;
    float dy = (cy1.r - cy0.r)*uProf*6.0 + (cy1.b - cy0.b)*uRelieve*3.0;
    vec3 nrm = normalize(vec3(-dx, -dy, 1.0));
-   float luz = 0.45 + 0.75*max(dot(nrm, normalize(vec3(-0.4, 0.5, 0.75))), 0.0);
-   col = vec3(0.9, 0.95, 1.0)*(0.25 + 1.15*pow(l, 0.8))*luz;
+   float luz = 0.4 + 0.8*max(dot(nrm, normalize(vec3(-0.4, 0.5, 0.75))), 0.0);
+   // features (eyes, brows, nostrils, lips) are darker than the skin around them: the field's luminance detail
+   // darkens/brightens each grain, so a face keeps its features even where the depth is smooth
+   float det = clamp(1.0 + texture(uCampo, uv).a*(2.0 + 6.0*uRelieve), 0.15, 1.8);
+   col = vec3(0.9, 0.95, 1.0)*(0.2 + 1.1*pow(l, 0.9))*luz*det;
  }
  else if(uColorModo == 2){                                                     // depth, Kinect-style
    vec3 lejos = vec3(0.0, 0.03, 0.42), medio = vec3(0.0, 0.35, 0.85), cerca = vec3(0.25, 0.95, 1.0);
@@ -320,8 +327,20 @@ class ParticulasImagenMixin:
         # depth and person mask, at half resolution, packed in one "field" texture
         medio = (max(1, w // 2), max(1, h // 2))
         prof_k = float(self.p("profundidad"))
-        prof = self._pi_prof.mapa(src, medio, self.p("modelo"), 0.3) if prof_k > 0 else None
-        error = self.error
+        masc, caja, error = None, None, None
+        if self.p("fondo") != "mantener":
+            from .quitar_fondo import Recortador
+            if self._pi_recorte is None:
+                self._pi_recorte = Recortador(self)
+            _, mfbo = self._pi_buf("_pi_masc", medio, "f2")
+            self._pi_recorte.procesar(src, mfbo, fondo="mascara")
+            masc = self._pi_masc
+            error = self.error
+            # the background is hidden anyway: the depth model works on the person's box only, so a face gets
+            # many more depth pixels (eyes, nose, mouth instead of a smooth blob)
+            caja = self._pi_recorte.caja
+        prof = self._pi_prof.mapa(src, medio, self.p("modelo"), 0.3, caja=caja) if prof_k > 0 else None
+        error = error or self.error
         forma = float(self.p("forma"))
         if prof is not None and forma > 0:
             cuarto = (max(1, w // 8), max(1, h // 8))
@@ -333,15 +352,6 @@ class ParticulasImagenMixin:
             _, forma_fbo = self._pi_buf("_pi_forma", medio, "f2")
             gpu.run(gpu.program(FORMA_SRC), forma_fbo, [prof, fb], {"uForma": forma})
             prof = self._pi_forma
-        masc = None
-        if self.p("fondo") != "mantener":
-            from .quitar_fondo import Recortador
-            if self._pi_recorte is None:
-                self._pi_recorte = Recortador(self)
-            _, mfbo = self._pi_buf("_pi_masc", medio, "f2")
-            self._pi_recorte.procesar(src, mfbo, fondo="mascara")
-            masc = self._pi_masc
-            error = error or self.error
         self.error = error
         campo, campo_fbo = self._pi_buf("_pi_campo", medio, "f2")
         gpu.run(gpu.program(CAMPO_SRC), campo_fbo, [prof or gpu.black, masc or gpu.black, src],

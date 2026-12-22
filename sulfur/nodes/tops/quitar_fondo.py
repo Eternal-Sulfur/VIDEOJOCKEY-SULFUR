@@ -77,6 +77,7 @@ class Recortador:
         self.baja = None
         self.reiniciar = True
         self.t_pedido = None
+        self.caja = None               # the person's box (u0, v0, u1, v1, GL uv), eased; None = nobody found
 
     def modelo(self, eleccion):
         m = {"auto": "fondo_calidad" if self.n.graph.offline else "fondo_rapido",
@@ -94,6 +95,27 @@ class Recortador:
             fbo.clear(0, 0, 0, 0)
         return getattr(n, attr), fbo
 
+    def _medir_caja(self, m, k):
+        """The box around the person in mask m (top row first), with a margin, eased by k. Nodes that need more
+        detail on the person (Particle Image's depth) work on this box only."""
+        filas = np.nonzero((m > 0.5).any(axis=1))[0]
+        cols = np.nonzero((m > 0.5).any(axis=0))[0]
+        if len(filas) < 2 or len(cols) < 2 or (m > 0.5).mean() < 0.003:
+            self.caja = None
+            return
+        h, w = m.shape
+        u0, u1 = cols[0] / float(w), (cols[-1] + 1) / float(w)
+        v0, v1 = 1.0 - (filas[-1] + 1) / float(h), 1.0 - filas[0] / float(h)
+        mu, mv = (u1 - u0) * 0.12 + 0.02, (v1 - v0) * 0.12 + 0.02
+        nueva = np.clip([u0 - mu, v0 - mv, u1 + mu, v1 + mv], 0.0, 1.0)
+        if self.caja is None or k >= 1.0:
+            self.caja = nueva
+        else:
+            # grows at once (nobody is cut), shrinks slowly (no jitter)
+            vieja = np.asarray(self.caja)
+            crece = np.array([nueva[0] < vieja[0], nueva[1] < vieja[1], nueva[2] > vieja[2], nueva[3] > vieja[3]])
+            self.caja = np.where(crece, nueva, vieja + (nueva - vieja) * k * 0.4)
+
     def procesar(self, src, fbo, eleccion="auto", fondo="transparente", color=(0, 0, 0), corte=0.0, suave=0.3,
                  desenfoque=0.6, suave_t=0.3, invertir=False):
         n, g, gpu = self.n, self.n.graph, self.n.gpu
@@ -106,10 +128,12 @@ class Recortador:
                 m = MOTOR.sincrono(modelo, neuronal.leer_rgb(guia))
                 if m is not None:
                     self.baja = neuronal.subir_mapa(n.ctx, gpu, self.baja, m)
+                    self._medir_caja(m, 1.0)
             else:
                 r = MOTOR.tomar(id(self))
                 if r is not None and r[0] == modelo:
                     self.baja = neuronal.subir_mapa(n.ctx, gpu, self.baja, r[1])
+                    self._medir_caja(r[1], 0.35)
                 if MOTOR.libre() and (self.t_pedido != g.t or self.baja is None):
                     if MOTOR.pedir(id(self), modelo, neuronal.leer_rgb(guia)):
                         self.t_pedido = g.t
@@ -122,7 +146,7 @@ class Recortador:
         mascara = gpu.black
         if hay:
             _, jbu_fbo = self._buf("_rf_jbu", (w, h), "f2")
-            gpu.run(gpu.program(JBU_SRC), jbu_fbo, [self.baja, n._rf_guia, src], {"uNitidez": 60.0})
+            gpu.run(gpu.program(JBU_SRC), jbu_fbo, [self.baja, n._rf_guia, src], {"uNitidez": 60.0, "uCaja": (0.0, 0.0, 1.0, 1.0)})
             prev, _ = self._buf("_rf_a", (w, h), "f2")
             _, nuevo_fbo = self._buf("_rf_b", (w, h), "f2")
             dt = max(getattr(g, "dt", 1 / 30.0) or 1 / 30.0, 1e-3)

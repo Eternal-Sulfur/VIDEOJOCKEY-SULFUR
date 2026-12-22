@@ -51,7 +51,7 @@ void main(){
    // IR response (red-heavy: skin reads bright and smooth), tube gain x ABC, and the IR lamp: what is near is
    // lit, the background falls into darkness (that is what the depth is for)
    float lir = dot(c, vec3(0.55, 0.35, 0.10));
-   float caida = mix(1.0, 0.15 + 1.05*pow(clamp(n, 0.0, 1.2), 1.6), uIR);
+   float caida = mix(1.0, 0.2 + 0.8*pow(clamp(n, 0.0, 1.0), 1.6), uIR);
    s = lir*uGanancia*uABC*caida;
    halo = max(s - 0.75, 0.0);
  } else if(uModo == 2){                 // X-ray: dark cloth and shadows read dense
@@ -194,7 +194,7 @@ void main(){
    vec4 s = texture(sTD2DInputs[1], uvd);
    vec4 g = texture(sTD2DInputs[2], uvd);
    float lir = dot(ci, vec3(0.55, 0.35, 0.10));
-   float caida = mix(1.0, 0.15 + 1.05*pow(clamp(s.b, 0.0, 1.2), 1.6), uIR);
+   float caida = mix(1.0, 0.2 + 0.95*pow(clamp(s.b, 0.0, 1.0), 1.6), uIR);
    float L = lir*uGanancia*uABC*caida;
    L = mix(L, g.r, 0.12);                                          // a touch of soft focus, like real optics
    L += g.g*uBrillo*1.1 + g.r*uBrillo*0.22;                        // halos on highlights + a soft mist
@@ -204,7 +204,7 @@ void main(){
    if(uInvertir > 0) L = max(1.05 - L, 0.0);                       // negative, still in the phosphor's colors
    L += grano*uRuido*(0.05 + 0.13*(1.0 - clamp(L, 0.0, 1.0)));     // fine tube grain, stronger in the dark
    if(h21(floor(frag) + uFrame*3.1) < 0.0002*uRuido) L += 0.8;      // rare sparkles
-   L = 1.0 - exp(-L*1.5);                                           // soft shoulder: highlights bloom, never clip
+   L = 1.0 - exp(-L*1.4);                                           // soft shoulder: highlights bloom, never clip
    // phosphor as a 4-key ramp (dark green-black -> deep green -> mint -> almost white), not a flat neon tint
    vec3 k0, k1, k2, k3;
    if(uFosforo == 0){ k0 = vec3(0.004, 0.016, 0.008); k1 = vec3(0.07, 0.18, 0.09); k2 = vec3(0.40, 0.60, 0.42);
@@ -347,7 +347,7 @@ class Vision(FXBase):
             # night vision ABC from the small copy: aims the average at mid-gray, eased like a real tube
             self._t_abc = g.t
             media = float(neuronal.leer_rgb(guia).mean()) / 255.0
-            meta = min(6.0, max(0.2, 0.46 / max(media, 0.01)))
+            meta = min(5.0, max(0.2, 0.46 / max(media, 0.01)))
             self._abc += (meta - self._abc) * (0.5 if self._abc != 1.0 else 1.0)
         senal, senal_fbo = self._buf("_senal", medio, "f2")
         gpu.run(gpu.program(SENAL_SRC), senal_fbo, [src, prof],
