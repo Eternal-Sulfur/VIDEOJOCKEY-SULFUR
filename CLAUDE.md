@@ -523,14 +523,16 @@ class Pixelado(ShaderTOP):
   res blur added. The field also carries luma (b) and luma high-pass (a). Color: White (default; the owner's Kinect
   reference: white grains lit by normals from depth + luma detail) / Video / Depth (deep blue far -> cyan near) /
   Tint. Relief = luma detail pushed into depth (a face is not a smooth "balloon/bag"); Edge Spray = grains on depth
-  jumps scatter in depth (noisy depth-camera silhouette); Far Cut (default 0.35) fades what is far by nearness,
-  so only the near subject shows; Jitter 0 = scan rows; Edge Cut drops grains on depth jumps; point sizes vary
+  jumps scatter in depth (noisy depth-camera silhouette); Background defaults to Hide (person mask: a crisp
+  Kinect-like silhouette); Shape adds (depth - its wide blur) x 2 x Shape (FORMA_SRC, blur at 1/8 res), so the
+  subject's own relief survives the frame-wide depth normalization; Far Cut fades what is far by nearness; Jitter 0 = scan rows; Edge Cut drops grains on depth jumps; point sizes vary
   0.7-1.3 per grain. Paused = frozen; a jump back or a new count restarts. `huella.py` runs both
   with Depth Off.
 - **Vision** (`fx.vision`, `nodes/fx/vision.py`): monocular depth through `engine/profundidad.py`
   (`Profundidad`, its `MOTOR` "Depth"): Fast = MiDaS v2.1 small 256 (MIT, 66 MB,
   blurry, misses small people), Quality = Depth Anything V2 Small dynamic ONNX by fabio-sim (Apache-2.0, 99 MB,
-  sharp). Auto = Quality (196 px tall live, 364 when exporting), Fast live if Quality measures over 220 ms. The
+  sharp). Auto = always Quality (Fast made faces smooth "bags"): 364 px tall when exporting, live 196 px, or 154 / 126 if
+  Quality measures over 260 / 480 ms. The
   input gets a 14 px mirrored margin (the models invent a bright band at the frame's edges). Live: the last
   result is used while the next frame runs; offline (`graph.offline`): synchronous, so exports are exact.
   Disparity -> nearness by 2/98 percentiles eased over time, NOT clipped at 1 (a clipped flat band at the
@@ -540,7 +542,10 @@ class Pixelado(ShaderTOP):
   height, so the ground is excluded) -> quarter-res glow -> output. Thermal heat = light + skin (YCbCr) +
   Depth x (subject mask, or nearer than the blurred depth), MSX-style edges, palettes, HUD with a 3x5 bitmap
   font (spot temperature, range 16-40 °C). Night vision: tube gain x ABC (mean of the small copy, eased),
-  IR lamp ~ nearness² in a cone, depth fog, scintillation, halos plus a wide soft bloom of the whole picture (the owner's
+  the output reads the input at FULL resolution (the half-res signal only gives depth and glow; reading it made faces
+  blurry), red-heavy IR response (skin bright and smooth), IR lamp = falloff by nearness (background sinks into
+  murk), 4-key phosphor ramp (green-black -> deep green -> mint -> near white, or a cool gray for White) instead
+  of a flat neon tint (the owner's references), depth fog, scintillation, halos plus a wide soft bloom of the whole picture (the owner's
   "mist"), tube contrast around 0.42 and a 1-exp(-1.6 L) shoulder (no flat blown green), ABC aims at 0.3, phosphor;
   no honeycomb (its sin pattern aliased into diagonal stripes); Tube defaults to None (soft vignette; the owner found the circle ugly). X-ray: thickness =
   blurred subject mask, depth-edge rim. Invert (all modes) is a negative that keeps the effect: night vision

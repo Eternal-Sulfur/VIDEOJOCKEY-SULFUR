@@ -71,7 +71,10 @@ def tamano_modelo(modelo, aspecto, export):
     """Model input size (w, h), without the 14 px margins added in correr()."""
     if modelo == "rapido":
         return (228, 228)          # + the margins = the model's 256x256
-    alto = 364 if export else 196
+    alto = 364
+    if not export:
+        ms = MOTOR.ms.get("calidad", 0.0)
+        alto = 196 if ms < 260 else (154 if ms < 480 else 126)   # a slow computer gets a smaller live input
     ancho = int(round(alto * aspecto / 14.0)) * 14
     return (max(14, min(ancho, 924)), alto)
 
@@ -92,9 +95,9 @@ class Profundidad:
             return None
         m = eleccion
         if m == "auto":
-            # Quality, unless this computer takes too long for it live (then Fast); exports always Quality
-            lento = MOTOR.ms.get("calidad", 0.0) > 220.0 and "rapido" not in MOTOR.fallo
-            m = "rapido" if (lento and not self.n.graph.offline) else "calidad"
+            # always Quality (Fast is too blurry: faces became smooth "bags"); on a slow computer it runs smaller
+            # live instead (tamano_modelo), exports always at full size
+            m = "calidad" if "calidad" not in MOTOR.fallo else "rapido"
         return None if m in MOTOR.fallo else m
 
     def _buf(self, nombre, size, dtype):

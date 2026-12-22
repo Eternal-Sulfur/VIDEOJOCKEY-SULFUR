@@ -30,6 +30,15 @@ from ...engine.profundidad import Profundidad
 from ._base import TOPBase
 
 # the field: r = nearness, g = person mask, b = luminance, a = luminance detail (high-pass, for the relief)
+# local shape: the depth minus its wide blur, so the person's own relief (nose, chin, shoulders) is not lost in
+# the frame's depth range (input 0 = depth, input 1 = its blur)
+FORMA_SRC = """uniform float uForma; out vec4 fragColor;
+void main(){
+ float n = texture(sTD2DInputs[0], vUV.st).r;
+ float nb = texture(sTD2DInputs[1], vUV.st).r;
+ fragColor = vec4(n + (n - nb)*uForma*2.0, 0.0, 0.0, 1.0);
+}"""
+
 CAMPO_SRC = """uniform float uHayProf, uHayMasc; out vec4 fragColor;
 float lum(vec2 uv){ vec4 c = texture(sTD2DInputs[2], uv); vec3 r = c.a > 1e-4 ? c.rgb/c.a : vec3(0.0);
                     return dot(clamp(r, 0.0, 1.0), vec3(0.299, 0.587, 0.114)); }
@@ -198,7 +207,7 @@ PARAMS_PARTICULAS = [
     P("modelo", "menu", "auto", "Depth Model", options=["auto", "rapido", "calidad", "ninguno"],
       option_labels=["Auto", "Fast", "Quality", "Off"],
       help="Like Vision's: Auto = Quality (or Fast live on a slow computer); exports always Quality."),
-    P("fondo", "menu", "mantener", "Background", options=["mantener", "ocultar", "dispersar"],
+    P("fondo", "menu", "ocultar", "Background", options=["mantener", "ocultar", "dispersar"],
       option_labels=["Keep", "Hide", "Disperse"],
       help="Hide or blow away everything that is not a person (neural background removal)."),
     P("disolver", "float", 0.0, "Dissolve", 0, 1,
@@ -212,9 +221,11 @@ PARAMS_PARTICULAS = [
     P("zoom", "float", 1.0, "Zoom", 0.3, 4),
     P("obturador", "float", 0.0, "Motion Blur", 0, 1, help="Streaks along the motion."),
     P("glow", "float", 0.6, "Glow", 0, 1),
+    P("forma", "float", 1.0, "Shape", 0, 3,
+      help="Brings out the subject's own depth (nose, chin, shoulders) over the depth of the whole frame."),
     P("relieve", "float", 0.5, "Relief", 0, 2,
       help="The picture's fine detail pushes the surface too (folds, features): no smooth 'balloon' faces."),
-    P("lejos", "float", 0.35, "Far Cut", 0, 1,
+    P("lejos", "float", 0.0, "Far Cut", 0, 1,
       help="Hides what is far (by the neural depth), like a depth camera that only sees what is near: 0 = all."),
     P("rocio", "float", 0.5, "Edge Spray", 0, 1,
       help="Grains on the silhouette scatter in depth, like a depth camera's noisy edges."),
@@ -232,7 +243,7 @@ PARAMS_PARTICULAS = [
     P("semilla", "float", 0.0, "Seed", 0, 100),
 ]
 KNOBS_PARTICULAS = ["tamano", "profundidad", "disolver", "dispersar", "turbulencia", "regreso", "orbita",
-                    "inclinar", "balanceo", "zoom", "obturador", "glow", "brillo", "relieve", "rocio", "lejos", "rejilla", "corte",
+                    "inclinar", "balanceo", "zoom", "obturador", "glow", "brillo", "forma", "relieve", "rocio", "lejos", "rejilla", "corte",
                     "cantidad"]
 
 
@@ -311,6 +322,17 @@ class ParticulasImagenMixin:
         prof_k = float(self.p("profundidad"))
         prof = self._pi_prof.mapa(src, medio, self.p("modelo"), 0.3) if prof_k > 0 else None
         error = self.error
+        forma = float(self.p("forma"))
+        if prof is not None and forma > 0:
+            cuarto = (max(1, w // 8), max(1, h // 8))
+            fa, fa_fbo = self._pi_buf("_pi_fa", cuarto, "f2")
+            fb, fb_fbo = self._pi_buf("_pi_fb", cuarto, "f2")
+            blur = gpu.program(DESENFOQUE_SRC)
+            gpu.run(blur, fa_fbo, [prof], {"uDir": (3.0, 0.0)})
+            gpu.run(blur, fb_fbo, [fa], {"uDir": (0.0, 3.0)})
+            _, forma_fbo = self._pi_buf("_pi_forma", medio, "f2")
+            gpu.run(gpu.program(FORMA_SRC), forma_fbo, [prof, fb], {"uForma": forma})
+            prof = self._pi_forma
         masc = None
         if self.p("fondo") != "mantener":
             from .quitar_fondo import Recortador

@@ -48,11 +48,12 @@ void main(){
    s += smoothstep(0.88, 1.0, l)*0.35;            // lamps and lit windows burn
    halo = max(s - 0.6, 0.0);
  } else if(uModo == 1){                 // night vision: intensified light plus an IR lamp that falls off with depth
-   vec2 d = (vUV.st - 0.5)*vec2(1.6, 1.0);
-   float cono = exp(-dot(d, d)*2.2);
-   float gan = uGanancia*uABC;              // automatic brightness control: dark scenes get more gain
-   s = l*gan + uIR*n*n*cono*(0.6 + 0.6*uGanancia);
-   halo = max(l*gan - 0.75, 0.0);
+   // IR response (red-heavy: skin reads bright and smooth), tube gain x ABC, and the IR lamp: what is near is
+   // lit, the background falls into darkness (that is what the depth is for)
+   float lir = dot(c, vec3(0.55, 0.35, 0.10));
+   float caida = mix(1.0, 0.15 + 1.05*pow(clamp(n, 0.0, 1.2), 1.6), uIR);
+   s = lir*uGanancia*uABC*caida;
+   halo = max(s - 0.75, 0.0);
  } else if(uModo == 2){                 // X-ray: dark cloth and shadows read dense
    s = 1.0 - clamp(l, 0.0, 1.0);
    halo = mascara;
@@ -65,7 +66,7 @@ void main(){
 
 
 SALIDA_SRC = COMUN + """uniform int uModo, uPaleta, uFosforo, uTubo, uHud, uInvertir;
-uniform float uPielBlanca, uProf, uGanancia, uContraste, uDetalle, uBrillo, uRuido, uResol, uNiebla, uFrame, uTmin, uTmax;
+uniform float uIR, uABC, uPielBlanca, uProf, uGanancia, uContraste, uDetalle, uBrillo, uRuido, uResol, uNiebla, uFrame, uTmin, uTmax;
 out vec4 fragColor;
 vec2 RES; vec2 TX;
 const int GLIFOS[14] = int[14](31599, 11415, 29671, 29647, 23497, 31183, 31215, 29257, 31727, 31695, 2, 31015,
@@ -186,25 +187,34 @@ void main(){
      c = mix(c, vec3(1.0), hud);
    }
  } else if(uModo == 1){
-   // tube optics: slight barrel distortion
+   // full-resolution picture (the signal is half res: only its depth and glow are used here)
    vec2 dc = uv - 0.5;
-   vec2 uvd = 0.5 + dc*(1.0 - 0.06*dot(dc, dc)*4.0);
+   vec2 uvd = 0.5 + dc*(1.0 - 0.03*dot(dc, dc)*4.0);              // slight lens barrel
+   vec3 ci = clamp(despremult(texture(sTD2DInputs[0], uvd)), 0.0, 4.0);
    vec4 s = texture(sTD2DInputs[1], uvd);
    vec4 g = texture(sTD2DInputs[2], uvd);
-   float L = s.r + g.g*uBrillo*2.2 + hp*uDetalle*1.2;
-   L += g.r*uBrillo*0.3;                                    // wide soft bloom of the whole picture (the mist)
-   float niebla = 0.10*uGanancia;
-   L = mix(L, niebla, uNiebla*(1.0 - s.b)*0.85);                     // the far distance fades into glow
-   L = max((L - 0.45)*uContraste*1.25 + 0.42, 0.0);          // tube contrast: real shadows, bright highlights
-   if(uInvertir > 0) L = max(1.1 - L, 0.0);                           // negative, still in the phosphor's color
-   L += grano*uRuido*(0.10 + 0.35*(1.0 - clamp(L, 0.0, 1.0)));      // scintillation, worse in the dark
-   if(h21(floor(frag) + uFrame*3.1) < 0.0006*uRuido) L += 1.5;        // sparkles
-   L = 1.0 - exp(-L*1.6);                                    // soft shoulder: highlights glow, never flat-blown
-   vec3 fosforo = uFosforo == 0 ? vec3(0.16, 1.0, 0.34) : vec3(0.82, 0.93, 1.0);
-   c = fosforo*L + vec3(0.6, 0.55, 0.6)*pow(max(L - 0.75, 0.0), 2.0);
+   float lir = dot(ci, vec3(0.55, 0.35, 0.10));
+   float caida = mix(1.0, 0.15 + 1.05*pow(clamp(s.b, 0.0, 1.2), 1.6), uIR);
+   float L = lir*uGanancia*uABC*caida;
+   L = mix(L, g.r, 0.12);                                          // a touch of soft focus, like real optics
+   L += g.g*uBrillo*1.1 + g.r*uBrillo*0.22;                        // halos on highlights + a soft mist
+   L += hp*uDetalle*0.6;
+   L = mix(L, 0.06*uGanancia, uNiebla*(1.0 - clamp(s.b, 0.0, 1.0))*0.8);   // the far distance sinks into murk
+   L = clamp((L - 0.42)*uContraste + 0.42, 0.0, 3.0);
+   if(uInvertir > 0) L = max(1.05 - L, 0.0);                       // negative, still in the phosphor's colors
+   L += grano*uRuido*(0.05 + 0.13*(1.0 - clamp(L, 0.0, 1.0)));     // fine tube grain, stronger in the dark
+   if(h21(floor(frag) + uFrame*3.1) < 0.0002*uRuido) L += 0.8;      // rare sparkles
+   L = 1.0 - exp(-L*1.5);                                           // soft shoulder: highlights bloom, never clip
+   // phosphor as a 4-key ramp (dark green-black -> deep green -> mint -> almost white), not a flat neon tint
+   vec3 k0, k1, k2, k3;
+   if(uFosforo == 0){ k0 = vec3(0.004, 0.016, 0.008); k1 = vec3(0.07, 0.18, 0.09); k2 = vec3(0.40, 0.60, 0.42);
+                      k3 = vec3(0.86, 0.97, 0.86); }
+   else { k0 = vec3(0.008, 0.010, 0.014); k1 = vec3(0.15, 0.17, 0.21); k2 = vec3(0.58, 0.62, 0.68);
+          k3 = vec3(0.95, 0.97, 1.0); }
+   c = L < 0.33 ? mix(k0, k1, L/0.33) : (L < 0.7 ? mix(k1, k2, (L - 0.33)/0.37) : mix(k2, k3, (L - 0.7)/0.3));
    // skin glows white over the phosphor (with Invert too), the rest keeps the effect
    float pb = pielBlanca(uvd, g.a)*uPielBlanca;
-   c = mix(c, vec3(1.0)*(0.85 + 0.2*grano), pb);
+   c = mix(c, vec3(0.93, 1.0, 0.94)*(0.55 + 0.55*clamp(lir*1.6, 0.0, 1.0)), pb);   // keeps the skin's own shading
    // tube: one or two circles
    float v = 1.0;
    if(uTubo == 0){ vec2 q = (uv - 0.5)*vec2(RES.x/RES.y, 1.0); v = smoothstep(0.49, 0.44, length(q)); }
@@ -337,7 +347,7 @@ class Vision(FXBase):
             # night vision ABC from the small copy: aims the average at mid-gray, eased like a real tube
             self._t_abc = g.t
             media = float(neuronal.leer_rgb(guia).mean()) / 255.0
-            meta = min(6.0, max(0.2, 0.3 / max(media, 0.01)))
+            meta = min(6.0, max(0.2, 0.46 / max(media, 0.01)))
             self._abc += (meta - self._abc) * (0.5 if self._abc != 1.0 else 1.0)
         senal, senal_fbo = self._buf("_senal", medio, "f2")
         gpu.run(gpu.program(SENAL_SRC), senal_fbo, [src, prof],
@@ -362,4 +372,5 @@ class Vision(FXBase):
             "uContraste": float(self.p("contraste")), "uDetalle": float(self.p("detalle")),
             "uBrillo": float(self.p("brillo")), "uRuido": float(self.p("ruido")),
             "uResol": float(self.p("resolucion")), "uNiebla": float(self.p("niebla")),
-            "uFrame": float(int(round(g.t * 60.0)) % 100000), "uTmin": 16.0, "uTmax": 40.0})
+            "uFrame": float(int(round(g.t * 60.0)) % 100000), "uTmin": 16.0, "uTmax": 40.0,
+            "uIR": float(self.p("iluminador")), "uABC": self._abc})
