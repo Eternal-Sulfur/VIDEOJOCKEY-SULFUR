@@ -29,11 +29,18 @@ from ...engine.neuronal import DESENFOQUE_SRC
 from ...engine.profundidad import Profundidad
 from ._base import TOPBase
 
+# the field: r = nearness, g = person mask, b = luminance, a = luminance detail (high-pass, for the relief)
 CAMPO_SRC = """uniform float uHayProf, uHayMasc; out vec4 fragColor;
+float lum(vec2 uv){ vec4 c = texture(sTD2DInputs[2], uv); vec3 r = c.a > 1e-4 ? c.rgb/c.a : vec3(0.0);
+                    return dot(clamp(r, 0.0, 1.0), vec3(0.299, 0.587, 0.114)); }
 void main(){
  float n = uHayProf > 0.5 ? texture(sTD2DInputs[0], vUV.st).r : 0.5;
  float m = uHayMasc > 0.5 ? texture(sTD2DInputs[1], vUV.st).r : 1.0;
- fragColor = vec4(n, m, 0.0, 1.0);
+ vec2 e = 3.0/vec2(textureSize(sTD2DInputs[2], 0));
+ float l = lum(vUV.st);
+ float media = 0.25*(lum(vUV.st + vec2(e.x, 0.0)) + lum(vUV.st - vec2(e.x, 0.0))
+                   + lum(vUV.st + vec2(0.0, e.y)) + lum(vUV.st - vec2(0.0, e.y)));
+ fragColor = vec4(n, m, l, l - media);
 }"""
 
 COMUN = """
@@ -41,13 +48,25 @@ vec2 h22(vec2 p){ p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)
                   return fract(sin(p)*43758.5453); }
 float h21(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1)))*43758.5453); }
 // the particle's home: its jittered pixel, pushed in depth (image height = 2 units, y up, near = +z)
-uniform float uJitter;
+uniform float uJitter, uRelieve, uRocio;
 vec3 casa(ivec2 t, vec2 tam, float aspecto, float prof, float sem, sampler2D campo, out vec2 uv, out float masc){
  vec2 j = h22(vec2(t) + sem*7.31) - 0.5;
  uv = (vec2(t) + 0.5 + j*uJitter)/tam;
  vec4 c = texture(campo, uv);
  masc = c.g;
- return vec3((uv.x - 0.5)*2.0*aspecto, (uv.y - 0.5)*2.0, (c.r - 0.5)*prof*2.0);
+ // Relief: the picture's fine light/dark detail pushes the surface too (folds, features), so a face is not a
+ // smooth balloon; Edge Spray: grains on depth jumps scatter in depth like a depth camera's noisy silhouette
+ float z = (c.r - 0.5)*prof*2.0 + c.a*uRelieve*1.2;
+ if(uRocio > 0.0){
+   vec2 e = 2.0/vec2(textureSize(campo, 0));
+   float g = abs(texture(campo, uv + vec2(e.x, 0.0)).r - texture(campo, uv - vec2(e.x, 0.0)).r)
+           + abs(texture(campo, uv + vec2(0.0, e.y)).r - texture(campo, uv - vec2(0.0, e.y)).r);
+   vec2 r = h22(vec2(t)*1.7 + 5.3) - 0.5;
+   float k = smoothstep(0.01, 0.12, g)*uRocio;
+   z -= k*abs(r.x)*prof*1.5;
+   uv += r.yx*k*0.025;
+ }
+ return vec3((uv.x - 0.5)*2.0*aspecto, (uv.y - 0.5)*2.0, z);
 }
 """
 
@@ -94,7 +113,7 @@ void main(){
 DIBUJO_VS = "#version 330\n" + """
 uniform sampler2D uPos, uVel, uCampo, uImg;
 uniform vec2 uTam; uniform mat4 uMVP;
-uniform float uAspecto, uProf, uSem, uTamPunto, uAlto, uDist, uObturador, uLineas, uEnergia, uCorte;
+uniform float uAspecto, uProf, uSem, uTamPunto, uAlto, uDist, uObturador, uLineas, uEnergia, uCorte, uLejos;
 uniform int uFondo, uColorModo;
 uniform vec3 uTinte;
 out vec4 vCol;
@@ -112,12 +131,23 @@ void main(){
  float a = c.a;
  float l = dot(col, vec3(0.299, 0.587, 0.114));
  float n = texture(uCampo, uv).r;
- if(uColorModo == 1) col = vec3(0.45 + 1.1*l);                                  // white
+ if(uColorModo == 1){                                                          // white, lit by its relief
+   vec2 e = 1.5/vec2(textureSize(uCampo, 0));
+   vec4 cx1 = texture(uCampo, uv + vec2(e.x, 0.0)), cx0 = texture(uCampo, uv - vec2(e.x, 0.0));
+   vec4 cy1 = texture(uCampo, uv + vec2(0.0, e.y)), cy0 = texture(uCampo, uv - vec2(0.0, e.y));
+   float dx = (cx1.r - cx0.r)*uProf*6.0 + (cx1.b - cx0.b)*uRelieve*3.0;
+   float dy = (cy1.r - cy0.r)*uProf*6.0 + (cy1.b - cy0.b)*uRelieve*3.0;
+   vec3 nrm = normalize(vec3(-dx, -dy, 1.0));
+   float luz = 0.45 + 0.75*max(dot(nrm, normalize(vec3(-0.4, 0.5, 0.75))), 0.0);
+   col = vec3(0.9, 0.95, 1.0)*(0.25 + 1.15*pow(l, 0.8))*luz;
+ }
  else if(uColorModo == 2){                                                     // depth, Kinect-style
    vec3 lejos = vec3(0.0, 0.03, 0.42), medio = vec3(0.0, 0.35, 0.85), cerca = vec3(0.25, 0.95, 1.0);
    float k = clamp(n, 0.0, 1.0);
    col = (k < 0.5 ? mix(lejos, medio, k*2.0) : mix(medio, cerca, k*2.0 - 1.0))*(0.55 + 0.6*l);
  } else if(uColorModo == 3) col = uTinte*(0.25 + 0.9*l);                         // tint
+ // Far Cut: like a depth camera, only what is near enough is seen (the far wall fades out)
+ if(uLejos > 0.0) a *= smoothstep(uLejos - 0.12, uLejos + 0.12, n);
  // Edge Cut: drop the grains that sit on a depth jump (the stretched "curtains" between near and far),
  // like a Kinect's depth shadows
  if(uCorte > 0.0){
@@ -131,7 +161,7 @@ void main(){
  vec3 p = P.xyz;
  if(uLineas > 0.5 && (gl_VertexID & 1) == 1) p -= V.xyz*uObturador/30.0;
  vec4 clip = uMVP*vec4(p, 1.0);
- float s = uTamPunto*uDist/max(clip.w, 0.05);           // uTamPunto: pixels at the picture's plane
+ float s = uTamPunto*uDist/max(clip.w, 0.05)*(0.7 + 0.6*h21(vec2(t) + 9.1));  // pixels at the picture's plane, varied
  gl_PointSize = max(s, 1.0);
  a *= min(s*s, 1.0);                                           // below 1 px: alpha by area (energy kept)
  gl_Position = clip;
@@ -162,9 +192,9 @@ PARAMS_PARTICULAS = [
     P("cantidad", "int", 250000, "Particles", 20000, 2000000, help="Particles while playing live."),
     P("exportar", "int", 1000000, "Export Particles", 20000, 4000000,
       help="Particles while exporting (finer grain, same look)."),
-    P("tamano", "float", 0.9, "Point Size", 0.2, 6,
+    P("tamano", "float", 1.2, "Point Size", 0.2, 6,
       help="In grid cells: 1 = neighbors touch, less = visible gaps, more = blobs. Same look at any count."),
-    P("profundidad", "float", 0.6, "Depth", 0, 2, help="How far the neural depth pushes near things forward."),
+    P("profundidad", "float", 0.35, "Depth", 0, 2, help="How far the neural depth pushes near things forward."),
     P("modelo", "menu", "auto", "Depth Model", options=["auto", "rapido", "calidad", "ninguno"],
       option_labels=["Auto", "Fast", "Quality", "Off"],
       help="Like Vision's: Auto = Quality (or Fast live on a slow computer); exports always Quality."),
@@ -181,14 +211,20 @@ PARAMS_PARTICULAS = [
     P("balanceo", "float", 0.25, "Sway", 0, 1, help="A slow automatic camera drift, so the depth reads."),
     P("zoom", "float", 1.0, "Zoom", 0.3, 4),
     P("obturador", "float", 0.0, "Motion Blur", 0, 1, help="Streaks along the motion."),
-    P("glow", "float", 0.5, "Glow", 0, 1),
+    P("glow", "float", 0.6, "Glow", 0, 1),
+    P("relieve", "float", 0.5, "Relief", 0, 2,
+      help="The picture's fine detail pushes the surface too (folds, features): no smooth 'balloon' faces."),
+    P("lejos", "float", 0.35, "Far Cut", 0, 1,
+      help="Hides what is far (by the neural depth), like a depth camera that only sees what is near: 0 = all."),
+    P("rocio", "float", 0.5, "Edge Spray", 0, 1,
+      help="Grains on the silhouette scatter in depth, like a depth camera's noisy edges."),
     P("brillo", "float", 1.0, "Brightness", 0, 3),
-    P("color", "menu", "video", "Color", options=["video", "blanco", "profundidad", "tinte"],
+    P("color", "menu", "blanco", "Color", options=["video", "blanco", "profundidad", "tinte"],
       option_labels=["Video", "White", "Depth (Kinect)", "Tint"],
       help="Video: each grain keeps its pixel's color. White: glowing white dust shaded by the picture. "
            "Depth: Kinect point-cloud colors, deep blue far to cyan near. Tint: one color shaded by the picture."),
     P("tinte", "rgb", [1.0, 0.45, 0.1], "Tint Color", enable_if=("color", ["tinte"])),
-    P("rejilla", "float", 0.9, "Jitter", 0, 1,
+    P("rejilla", "float", 1.0, "Jitter", 0, 1,
       help="0 = grains in straight rows like a Kinect/depth camera scan, 1 = organic scatter."),
     P("corte", "float", 0.0, "Edge Cut", 0, 1,
       help="Drops the grains stretched between near and far (depth jumps), like a Kinect's depth shadows."),
@@ -196,7 +232,8 @@ PARAMS_PARTICULAS = [
     P("semilla", "float", 0.0, "Seed", 0, 100),
 ]
 KNOBS_PARTICULAS = ["tamano", "profundidad", "disolver", "dispersar", "turbulencia", "regreso", "orbita",
-                    "inclinar", "balanceo", "zoom", "obturador", "glow", "brillo", "rejilla", "corte", "cantidad"]
+                    "inclinar", "balanceo", "zoom", "obturador", "glow", "brillo", "relieve", "rocio", "lejos", "rejilla", "corte",
+                    "cantidad"]
 
 
 class ParticulasImagenMixin:
@@ -285,7 +322,7 @@ class ParticulasImagenMixin:
             error = error or self.error
         self.error = error
         campo, campo_fbo = self._pi_buf("_pi_campo", medio, "f2")
-        gpu.run(gpu.program(CAMPO_SRC), campo_fbo, [prof or gpu.black, masc or gpu.black],
+        gpu.run(gpu.program(CAMPO_SRC), campo_fbo, [prof or gpu.black, masc or gpu.black, src],
                 {"uHayProf": 1.0 if prof is not None else 0.0, "uHayMasc": 1.0 if masc is not None else 0.0})
 
         # simulation: only when the timeline moves (paused = frozen), restart on a jump back
@@ -297,7 +334,8 @@ class ParticulasImagenMixin:
         fondo_i = ["mantener", "ocultar", "dispersar"].index(self.p("fondo"))
         sem = float(self.p("semilla"))
         comunes = {"uTam": (float(pw), float(ph)), "uAspecto": aspecto, "uProf": prof_k, "uSem": sem,
-                   "uFondo": fondo_i, "uJitter": float(self.p("rejilla"))}
+                   "uFondo": fondo_i, "uJitter": float(self.p("rejilla")),
+                   "uRelieve": float(self.p("relieve")), "uRocio": float(self.p("rocio"))}
         if corre:
             dt = min(max(float(getattr(g, "dt", 1 / 30.0) or 1 / 30.0), 1e-3), 1 / 20.0)
             previo, nuevo = self._pi_est[0], self._pi_est[1]
@@ -340,7 +378,7 @@ class ParticulasImagenMixin:
         u = dict(comunes, uMVP=None, uTamPunto=tam_punto, uAlto=float(h), uDist=dist,
                  uObturador=float(self.p("obturador")), uEnergia=energia, uSolido=0.0 if aditivo else 1.0,
                  uColorModo=["video", "blanco", "profundidad", "tinte"].index(self.p("color")),
-                 uTinte=tuple(self.p("tinte"))[:3], uCorte=float(self.p("corte")))
+                 uTinte=tuple(self.p("tinte"))[:3], uCorte=float(self.p("corte")), uLejos=float(self.p("lejos")))
         for k, v in u.items():
             if k in pr and v is not None:
                 pr[k].value = v

@@ -520,9 +520,12 @@ class Pixelado(ShaderTOP):
   input at the home uv every frame, perspective size (1 px min, alpha by area), soft sprites additive (energy
   ~ 1/coverage, clamped 0.5-1.6) or Solid (depth-tested discs, own depth renderbuffer); Motion Blur = GL_LINES
   along the velocity; camera orbits the picture (Orbit/Tilt/Sway/Zoom; zoom 1 fills the frame); Glow = quarter-
-  res blur added. Color: Video / White (luma-shaded) / Depth (Kinect point cloud: deep blue far -> cyan near, shaded
-  by luma) / Tint. Jitter 0 = straight scan rows like a depth camera; Edge Cut drops grains on depth jumps (Kinect
-  depth shadows, no stretched curtains). Paused = frozen; a jump back or a new count restarts. `huella.py` runs both
+  res blur added. The field also carries luma (b) and luma high-pass (a). Color: White (default; the owner's Kinect
+  reference: white grains lit by normals from depth + luma detail) / Video / Depth (deep blue far -> cyan near) /
+  Tint. Relief = luma detail pushed into depth (a face is not a smooth "balloon/bag"); Edge Spray = grains on depth
+  jumps scatter in depth (noisy depth-camera silhouette); Far Cut (default 0.35) fades what is far by nearness,
+  so only the near subject shows; Jitter 0 = scan rows; Edge Cut drops grains on depth jumps; point sizes vary
+  0.7-1.3 per grain. Paused = frozen; a jump back or a new count restarts. `huella.py` runs both
   with Depth Off.
 - **Vision** (`fx.vision`, `nodes/fx/vision.py`): monocular depth through `engine/profundidad.py`
   (`Profundidad`, its `MOTOR` "Depth"): Fast = MiDaS v2.1 small 256 (MIT, 66 MB,
@@ -538,7 +541,8 @@ class Pixelado(ShaderTOP):
   Depth x (subject mask, or nearer than the blurred depth), MSX-style edges, palettes, HUD with a 3x5 bitmap
   font (spot temperature, range 16-40 °C). Night vision: tube gain x ABC (mean of the small copy, eased),
   IR lamp ~ nearness² in a cone, depth fog, scintillation, halos plus a wide soft bloom of the whole picture (the owner's
-  "mist"), phosphor; Tube defaults to None (soft vignette; the owner found the circle ugly). X-ray: thickness =
+  "mist"), tube contrast around 0.42 and a 1-exp(-1.6 L) shoulder (no flat blown green), ABC aims at 0.3, phosphor;
+  no honeycomb (its sin pattern aliased into diagonal stripes); Tube defaults to None (soft vignette; the owner found the circle ugly). X-ray: thickness =
   blurred subject mask, depth-edge rim. Invert (all modes) is a negative that keeps the effect: night vision
   inverts the intensity inside the phosphor color, thermal swaps the palette (HUD bar too), X-ray and the depth
   map flip. Skin Glow (night vision / X-ray) paints skin white over the effect: YCbCr skin on a 4-tap blurred

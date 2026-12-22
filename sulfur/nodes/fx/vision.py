@@ -191,23 +191,20 @@ void main(){
    vec2 uvd = 0.5 + dc*(1.0 - 0.06*dot(dc, dc)*4.0);
    vec4 s = texture(sTD2DInputs[1], uvd);
    vec4 g = texture(sTD2DInputs[2], uvd);
-   float L = s.r + g.g*uBrillo*2.2 + hp*uDetalle*2.0;
-   L += g.r*uBrillo*0.55;                                   // wide soft bloom of the whole picture (the mist)
+   float L = s.r + g.g*uBrillo*2.2 + hp*uDetalle*1.2;
+   L += g.r*uBrillo*0.3;                                    // wide soft bloom of the whole picture (the mist)
    float niebla = 0.10*uGanancia;
    L = mix(L, niebla, uNiebla*(1.0 - s.b)*0.85);                     // the far distance fades into glow
-   L = max((L - 0.5)*uContraste + 0.5, 0.0);
+   L = max((L - 0.45)*uContraste*1.25 + 0.42, 0.0);          // tube contrast: real shadows, bright highlights
    if(uInvertir > 0) L = max(1.1 - L, 0.0);                           // negative, still in the phosphor's color
    L += grano*uRuido*(0.10 + 0.35*(1.0 - clamp(L, 0.0, 1.0)));      // scintillation, worse in the dark
    if(h21(floor(frag) + uFrame*3.1) < 0.0006*uRuido) L += 1.5;        // sparkles
-   L = L/(1.0 + 0.35*L)*1.35;
+   L = 1.0 - exp(-L*1.6);                                    // soft shoulder: highlights glow, never flat-blown
    vec3 fosforo = uFosforo == 0 ? vec3(0.16, 1.0, 0.34) : vec3(0.82, 0.93, 1.0);
    c = fosforo*L + vec3(0.6, 0.55, 0.6)*pow(max(L - 0.75, 0.0), 2.0);
    // skin glows white over the phosphor (with Invert too), the rest keeps the effect
    float pb = pielBlanca(uvd, g.a)*uPielBlanca;
    c = mix(c, vec3(1.0)*(0.85 + 0.2*grano), pb);
-   // fiber-optic honeycomb, very faint
-   vec2 hx = frag/(3.0*max(1.0, RES.y/720.0));
-   c *= 0.97 + 0.03*sin(hx.x*6.283)*sin((hx.y + 0.5*hx.x)*6.283);
    // tube: one or two circles
    float v = 1.0;
    if(uTubo == 0){ vec2 q = (uv - 0.5)*vec2(RES.x/RES.y, 1.0); v = smoothstep(0.49, 0.44, length(q)); }
@@ -287,7 +284,7 @@ class Vision(FXBase):
         P("resolucion", "float", 0.35, "Sensor Res", 0, 1, help="Thermal: lower sensor resolution as it grows."),
         P("calor_piel", "float", 0.7, "Skin Heat", 0, 1, help="Thermal: faces and hands glow hotter."),
         P("iluminador", "float", 0.4, "IR Light", 0, 1, help="Night vision: an infrared lamp lighting near things."),
-        P("niebla", "float", 0.3, "Depth Fog", 0, 1, help="Night vision: the far distance fades into the tube's glow."),
+        P("niebla", "float", 0.15, "Depth Fog", 0, 1, help="Night vision: the far distance fades into the tube's glow."),
         P("piel_blanca", "float", 0.0, "Skin Glow", 0, 1,
           help="Night vision / X-ray: skin glows white on top of the effect (found by color, only on near subjects; "
                "needs color footage)."),
@@ -340,7 +337,7 @@ class Vision(FXBase):
             # night vision ABC from the small copy: aims the average at mid-gray, eased like a real tube
             self._t_abc = g.t
             media = float(neuronal.leer_rgb(guia).mean()) / 255.0
-            meta = min(6.0, max(0.25, 0.42 / max(media, 0.01)))
+            meta = min(6.0, max(0.2, 0.3 / max(media, 0.01)))
             self._abc += (meta - self._abc) * (0.5 if self._abc != 1.0 else 1.0)
         senal, senal_fbo = self._buf("_senal", medio, "f2")
         gpu.run(gpu.program(SENAL_SRC), senal_fbo, [src, prof],
