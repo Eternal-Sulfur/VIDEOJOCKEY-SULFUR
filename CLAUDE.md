@@ -367,6 +367,11 @@ class Pixelado(ShaderTOP):
   the p99 near the classic shape's (sheets stretch and roll); larger flow/scale tears them and the bilinear reads
   between torn neighbors smear into fog. The timeline jumping back resets the state to home; paused = frozen.
   Normals, shadow and drawing read `_vista` (the advected state in Fluid mode, `_sup` otherwise).
+  Kick / Swirl Kick (Fluid): accelerations added to the velocity (outward / around the vertical), x Radius x dt,
+  scaled by the opening: drive them with the beat and hits become gusts the inertia absorbs (never a jump).
+  Fluff / Fluff Size: the last Fluff x n particles (index >= uNSolido) are a veil around the sheets (gaussian
+  depth, fainter further out), drawn in a second pass as soft additive gaussian blobs 3x bigger, depth-tested
+  without writing depth (ctx.fbo.depth_mask is restored after).
   Vortex (Motion page): Funnel, then Twist (angle grows with height), then Spin (turns/s). Speed and Spin are
   integrated over time (`_avanzar_fases`; a timeline jump resets to t * rate), so moving them live never jumps.
   The demo is a live rig: keys1 (Keyboard In 't e g c') -> lag1 -> expressions on sheet1: T tornado, E explode,
@@ -407,7 +412,9 @@ class Pixelado(ShaderTOP):
   Demo rule for fluid audio-reactive motion (the owner's reference: marekmarekmarek1's "Unsteady core"): the
   music never moves the shape directly; it drives integrated rates (Speed, Spin) and Lag-smoothed channels
   (lag2: rise 0.3 s, fall 1.2 s) for twist/swell/turbulence; only the light uses the fast channels, and modestly
-  (strobing flashes looked harsh). Particle Sheet's Hot White (Fire page) mixes the hue-preserving tone map with a
+  (strobing flashes looked harsh). Dynamics come from: Radius and camera distance following the smoothed level
+  (small and calm in soft parts, big on drops), Kick = 22 x beat x (0.25 + level), fire ~ level² (dark when
+  quiet, white-hot on loud hits). Particle Sheet's Hot White (Fire page) mixes the hue-preserving tone map with a
   per-channel ACES so the hottest light burns towards white.
 - **God Rays** (`top.rayos`, `tops/rayos.py`): screen-space volumetric light scattering. Bright pass at half res
   (Threshold/Softness; Colored Only weights by saturation so gray highlights don't cast rays), two radial passes

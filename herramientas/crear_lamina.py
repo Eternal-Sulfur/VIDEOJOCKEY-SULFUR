@@ -39,7 +39,8 @@ def crear(gpu=None, **extra):
                 g.connect(src, n, i)
         return n
 
-    sheet = nodo("geo.lamina", "sheet1", 0, 1, **dict(dict(pulso=0.0, fuego_color=[1.0, 0.09, 0.07], modo_mov="fluido"),
+    sheet = nodo("geo.lamina", "sheet1", 0, 1, **dict(dict(pulso=0.0, fuego_color=[1.0, 0.09, 0.07], modo_mov="fluido", esponja=0.45,
+                                                            esponja_dist=0.1),
                                                        **extra))
     # ---- the music: load your song in audio1 (File). lag2 = the same channels smoothed (slow fall), for the
     # motion; the raw channels (fast) go to the light. Motion never follows the audio directly: the music changes
@@ -53,8 +54,13 @@ def crear(gpu=None, **extra):
     exprs = {
         # Fluid motion: currents carry the smoke with inertia. The music makes the currents stronger and makes
         # them change faster (both smooth: velocity has inertia, the change of the field is integrated)
-        "flujo": f"0.6 + 1.0*{S}[0] + 0.4*{A}['beat']",
-        "flujo_vel": f"0.08 + 0.25*{S}[0]",
+        "flujo": f"0.35 + 1.3*{S}[0]",
+        "flujo_vel": f"0.06 + 0.3*{S}[0]",
+        # every hit is a gust: it pushes the smoke out and twists it (velocity, so it stays fluid); louder hits
+        # push harder. In the soft parts the sphere shrinks and calms, on the drop it swells
+        "empuje": f"22.0*{A}['beat']*(0.25 + {A}['level'])",
+        "empuje_giro": f"8.0*{A}['beat']*{A}['bass']",
+        "radio": f"2.0*(0.78 + 0.24*{S}[0])",
         "velocidad": f"0.03 + 0.1*{S}[0]",
         "giro": f"0.015 + 0.06*{S}[1] + 0.35*{L}[0]",
         # it twists on itself and swells outward with the (smoothed) bass; T = full tornado, E = explode
@@ -68,8 +74,8 @@ def crear(gpu=None, **extra):
         # the light: the core breathes with the (smoothed) loudness and glows a bit more on every hit, burning white
         # only on loud hits
         # (G = flare); mids light the smoke, treble adds sparkle. The fire still ignites with the opening (R)
-        "fuego": f"0.7 + 2.5*{S}[0] + 1.0*{A}['level'] + 1.2*{A}['beat'] + 4.0*{L}[2]",
-        "blanco": f"0.35*{A}['beat']*{A}['level']",
+        "fuego": f"0.25 + 4.0*{S}[0]**2 + 1.0*{A}['level'] + 2.0*{A}['beat']*{A}['level'] + 4.0*{L}[2]",
+        "blanco": f"0.5*{A}['beat']*{A}['level']",
         "luz_int": f"1.2 + 0.6*{S}[2]",
         "exposicion": f"0.95 + 0.3*{S}[3]",
         "disparo": "key('r')",
@@ -90,13 +96,13 @@ def crear(gpu=None, **extra):
     cam = nodo("geo.camara", "cam1", 0, 2.2, modo="orbita", distancia=15.0, elevacion=4.0, azimut=0.0,
                girar=0.0, fov=40.0)
     cam.vals["girar"] = 4.0                                             # slow orbit
-    cam.exprs["distancia"] = f"15.0 - 2.0*{S}[0]"                       # pushes in with the music
+    cam.exprs["distancia"] = f"15.5 - 1.8*{S}[0]"                       # pushes in with the music
     render1 = nodo("top.render", "render1", 1, 1.5, fondo=[0.0, 0.0, 0.0, 1.0], antialias=True, res_modo="proyecto")
     g.connect(sheet, render1, 0)
     g.connect(cam, render1, 4)
     rayos = nodo("top.rayos", "godrays1", 2, 0.6, [render1], umbral=0.45, suavidad=0.3, saturado=1.0, longitud=0.6,
                   caida=0.97)
-    rayos.exprs["intensidad"] = f"0.2 + 0.6*{S}[0] + 0.4*{A}['beat']"
+    rayos.exprs["intensidad"] = f"0.1 + 1.0*{S}[0]**2 + 0.6*{A}['beat']*{A}['level']"
     bloom1 = nodo("top.bloom", "bloom1", 2, 1.5, [rayos], umbral=0.45, suavidad=0.35, intensidad=0.7, tamano=7)
     grain1 = nodo("top.grano", "grain1", 3, 1.5, [bloom1], cantidad=0.05, tamano=1.0, respuesta=0.8)
     level1 = nodo("top.nivel", "level1", 4, 1.5, [grain1], orden="td")

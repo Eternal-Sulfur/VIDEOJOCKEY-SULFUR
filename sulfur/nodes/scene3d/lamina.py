@@ -91,7 +91,7 @@ void main(){
 FLUIDO_FS = """#version 330
 in vec3 vUV;
 uniform sampler2D uPosF, uVelF, uCasa;
-uniform float uDt, uFlujo, uFlujoEsc, uFlujoT, uInercia, uRegreso, uRadio, uReset;
+uniform float uDt, uFlujo, uFlujoEsc, uFlujoT, uInercia, uRegreso, uRadio, uReset, uEmpuje, uEmpujeGiro;
 layout(location = 0) out vec4 oP;
 layout(location = 1) out vec4 oV;
 """ + WOMBAT + """
@@ -111,6 +111,9 @@ void main(){
  // keeps it near its shape; velocity has inertia, so nothing changes direction at once
  vec3 objetivo = f*uFlujo*uRadio*0.08 + (H.xyz - p)*uRegreso;   // |f| is ~3.7 on average
  v = mix(v, objetivo, 1.0 - exp(-uDt/max(uInercia, 1e-3)));
+ // kicks (the beat): they push the velocity, never the position, so a hit is a punch that the inertia and the
+ // pull to the shape absorb, like a gust in smoke. Outward + a twist around the vertical
+ v += (normalize(p + 1e-5)*uEmpuje + cross(vec3(0.0, 1.0, 0.0), p)/max(uRadio, 1e-3)*uEmpujeGiro)*uRadio*uDt;
  p += v*uDt;
  vec3 d = p - H.xyz;                            // never further than ~1 radius from its shape (no fog)
  float L = length(d), Lm = uRadio*0.8;
@@ -184,7 +187,9 @@ uniform vec3 uOjo, uAlbedo, uLuzColor, uFuegoColor;
 uniform float uLuzInt, uEspec, uRug, uAmb, uSombraK, uCavidad, uTrans;
 uniform float uFuego, uParches, uParcheEsc, uExpo, uRadio, uAditiva, uAbierto, uSpray, uSprayDist, uTemblor, uCuadro, uBlanco;
 """ + LUZ + """
-out vec3 vColor; out float vPx; out float vA;
+out vec3 vColor; out float vPx; out float vA; out float vOp; out float vSem;
+uniform float uEsponja, uEsponjaDist;
+uniform int uNSolido;
 uint pcg(uint v){ uint s = v*747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s)*277803737u;
  return (w >> 22u) ^ w; }
 float rnd(uint i, uint k){ return float(pcg(i ^ pcg(k + uint(uSem)*7919u)))/4294967295.0; }
@@ -215,14 +220,27 @@ void main(){
    float e = rnd(i, 5u);
    pos += n*sign(h)*e*e*uSprayDist + (vec3(rnd(i, 6u), rnd(i, 7u), rnd(i, 8u)) - 0.5)*e*uSprayDist*0.6;
  }
+ // fluff: the last particles (index >= uNSolido) float in a soft veil around the sheet (gaussian in depth),
+ // fainter the further they are; they are drawn in a second, additive pass as soft blobs (volumetric haze)
+ float fluff = 0.0;
+ vOp = 1.0;
+ if(gl_VertexID >= uNSolido){
+   fluff = 1.0;
+   float g = (rnd(i, 21u) + rnd(i, 22u) + rnd(i, 23u) + rnd(i, 24u) - 2.0)*1.7;
+   vec3 rd = normalize(vec3(rnd(i, 25u), rnd(i, 26u), rnd(i, 27u)) - 0.5 + 1e-4);
+   pos = S.xyz + (n*g + rd*abs(g)*0.7)*uEsponjaDist*uRadio;
+   vOp = exp(-g*g*0.9);
+ }
+ vSem = fluff > 0.5 ? -1.0 : 1.0;
  if(uTemblor > 0.0)                                  // vibration: a new tiny random offset every frame
    pos += (vec3(rnd(i, 80u + uint(uCuadro)*3u), rnd(i, 81u + uint(uCuadro)*3u), rnd(i, 82u + uint(uCuadro)*3u)) - 0.5)
           *uTemblor*uRadio*0.04*(0.3 + 0.7*rnd(i, 79u));
  vec4 vp = uV*vec4(pos, 1.0);
  float z = max(-vp.z, 1e-3);
- float diam = uTam*uP[1][1]*uAltoPx*0.5/z;
+ float diam = uTam*uP[1][1]*uAltoPx*0.5/z*(1.0 + 2.0*fluff);
  float px = max(1.0, diam);
  vA = uAditiva > 0.5 ? min(1.0, diam*diam) : 1.0;
+ if(fluff > 0.5) vA = vOp*0.22*min(1.0, diam*diam);         // the veil adds up softly
  gl_PointSize = px; vPx = px;
  gl_Position = uP*vp;
  // ---- lighting
@@ -231,13 +249,14 @@ void main(){
  vec3 L = normalize(uLz);
  float ndl = dot(n, L);
  float dif = max(ndl, 0.0) + uTrans*max(-ndl, 0.0);            // a little light through the sheet
+ dif = mix(dif, 0.35 + 0.35*ndl, fluff);                          // the veil is lit softly, like fog
  vec3 H = normalize(L + V);
  float a2 = max(uRug*uRug, 0.002); a2 *= a2;
  float ndh = max(dot(n, H), 0.0);
  float dd = ndh*ndh*(a2 - 1.0) + 1.0;
  float ggx = a2/(3.14159*dd*dd);
  float fres = 0.04 + 0.96*pow(1.0 - max(dot(H, V), 0.0), 5.0);
- float spec = ggx*fres*max(ndl, 0.0)*uEspec;
+ float spec = ggx*fres*max(ndl, 0.0)*uEspec*(1.0 - fluff);
  float sombra = 1.0;
  if(uSombraK > 0.0){
    vec3 l = espacioLuz(pos);
@@ -257,16 +276,23 @@ void main(){
  float mask = NR.w;
  float capa = mix(0.22, 1.0, fk);
  float fuego = uFuego*mix(0.05, 1.0, uAbierto);                // the fire shows as the sphere opens
- col += uAlbedo*uFuegoColor*fuego*caida*cara*capa*(0.2 + 0.8*mask);
+ col += uAlbedo*uFuegoColor*fuego*caida*cara*capa*(0.2 + 0.8*mask)*(1.0 + 0.8*fluff);   // the veil glows
  col += uFuegoColor*fuego*uParches*mask*mask*mask*caida*2.2*mix(0.35, 1.0, fk);
  vec3 ce = col*uExpo;                              // Hot White: the hottest light burns towards white
  vColor = mix(tono(ce), vec3(acesS(ce.r), acesS(ce.g), acesS(ce.b)), uBlanco);
 }"""
 
 DIBUJO_FS = """#version 330
-in vec3 vColor; in float vPx; in float vA;
+in vec3 vColor; in float vPx; in float vA; in float vOp; in float vSem;
 out vec4 fragColor;
 void main(){
+ if(vOp < 0.999 || vSem < 0.0){                     // veil: a soft gaussian blob, added
+   float r = length(gl_PointCoord - 0.5)*2.0;
+   if(r > 1.0) discard;
+   float a = vA*exp(-r*r*3.0);
+   fragColor = vec4(vColor*a, a);
+   return;
+ }
  if(vPx > 1.5){ if(length(gl_PointCoord - 0.5) > 0.5) discard; }
  fragColor = vec4(vColor*vA, vA);
 }"""
@@ -308,6 +334,9 @@ class LaminaParticulas(Node):
         P("espesor", "float", 0.07, "Thickness", 0, 1, help="How thick each sheet of particles is (world units)."),
         P("tam", "float", 0.0125, "Point Size", 0.001, 0.2, help="Diameter of each particle (world units)."),
         P("spray", "float", 0.18, "Spray", 0, 1, help="Share of particles that drift off the sheets (frayed edges)."),
+        P("esponja", "float", 0.0, "Fluff", 0, 1,
+          help="Share of particles floating in a soft, transparent veil around the sheets: volumetric smoke."),
+        P("esponja_dist", "float", 0.1, "Fluff Size", 0, 1, help="How thick the veil is (relative to the Radius)."),
         P("spray_dist", "float", 0.6, "Spray Distance", 0, 5, help="How far those particles drift."),
         P("semilla", "float", 0.0, "Seed", 0, 1000),
         # ---- Motion
@@ -334,6 +363,11 @@ class LaminaParticulas(Node):
           help="How long the smoke takes to change direction (higher = heavier, smoother)."),
         P("regreso", "float", 1.5, "Hold Shape", 0, 10, page="Motion", enable_if=("modo_mov", ["fluido"]),
           help="How strongly the smoke is pulled back to the sphere (lower = it drifts further)."),
+        P("empuje", "float", 0.0, "Kick", -30, 60, page="Motion", enable_if=("modo_mov", ["fluido"]),
+          help="Pushes the smoke outward (negative = inward); it pushes the velocity, so drive it with the beat "
+               "(e.g. 20*op('audio1')['beat']) for punches that stay fluid."),
+        P("empuje_giro", "float", 0.0, "Swirl Kick", -30, 30, page="Motion", enable_if=("modo_mov", ["fluido"]),
+          help="Like Kick but it twists the smoke around the vertical."),
         P("temblor", "float", 0.0, "Vibration", 0, 5, page="Motion",
           help="Every particle shakes a little every frame (drive it with an Audio File In's bass)."),
         P("embudo", "float", 0.0, "Funnel", 0, 1, page="Motion",
@@ -538,7 +572,8 @@ class LaminaParticulas(Node):
             "uFlujo": float(self.p("flujo")) * (0.15 + 0.85 * abierto), "uFlujoEsc": float(self.p("flujo_esc")),
             "uFlujoT": float(self._fases["flujo_vel"]), "uInercia": float(self.p("inercia")),
             "uRegreso": float(self.p("regreso")), "uRadio": float(self.p("radio")),
-            "uReset": 1.0 if self._fl_reset else 0.0})
+            "uReset": 1.0 if self._fl_reset else 0.0,
+            "uEmpuje": float(self.p("empuje")) * abierto, "uEmpujeGiro": float(self.p("empuje_giro")) * abierto})
         fbos[b].use()
         self._gpu().quad(self._p_fl).render(moderngl.TRIANGLE_STRIP)
         self._fl_cur = b
@@ -611,7 +646,8 @@ class LaminaParticulas(Node):
                  uRadio=float(self.p("radio")), uAditiva=1.0 if aditiva else 0.0, uAbierto=self._abierto(),
                  uSpray=float(self.p("spray")), uSprayDist=float(self.p("spray_dist")),
                  uTemblor=float(self.p("temblor")), uCuadro=float(self.graph.frame % 100000),
-                 uBlanco=float(self.p("blanco")))
+                 uBlanco=float(self.p("blanco")), uEsponja=float(self.p("esponja")),
+                 uEsponjaDist=float(self.p("esponja_dist")))
         self._poner(pr, u)
         pr["uV"].write(mat_bytes(rc.view))
         pr["uP"].write(mat_bytes(rc.proj))
@@ -620,7 +656,22 @@ class LaminaParticulas(Node):
             ctx.enable(moderngl.BLEND)
             ctx.blend_func = moderngl.ONE, moderngl.ONE
             ctx.disable(moderngl.DEPTH_TEST)
-        self._vao.render(moderngl.POINTS, vertices=n)
+        n_velo = int(n * max(0.0, min(1.0, float(self.p("esponja")))))
+        n_sol = n - n_velo
+        if "uNSolido" in pr:
+            pr["uNSolido"].value = n_sol
+        self._vao.render(moderngl.POINTS, vertices=n_sol)
+        if n_velo > 0:                       # the veil: additive soft blobs, tested against depth but not writing it
+            fbo = ctx.fbo
+            mascara = fbo.depth_mask
+            fbo.depth_mask = False
+            ctx.enable(moderngl.BLEND)
+            ctx.blend_func = moderngl.ONE, moderngl.ONE
+            self._vao.render(moderngl.POINTS, vertices=n_velo, first=n_sol)
+            fbo.depth_mask = mascara
+            if not aditiva:
+                ctx.disable(moderngl.BLEND)
+                ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
         if aditiva:
             ctx.disable(moderngl.BLEND)
             ctx.enable(moderngl.DEPTH_TEST)
