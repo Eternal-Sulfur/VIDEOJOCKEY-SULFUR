@@ -144,6 +144,8 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   second 8-bit color trail is dragged along the same displaced path (so stretched pixels carry the colors
   they came from), and the portal's brightness is applied as HSV value on that color, so bright portal
   areas stay in the video's pure color instead of turning white (a Luminosity blend made them white).
+  Third effect: **Vision** (`fx.vision`, see conventions): thermal camera / night vision / X-ray / depth map,
+  driven by a neural depth map.
   See "Master FX" under conventions.
 - Ready-made effects with knobs: analog glitch, VHS, strobe synced to BPM, film grain, chromatic
   aberration, lens distortion, pixelate/posterize, Rutt-Etra scanlines.
@@ -479,6 +481,25 @@ class Pixelado(ShaderTOP):
   = default, mouse wheel = step; the arc is bipolar when the range crosses 0, yellow when an expression or
   animation drives it (then dragging does nothing). imgui-bundle: `path_stroke(col, flags, thickness)` takes
   flags 2nd, so always pass `thickness=` by keyword.
+- **Vision** (`fx.vision`, `nodes/fx/vision.py`): monocular depth with onnxruntime (`requirements.txt`:
+  onnxruntime-directml on Windows = DirectML on the GPU, plain onnxruntime elsewhere) in ONE shared background
+  worker (`MOTOR`). Models download once (urllib, sha256 checked) to `%APPDATA%/SULFUR/modelos` (or
+  `~/.sulfur/modelos`; `SULFUR_MODELOS` overrides it for tests): Fast = MiDaS v2.1 small 256 (MIT, 66 MB,
+  blurry, misses small people), Quality = Depth Anything V2 Small dynamic ONNX by fabio-sim (Apache-2.0, 99 MB,
+  sharp). Auto = Quality (196 px tall live, 364 when exporting), Fast live if Quality measures over 220 ms. The
+  input gets a 14 px mirrored margin (the models invent a bright band at the frame's edges). Live: the last
+  result is used while the next frame runs; offline (`graph.offline`): synchronous, so exports are exact.
+  Disparity -> nearness by 2/98 percentiles eased over time, NOT clipped at 1 (a clipped flat band at the
+  bottom read as upright). GPU: model-size copy (8-bit, read back) -> joint bilateral upsampling to half res
+  guided by the full-res colors -> temporal blend that takes big changes at once (no ghost trails) -> signal
+  pass (heat/light/density, nearness, subject mask = near AND upright: depth that does not change along the
+  height, so the ground is excluded) -> quarter-res glow -> output. Thermal heat = light + skin (YCbCr) +
+  Depth x (subject mask, or nearer than the blurred depth), MSX-style edges, palettes, HUD with a 3x5 bitmap
+  font (spot temperature, range 16-40 °C). Night vision: tube gain x ABC (mean of the small copy, eased),
+  IR lamp ~ nearness² in a cone, depth fog, scintillation, halos, phosphor, tube masks. X-ray: thickness =
+  blurred subject mask, depth-edge rim. The rack shows only the current mode's knobs and menus
+  (`perillas()` / `controles()` overrides). Without onnxruntime/model/internet it falls back to a rough depth
+  (`FALSA_SRC`). `huella.py` sets its Depth Model to Off (the worker's timing is not deterministic).
 - Undo snapshots are taken automatically when no widget is active and no mouse button is down
   (`App.registrar_historial`). Anything stored in `node.vals`, `exprs`, `inputs` or `pos` is
   undoable.
