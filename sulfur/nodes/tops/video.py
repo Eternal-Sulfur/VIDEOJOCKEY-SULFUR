@@ -248,18 +248,41 @@ class MovieIn(_VideoBase):
             if os.path.exists(cand):
                 path = cand
         if path != self._path:
-            if self.lector:
-                self.lector.close()
-            self.lector, self._path = None, path
-            if getattr(self, "src", None) is not None:      # no dejar la imagen del archivo anterior
-                self.gpu.idle()
-                self.src.release()
-                self.src = None
-            self.cabezal = 0.0
-            self._last_idx = -1
-            if path:
+            # Opening a file can take a while (probing the hardware decoder, a big image): it happens in a
+            # thread, and the node keeps showing (and playing) the previous file until the new one is ready,
+            # so changing the file never freezes SULFUR. An export waits for it instead.
+            self._path = path
+            self._error_carga = None
+            if not path:
+                self._cambiar_lector(None)
+            else:
                 es_imagen = os.path.splitext(path)[1].lower() in IMAGENES
-                self.lector = _Imagen(path) if es_imagen else _Lector(path)
+
+                def abrir(p=path, img=es_imagen):
+                    try:
+                        self._abierto = (p, _Imagen(p) if img else _Lector(p), None)
+                    except Exception as e:
+                        self._abierto = (p, None, e)
+                self._hilo_carga = threading.Thread(target=abrir, daemon=True)
+                self._hilo_carga.start()
+                self._hilo_carga.join(0.15)              # quick files (images, short clips) show at once
+        h = getattr(self, "_hilo_carga", None)
+        if h is not None and self.graph.offline and h.is_alive():
+            h.join()
+        nuevo = getattr(self, "_abierto", None)
+        if nuevo is not None:
+            self._abierto = None
+            p, L_nuevo, err = nuevo
+            if p != self._path:                           # the file changed again meanwhile
+                if L_nuevo is not None:
+                    L_nuevo.close()
+            elif err is not None:
+                self._error_carga = f"can't open {os.path.basename(p)}: {err}"
+                self._cambiar_lector(None)
+            else:
+                self._cambiar_lector(L_nuevo)
+        if getattr(self, "_error_carga", None):
+            self.error = self._error_carga
         L = self.lector
         if L is None:
             self._fit()
@@ -307,6 +330,18 @@ class MovieIn(_VideoBase):
             self._upload(fr)
             self._last_idx = L.frame_idx
         self._fit()
+
+    def _cambiar_lector(self, L):
+        """Swap to a new reader (or none) and drop the previous file's image."""
+        if self.lector:
+            self.lector.close()
+        self.lector = L
+        if getattr(self, "src", None) is not None:
+            self.gpu.idle()
+            self.src.release()
+            self.src = None
+        self.cabezal = 0.0
+        self._last_idx = -1
 
     def destroy(self):
         if self.lector:

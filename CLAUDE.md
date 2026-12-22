@@ -53,8 +53,21 @@ expanded with `toeexpand`. Findings that drive the roadmap:
     drop on a pin, a node body or the background (opens the node box and auto-connects), or click a
     connector and then click the target. Left-click a connected input picks its wire up. Right-click or
     Esc cancels a pending wire. Right-drag box-selects; right-click on the background opens the node box.
+    Dropping a wire ON another wire replaces it, like TD (`editor.soltar_sobre_cable`): from an output, the
+    new source takes that input (in a MULTI slot it keeps the wire's place); from an input, that input gets
+    the wire's source. imgui-node-editor reports nothing while a dragged wire is over a link and hides link
+    hovering during the drag, so the drop is remembered (`_cable_desde` -> `_soltar_pend`) and resolved on
+    the next frames, when `ed.get_hovered_link()` works again.
   - Keys: Space play/pause, Del/Backspace, Esc, Ctrl+Z/Y, Ctrl+A/C/X/V/D, F/H frame.
-  - Each image (TOP) node has a small square in its top-right corner, like TD's Display flag: it pins
+  - Nodes are TD-style tiles with a cyber look (`editor.dibujar_nodo`): a chamfered dark plate with a
+    neon outline in the family color (`COLOR_NODO`: TOP purple, values green, DAT pink, 3D cyan, particles
+    orange), the node's live view inside (`vista_nodo`: image letterboxed with res/ms, channel bars for
+    values, text for DATs), HUD corners and scanlines, a left strip of small icons (`iconos_nodo`: ? help,
+    fx = Send to Master FX, ! error), input/output tabs that straddle the left/right edges (`dibujar_pin`;
+    a MULTI input is a tall slot with one tab per wire plus an empty one) and the name bar under the tile.
+    Wires take the source family's color. The editor's own node background/border are transparent
+    (`App._estilo_editor`); only its green selection frame is used.
+  - Each image (TOP) node has a round Display flag at the right of its name bar, like TD's: it pins
     that node to the main viewer (`App.viewer_lock`) until clicked again (double-click also pins).
   - Drag files onto the window (`editor.soltar_archivos`): a `.sulfur` ADDS its nodes, already wired,
     where it is dropped (also File > Import network); a video/image creates a Movie File In, or loads into
@@ -325,6 +338,10 @@ class Pixelado(ShaderTOP):
   and seeking every time it fell 12 frames behind used to make them play at ~0.6x showing 1 frame a
   second. A direct `get(idx)` (export) also sets `target`, so the thread doesn't drag the decoder back.
   Frames come out BGRA (the driver's fast upload path) and the thread itself releases the capture.
+  Changing Movie File In's file never freezes SULFUR: the new `_Lector`/`_Imagen` is opened in a thread
+  (`_hilo_carga`, waited 0.15 s so images show at once) while the node keeps playing the old file; it is
+  swapped in by `_cambiar_lector` when ready (a result for a path that changed again is closed). A failed
+  open stays in `_error_carga` and is re-set as `error` every cook. Offline (export) cooks join the thread.
 - **Particles GPU** (`geo.particulas_gpu`, PRT, drawn by a Render): a port of TD's particlesGpu palette COMP.
   State = four RGBA32F ping-pong textures, one texel per particle (pos+alive, vel+life left, max life/size/
   spin, color), updated by one MRT fragment pass with the palette compute shader's logic: External, Wind

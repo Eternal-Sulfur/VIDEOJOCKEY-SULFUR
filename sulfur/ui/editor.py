@@ -4,8 +4,22 @@ Popups are drawn OUTSIDE ed.begin/ed.end (see disparadores_menus / ventanas_edit
 canvas they would be drawn with the canvas zoom."""
 import json, os, time
 from imgui_bundle import imgui_node_editor as ed, imgui
-from ..engine.core import DAT, FAMILIA_COLOR, GEO, PRT, TOP, VAL, acepta
+from ..engine.core import CAM, DAT, GEO, LUZ, PRT, TOP, VAL, acepta
 from .comun import ACENTO, ImVec2, ImVec4, col4, pin_in, pin_out
+
+# node families in TouchDesigner's hues (TOP violet, CHOP green, DAT pink, 3D blue), pushed to neon
+COLOR_NODO = {TOP: (0.68, 0.46, 1.0), VAL: (0.30, 1.0, 0.48), DAT: (1.0, 0.36, 0.72), GEO: (0.22, 0.78, 1.0),
+              PRT: (1.0, 0.62, 0.22), CAM: (0.25, 1.0, 0.92), LUZ: (1.0, 0.9, 0.3)}
+
+
+def color_familia(tipo):
+    if isinstance(tipo, tuple):
+        tipo = tipo[0]
+    return COLOR_NODO.get(tipo, (0.8, 0.8, 0.8))
+
+
+def u32(c, a=1.0):
+    return imgui.get_color_u32(ImVec4(c[0], c[1], c[2], a))
 
 
 class EditorMixin:
@@ -145,10 +159,10 @@ class EditorMixin:
         for n in g.nodes.values():
             for i, src in enumerate(n.inputs):
                 if src is not None:
-                    c = FAMILIA_COLOR.get(src.OUT, (1, 1, 1))
+                    c = color_familia(src.OUT)
                     # el id del cable es el número de cable; llega al pin n.pin_of(i) (0 en una entrada múltiple)
                     ed.link(ed.LinkId(pin_in(n.id, i)), ed.PinId(pin_out(src.id)),
-                            ed.PinId(pin_in(n.id, n.pin_of(i))), col4(c, 0.85), 2.0)
+                            ed.PinId(pin_in(n.id, n.pin_of(i))), col4(c, 0.9), 2.2 * self.scale)
         self.dibujar_cable_pendiente()
         self.crear_enlaces()
         self.borrar()
@@ -158,6 +172,8 @@ class EditorMixin:
             p = ed.get_node_position(ed.NodeId(n.id))
             n.pos = (p.x, p.y)
         ed.end()
+        self._pin_hover = ed.get_hovered_pin().id()
+        self._link_hover = ed.get_hovered_link().id()
         wp, wsz = imgui.get_window_pos(), imgui.get_window_size()
         self.lineas_crt(wp.x, wp.y, wp.x + wsz.x, wp.y + wsz.y, 0.035)
         editor_hover = imgui.is_window_hovered(imgui.HoveredFlags_.child_windows |
@@ -226,123 +242,221 @@ class EditorMixin:
         if ctrl and imgui.is_key_pressed(imgui.Key.d, False):
             self.duplicar(self.seleccion())
 
-    def dibujar_pin(self, pid, kind, tipo, linked, circulo=True):
+    # --- nodes: TouchDesigner's tile (viewer inside, icon strip on the left, input/output tabs on the edges,
+    # name bar underneath) in a darker, neon "cyber" finish --------------------------------------------
+    def dibujar_pin(self, pid, kind, tipo, linked, x, y, w, h):
+        """A connector tab at (x, y, w, h) in screen space. The pin's hit area is a few pixels bigger than the
+        tab, and wires attach to its outer edge (left for inputs, right for outputs)."""
+        s = self.scale
+        m = 4 * s
+        imgui.set_cursor_screen_pos(ImVec2(x - m, y - m))
         ed.begin_pin(ed.PinId(pid), kind)
-        ed.pin_pivot_alignment(ImVec2(0.5, 0.5))
-        ed.pin_pivot_size(ImVec2(0, 0))
-        r = 5 * self.scale
-        m = 3 * self.scale          # margen extra: zona para agarrar el conector más grande que el círculo
-        tl = imgui.get_cursor_screen_pos()
-        imgui.dummy(ImVec2(2 * (r + m), 2 * (r + m)))
-        c = tipo[0] if isinstance(tipo, tuple) else tipo
-        col = imgui.get_color_u32(col4(FAMILIA_COLOR.get(c, (1, 1, 1))))
-        dl = imgui.get_window_draw_list()
-        center = ImVec2(tl.x + r + m, tl.y + r + m)
-        self.pin_pos[pid] = center
-        resaltar = self.wire is not None and self.wire["pid"] == pid
-        if circulo:                 # en una ranura múltiple el contorno lo dibuja la ranura
-            dl.add_circle(center, r, col, 0, 2.0)
-        if linked or resaltar:
-            dl.add_circle_filled(center, r * (0.8 if resaltar else 0.55), col)
+        ex = x if kind == ed.PinKind.input else x + w
+        ed.pin_pivot_rect(ImVec2(ex, y + h * 0.5), ImVec2(ex, y + h * 0.5))
+        ed.pin_rect(ImVec2(x - m, y - m), ImVec2(x + w + m, y + h + m))
+        imgui.dummy(ImVec2(w + 2 * m, h + 2 * m))
         ed.end_pin()
+        self.pin_pos[pid] = ImVec2(ex, y + h * 0.5)
+        c = color_familia(tipo)
+        dl = imgui.get_window_draw_list()
+        caliente = (self.wire is not None and self.wire["pid"] == pid) or getattr(self, "_pin_hover", 0) == pid
+        a, b = ImVec2(x, y), ImVec2(x + w, y + h)
+        dl.add_rect(ImVec2(x - 1.5 * s, y - 1.5 * s), ImVec2(x + w + 1.5 * s, y + h + 1.5 * s),
+                    u32(c, 0.35 if caliente else 0.16), 0.0, 2.0 * s)          # glow
+        dl.add_rect_filled(a, b, u32(c, 0.95) if (linked or caliente) else u32((0.02, 0.03, 0.04), 1.0))
+        dl.add_rect(a, b, u32(c, 1.0), 0.0, 1.2 * s)
 
     def dibujar_nodo(self, n, W):
         g = self.graph
+        s = self.scale
         ed.begin_node(ed.NodeId(n.id))
         imgui.push_id(n.id)
-        # ancho real del nodo (título y entradas pueden ser más anchos que la vista previa); se calcula
-        # aquí, del contenido, para que el conector de salida quede en el borde y no cambie de un cuadro a otro
-        esp = imgui.get_style().item_spacing.x
-        lado = 2 * 8 * self.scale            # ancho de un conector con su margen (ver dibujar_pin)
-        bv = imgui.get_text_line_height()    # botón "ver en el visor principal" (como la bandera Display de TD)
-        Wn = max(W, imgui.calc_text_size(n.name).x + esp + imgui.calc_text_size(n.LABEL.split(" (")[0]).x
-                 + (esp + imgui.calc_text_size("(!)").x if n.error else 0) + (2 * esp + bv if n.OUT == TOP else 0))
-        fx_aqui = n.OUT == TOP and bool(g.fx) and n is g.fuente_fx()       # the Master FX rack sits after it
-        if fx_aqui:
-            Wn += esp + imgui.calc_text_size("FX").x
-        textos = self.filas_ranura(n) if n.MULTI else [self.texto_entrada(n, i) for i in range(len(n.INPUTS))]
-        for t in textos:
-            Wn = max(Wn, lado + esp + imgui.calc_text_size(t).x)
-        imgui.dummy(ImVec2(Wn, 0))
+        c = color_familia(n.OUT)
+        TW, LS, RS, pad = W, 13 * s, 8 * s, 3 * s
+        filas = self.filas_ranura(n) if n.MULTI else []
+        k_in = len(filas) if n.MULTI else len(n.INPUTS)
+        TH = max(84 * s, k_in * 13 * s + 12 * s)
+        NB, gap = 15 * s, 3 * s
         _p = imgui.get_cursor_screen_pos()
         x0, y0 = _p.x, _p.y
-        c = FAMILIA_COLOR.get(n.OUT, (1, 1, 1))
-        imgui.text_colored(col4(c), n.name)
-        imgui.same_line()
-        imgui.text_disabled(n.LABEL.split(" (")[0])
-        if fx_aqui:
-            imgui.same_line()
-            imgui.text_colored(ImVec4(1.0, 0.85, 0.1, 1) if g.fx_salida() is not None else ImVec4(0.5, 0.5, 0.4, 1), "FX")
-            if imgui.is_item_hovered():
-                imgui.set_tooltip("The Master FX bar processes this node's output: everything wired after it\n"
-                                  "(Out, projector, Export, Movie File Out) gets the effects.")
-        if n.error:
-            imgui.same_line()
-            imgui.text_colored(ImVec4(1, 0.35, 0.3, 1), "(!)")
-            if imgui.is_item_hovered():
-                imgui.set_tooltip(n.error)
-        if n.OUT == TOP:
-            self.boton_visor(n, x0 + Wn - bv, y0, bv)
+        imgui.dummy(ImVec2(TW, TH + gap + NB))                 # the node's whole size
+        dl = imgui.get_window_draw_list()
+        x1, y1 = x0 + TW, y0 + TH
+        # ---- body: dark plate with a cut corner, neon edge and a faint glow
+        ch = 8 * s
+        forma = [ImVec2(x0, y0), ImVec2(x1 - ch, y0), ImVec2(x1, y0 + ch), ImVec2(x1, y1), ImVec2(x0, y1)]
+        dl.add_convex_poly_filled(forma, u32((0.030, 0.036, 0.046), 0.97))
+        dl.add_polyline(forma, u32(c, 0.14), 4.0 * s, imgui.ImDrawFlags_.closed)
+        dl.add_polyline(forma, u32(c, 0.65), 1.1 * s, imgui.ImDrawFlags_.closed)
+        # ---- left strip (icons) and right strip (output)
+        dl.add_rect_filled(ImVec2(x0, y0), ImVec2(x0 + LS, y1), u32(c, 0.16))
+        dl.add_line(ImVec2(x0 + LS, y0), ImVec2(x0 + LS, y1), u32(c, 0.45), 1.0 * s)
+        dl.add_line(ImVec2(x1 - RS, y0 + ch), ImVec2(x1 - RS, y1), u32(c, 0.25), 1.0 * s)
+        # ---- viewer
+        vx0, vy0, vx1, vy1 = x0 + LS + pad, y0 + pad, x1 - RS - pad, y1 - pad
+        dl.add_rect_filled(ImVec2(vx0, vy0), ImVec2(vx1, vy1), u32((0.0, 0.0, 0.0), 1.0))
+        self.vista_nodo(n, dl, vx0, vy0, vx1, vy1, c)
+        L = 6 * s                                              # HUD corners
+        for (cx, cy, sx, sy) in ((vx0, vy0, 1, 1), (vx1, vy0, -1, 1), (vx0, vy1, 1, -1), (vx1, vy1, -1, -1)):
+            dl.add_line(ImVec2(cx, cy), ImVec2(cx + sx * L, cy), u32(c, 0.9), 1.2 * s)
+            dl.add_line(ImVec2(cx, cy), ImVec2(cx, cy + sy * L), u32(c, 0.9), 1.2 * s)
+        y = vy0 + 2 * s                                        # scanlines on the viewer
+        while y < vy1:
+            dl.add_line(ImVec2(vx0, y), ImVec2(vx1, y), u32((0.0, 0.0, 0.0), 0.22), 1.0)
+            y += 3 * s
+        self.iconos_nodo(n, dl, x0, y0, LS, c)
+        # ---- inputs: tabs straddling the left edge (one tall slot for a multi-wire input, like TD)
+        tw, th, paso = 6 * s, 9 * s, 13 * s
+        yc = y0 + TH * 0.5 - (k_in - 1) * paso * 0.5
         if n.MULTI:
-            self.dibujar_ranura(n)
+            tipo = n.INPUTS[0][1]
+            ya, yb = yc - th * 0.5 - 2 * s, yc + (k_in - 1) * paso + th * 0.5 + 2 * s
+            dl.add_rect_filled(ImVec2(x0 - tw * 0.5 - 2 * s, ya), ImVec2(x0 + tw * 0.5 + 2 * s, yb),
+                               u32(color_familia(tipo), 0.10))
+            dl.add_rect(ImVec2(x0 - tw * 0.5 - 2 * s, ya), ImVec2(x0 + tw * 0.5 + 2 * s, yb),
+                        u32(color_familia(tipo), 0.8), 0.0, 1.2 * s)
+            for kk, texto in enumerate(filas):
+                pid = pin_in(n.id, kk)
+                self.dibujar_pin(pid, ed.PinKind.input, tipo, kk < len(n.inputs),
+                                 x0 - tw * 0.5, yc + kk * paso - th * 0.5, tw, th)
+                self._ayuda_pin(pid, texto)
         else:
             for i, (lab, tipo) in enumerate(n.INPUTS):
-                self.dibujar_pin(pin_in(n.id, i), ed.PinKind.input, tipo, n.inputs[i] is not None)
-                imgui.same_line()
-                imgui.text_disabled(self.texto_entrada(n, i))
-        # vista previa
+                pid = pin_in(n.id, i)
+                self.dibujar_pin(pid, ed.PinKind.input, tipo, n.inputs[i] is not None,
+                                 x0 - tw * 0.5, yc + i * paso - th * 0.5, tw, th)
+                self._ayuda_pin(pid, self.texto_entrada(n, i))
+        # ---- output tab on the right edge
+        conectada = any(src is n for m in g.nodes.values() for src in m.inputs)
+        self.dibujar_pin(pin_out(n.id), ed.PinKind.output, n.OUT, conectada, x1 - tw * 0.5, y0 + TH * 0.5 - th * 0.5,
+                         tw, th)
+        # ---- name bar underneath: the name, the Display flag (pin to the main viewer) and the FX tag
+        ny0, ny1 = y1 + gap, y1 + gap + NB
+        bw = NB
+        nx1 = x1 - (bw + 2 * s if n.OUT == TOP else 0)
+        dl.add_rect_filled(ImVec2(x0, ny0), ImVec2(nx1, ny1), u32((0.02, 0.025, 0.032), 0.97))
+        dl.add_line(ImVec2(x0, ny1), ImVec2(nx1, ny1), u32(c, 0.85), 1.4 * s)
+        dl.add_rect_filled(ImVec2(x0, ny0), ImVec2(x0 + 2 * s, ny1), u32(c, 0.9))
+        fh = imgui.get_font_size()
+        dl.push_clip_rect(ImVec2(x0, ny0), ImVec2(nx1 - 2 * s, ny1), True)
+        dl.add_text(ImVec2(x0 + 5 * s, ny0 + (NB - fh) * 0.5), u32((0.88, 0.97, 0.92), 1.0), n.name)
+        dl.pop_clip_rect()
         if n.OUT == TOP:
-            tex = g.tex_de(n)
-            w, h = tex.size if tex is not None else g.res
-            th = W * h / w
-            if th > W * 0.9:
-                tw, th = W * 0.9 * w / h, W * 0.9
-            else:
-                tw = W
-            if tex is not None:
-                imgui.image(imgui.ImTextureRef(tex.glo), ImVec2(tw, th), ImVec2(0, 1), ImVec2(1, 0))
-            else:
-                imgui.dummy(ImVec2(tw, th * 0.3))
-        elif n.OUT == VAL:
-            names = n.channel_names()
-            for k, v in list(zip(names, n.channels()))[:5]:
-                imgui.text(f"{k}: {v: .3f}")
-        elif n.OUT == GEO:
-            m = getattr(n, "mesh", None)
-            info = getattr(n, "texto_info", None)     # a GEO without a mesh (Particle Sheet) says what it draws
-            imgui.text_disabled(info() if info else f"{len(m.vertices)} vertices" if m is not None else "no mesh")
-        elif n.OUT == PRT:
-            imgui.text_disabled(f"{getattr(n, 'n', 0):,} particles")
-        elif n.OUT == DAT:
-            t = n.text().splitlines()
-            imgui.text_disabled((t[0][:24] + "...") if t else "(empty)")
-        else:
-            imgui.text_disabled(n.LABEL)
-        # Fila de abajo: tamaño, tiempo de cocción y conector de salida. El conector va en una posición
-        # FIJA (esquina derecha): si dependiera del ancho del texto, temblaría cada cuadro con un video
-        # (los ms cambian) y no se podría agarrar para sacar un cable.
-        x0 = imgui.get_cursor_screen_pos().x
-        info = ""
-        if n.OUT == TOP:
-            tx = g.tex_de(n)
-            if tx is not None:
-                info = f"{tx.size[0]}x{tx.size[1]}"
-        # ms suavizado y con histéresis para que no parpadee
-        n._ms_vis = getattr(n, "_ms_vis", 0.0) * 0.9 + n.cook_ms * 0.1
-        if n._ms_vis > 2.5 or (n._ms_vis > 1.5 and getattr(n, "_ms_ver", False)):
-            n._ms_ver = True
-            info += f" {n._ms_vis:5.1f} ms"
-        else:
-            n._ms_ver = False
-        cab = max(1, int((Wn - lado - 4) / max(1.0, imgui.calc_text_size("0").x)))
-        imgui.text_disabled(info[:cab] if info else " ")
-        imgui.same_line(0, 0)
-        y = imgui.get_cursor_screen_pos().y
-        imgui.set_cursor_screen_pos(ImVec2(x0 + Wn - lado, y - 3 * self.scale))
-        self.dibujar_pin(pin_out(n.id), ed.PinKind.output, n.OUT,
-                         any(src is n for m in g.nodes.values() for src in m.inputs))
+            self.boton_visor(n, nx1 + 2 * s, ny0, bw)
         imgui.pop_id()
         ed.end_node()
+
+    def _ayuda_pin(self, pid, texto):
+        if getattr(self, "_pin_hover", 0) == pid and texto:
+            ed.suspend()
+            imgui.set_tooltip(texto)
+            ed.resume()
+
+    def vista_nodo(self, n, dl, x0, y0, x1, y1, c):
+        """What a node shows inside its tile: the image (letterboxed like TD), bars for the channels, text."""
+        g = self.graph
+        s = self.scale
+        f = imgui.get_font()
+        chico = imgui.get_font_size() * 0.78
+        w, h = x1 - x0, y1 - y0
+        tenue = u32((0.55, 0.75, 0.65), 0.85)
+        if n.OUT == TOP:
+            tex = g.tex_de(n)
+            if tex is not None:
+                tw, th = tex.size
+                k = min(w / max(tw, 1), h / max(th, 1))
+                iw, ih = tw * k, th * k
+                ix, iy = x0 + (w - iw) * 0.5, y0 + (h - ih) * 0.5
+                dl.add_image(imgui.ImTextureRef(tex.glo), ImVec2(ix, iy), ImVec2(ix + iw, iy + ih),
+                             ImVec2(0, 1), ImVec2(1, 0))
+                info = f"{tw}x{th}"
+            else:
+                info = ""
+            n._ms_vis = getattr(n, "_ms_vis", 0.0) * 0.9 + n.cook_ms * 0.1     # smoothed, with hysteresis
+            if n._ms_vis > 2.5 or (n._ms_vis > 1.5 and getattr(n, "_ms_ver", False)):
+                n._ms_ver = True
+                info += f"  {n._ms_vis:.1f}ms"
+            else:
+                n._ms_ver = False
+            if info:
+                tz = imgui.calc_text_size(info).x * 0.78
+                dl.add_rect_filled(ImVec2(x0, y1 - chico - 2 * s), ImVec2(x0 + tz + 4 * s, y1), u32((0, 0, 0), 0.65))
+                dl.add_text(f, chico, ImVec2(x0 + 2 * s, y1 - chico - 1 * s), u32(c, 0.95), info)
+        elif n.OUT == VAL:
+            nombres = n.channel_names()
+            vals = list(n.channels())[:5]
+            fila = h / max(len(vals), 1)
+            for k, (nom, v) in enumerate(zip(nombres, vals)):
+                yy = y0 + k * fila
+                bx0, bx1 = x0 + w * 0.42, x1 - 2 * s
+                by0, by1 = yy + fila * 0.28, yy + fila * 0.72
+                dl.add_rect_filled(ImVec2(bx0, by0), ImVec2(bx1, by1), u32(c, 0.10))
+                vv = max(-1.0, min(1.0, float(v)))
+                if vv >= 0:
+                    dl.add_rect_filled(ImVec2(bx0, by0), ImVec2(bx0 + (bx1 - bx0) * vv, by1), u32(c, 0.85))
+                else:
+                    dl.add_rect_filled(ImVec2(bx0 + (bx1 - bx0) * (1 + vv), by0), ImVec2(bx1, by1), u32((1, 0.4, 0.4), 0.8))
+                dl.add_text(f, chico, ImVec2(x0 + 2 * s, yy + (fila - chico) * 0.5), tenue, f"{nom[:6]} {v:.2f}")
+        else:
+            if n.OUT == GEO:
+                m = getattr(n, "mesh", None)
+                infof = getattr(n, "texto_info", None)
+                lineas = [infof() if infof else (f"{len(m.vertices)} vertices" if m is not None else "no mesh")]
+            elif n.OUT == PRT:
+                lineas = [f"{getattr(n, 'n', 0):,} particles"]
+            elif n.OUT == DAT:
+                lineas = [t[:28] for t in n.text().splitlines()[:5]] or ["(empty)"]
+            else:
+                lineas = []
+            dl.push_clip_rect(ImVec2(x0, y0), ImVec2(x1, y1), True)
+            yy = y0 + 2 * s + chico * 1.4
+            for t in lineas:
+                dl.add_text(f, chico, ImVec2(x0 + 3 * s, yy), tenue, t)
+                yy += chico * 1.25
+            dl.pop_clip_rect()
+        # the node's type, small, in the corner (TD names say it; ours often don't)
+        tipo = n.LABEL.split(" (")[0]
+        tz = imgui.calc_text_size(tipo).x * 0.78
+        dl.add_rect_filled(ImVec2(x0, y0), ImVec2(x0 + tz + 6 * s, y0 + chico + 3 * s), u32((0, 0, 0), 0.6))
+        dl.add_text(f, chico, ImVec2(x0 + 3 * s, y0 + 1.5 * s), u32(c, 0.9), tipo)
+
+    def iconos_nodo(self, n, dl, x0, y0, LS, c):
+        """The icon strip on the left: help, Send to Master FX (images) and the error mark."""
+        s = self.scale
+        lado = LS - 3 * s
+        x = x0 + 1.5 * s
+        y = y0 + 3 * s
+        f = imgui.get_font()
+        chico = imgui.get_font_size() * 0.72
+        iconos = [("?", "help")]
+        if n.OUT == TOP:
+            iconos.append(("fx", "fx"))
+        if n.error:
+            iconos.append(("!", "error"))
+        for glifo, clave in iconos:
+            imgui.set_cursor_screen_pos(ImVec2(x, y))
+            pulsado = imgui.invisible_button(f"##ic_{clave}", ImVec2(lado, lado))
+            hov = imgui.is_item_hovered()
+            activo = clave == "fx" and self.graph.fx and self.graph.fuente_fx() is n
+            col = (1.0, 0.35, 0.3) if clave == "error" else ((1.0, 0.85, 0.15) if activo else c)
+            dl.add_rect_filled(ImVec2(x, y), ImVec2(x + lado, y + lado), u32(col, 0.85 if (hov or activo) else 0.22))
+            dl.add_rect(ImVec2(x, y), ImVec2(x + lado, y + lado), u32(col, 0.9), 0.0, 1.0 * s)
+            tz = imgui.calc_text_size(glifo).x * 0.72
+            dl.add_text(f, chico, ImVec2(x + (lado - tz) * 0.5, y + (lado - chico) * 0.5),
+                        u32((0, 0, 0), 1.0) if (hov or activo) else u32(col, 1.0), glifo)
+            if hov:
+                ed.suspend()
+                if clave == "help":
+                    imgui.set_tooltip(f"{n.LABEL}\n{getattr(n, 'HELP', '')}")
+                elif clave == "fx":
+                    imgui.set_tooltip("Master FX processes this node's output" if activo else
+                                      "Send to Master FX (the effects bar processes this node)")
+                else:
+                    imgui.set_tooltip(n.error)
+                ed.resume()
+            if pulsado and clave == "fx":
+                self.fuente_fx_a(None if activo else n)
+            y += lado + 2 * s
 
     @staticmethod
     def texto_entrada(n, i):
@@ -352,37 +466,14 @@ class EditorMixin:
 
     @staticmethod
     def filas_ranura(n):
-        """Textos de la entrada múltiple: una fila por cable y una vacía al final para soltar más."""
+        """Rows of the multi-wire input: one per wire and an empty one at the end to drop more."""
         filas = [f"{k}: {s.name}" for k, s in enumerate(n.inputs)]
         if len(n.inputs) < n.MAX_CABLES:
             filas.append(f"{n.INPUTS[0][0]}: drop wires here" if not n.inputs else "+ drop more wires")
         return filas
 
-    def dibujar_ranura(self, n):
-        """Entrada múltiple como en TD: una ranura alargada con una fila (y un pin) por cable, más una
-        fila vacía al final donde se sueltan cables nuevos. Así se ve que caben varios."""
-        tipo = n.INPUTS[0][1]
-        filas = self.filas_ranura(n)
-        for k, texto in enumerate(filas):
-            self.dibujar_pin(pin_in(n.id, k), ed.PinKind.input, tipo, k < len(n.inputs), circulo=False)
-            imgui.same_line()
-            if k < len(n.inputs):
-                imgui.text(texto)
-            else:
-                imgui.text_disabled(texto)
-        a = self.pin_pos[pin_in(n.id, 0)]
-        b = self.pin_pos[pin_in(n.id, len(filas) - 1)]
-        r = 5 * self.scale
-        c = tipo[0] if isinstance(tipo, tuple) else tipo
-        col = col4(FAMILIA_COLOR.get(c, (1, 1, 1)))
-        dl = imgui.get_window_draw_list()
-        p0, p1 = ImVec2(a.x - r - 1, a.y - r - 1), ImVec2(a.x + r + 1, b.y + r + 1)
-        dl.add_rect_filled(p0, p1, imgui.get_color_u32(ImVec4(col.x, col.y, col.z, 0.12)), r + 1)
-        dl.add_rect(p0, p1, imgui.get_color_u32(col), rounding=r + 1, thickness=2.0)
-
     def boton_visor(self, n, x, y, lado):
-        """Cuadrito en la esquina del nodo: lo deja fijo en el visor principal (clic otra vez lo suelta)."""
-        imgui.same_line()
+        """TD's Display flag, as a round button in the name bar: pins the node to the main viewer."""
         imgui.set_cursor_screen_pos(ImVec2(x, y))
         fijo = self.viewer_lock is n
         if imgui.invisible_button("##visor", ImVec2(lado, lado)):
@@ -390,17 +481,18 @@ class EditorMixin:
             fijo = not fijo
         hov = imgui.is_item_hovered()
         dl = imgui.get_window_draw_list()
-        a, b = ImVec2(x + 1, y + 1), ImVec2(x + lado - 1, y + lado - 1)
-        col = imgui.get_color_u32(ImVec4(*ACENTO[:3], 1.0 if (fijo or hov) else 0.45))
+        s = self.scale
+        dl.add_rect_filled(ImVec2(x, y), ImVec2(x + lado, y + lado), u32((0.02, 0.025, 0.032), 0.97))
+        cen = ImVec2(x + lado * 0.5, y + lado * 0.5)
+        col = (0.35, 0.75, 1.0)
+        dl.add_circle(cen, lado * 0.32, u32(col, 1.0 if (fijo or hov) else 0.55), 0, 1.3 * s)
         if fijo:
-            dl.add_rect_filled(a, b, col, 2.0)
-            dl.add_rect_filled(ImVec2(x + lado * 0.32, y + lado * 0.32), ImVec2(x + lado * 0.68, y + lado * 0.68),
-                               imgui.get_color_u32(ImVec4(0, 0.06, 0.02, 1)), 1.0)
-        else:
-            dl.add_rect(a, b, col, 2.0, 1.5)
+            dl.add_circle_filled(cen, lado * 0.2, u32(col, 1.0))
         if hov:
+            ed.suspend()
             imgui.set_tooltip("Shown in the main viewer (pinned). Click to unpin." if fijo else
-                              "Pin to the main viewer (it stays there when you select other nodes)")
+                              "Display: pin to the main viewer (it stays there when you select other nodes)")
+            ed.resume()
 
     def boton_navegar(self):
         """El editor desplaza la vista con el mismo botón con el que arrastra nodos (izquierdo) y le da
@@ -489,6 +581,9 @@ class EditorMixin:
         self._pin_apretado = None
         self._cable_t = time.time()
         origen = (w["node"], w["kind"], w["idx"])
+        hl = ed.get_hovered_link().id()
+        if not hp and hl and self.soltar_sobre_cable(origen, hl):
+            return
         if hp and hp != w["pid"]:
             pp = self._pin(hp)
             if pp:
@@ -505,10 +600,59 @@ class EditorMixin:
             self.abrir_dialogo(desde=w["node"] if w["kind"] == "out" else None,
                                hacia=(w["node"], w["idx"]) if w["kind"] == "in" else None)
 
+    def soltar_sobre_cable(self, origen, lid):
+        """A wire dropped on another wire takes its place, like in TD: from an output, the new source replaces
+        the old one on that input; from an input, that input gets the wire's source."""
+        dst = self._pin(lid)
+        if dst is None or dst[1] != "in":
+            return False
+        nodo, _, idx = dst
+        if idx >= len(nodo.inputs):
+            return False
+        if origen[1] == "out":
+            src = origen[0]
+            if src is nodo or not acepta(nodo.input_spec(idx)[1], src.OUT):
+                self.aviso(f"Incompatible types: {src.OUT} does not fit '{nodo.input_spec(idx)[0]}'")
+                return True
+            if nodo.MULTI:
+                nodo.inputs[idx] = src            # replace that wire, keep its place in the order
+                self.graph.version += 1
+                self.graph.dirty = True
+            else:
+                self.graph.connect(src, nodo, idx)
+            self.aviso(f"{src.name} -> {nodo.name} (replaced {nodo.name}'s wire)")
+            return True
+        src = nodo.inputs[idx]
+        if src is not None:
+            self.conectar_pines((src, "out", None), origen)
+        return True
+
     def crear_enlaces(self):
+        # A dragged wire released over another wire: imgui-node-editor reports nothing while the mouse is over
+        # a link (no new link, no new node) and hides link hovering while a wire is being dragged, so the drop
+        # is remembered here and resolved on the next frames, once the editor reports the link under the mouse.
+        desde = getattr(self, "_cable_desde", None)
+        if desde and imgui.is_mouse_released(0):
+            self._cable_desde = None
+            self._soltar_pend = [desde, 3]
+        elif not imgui.is_mouse_down(0):
+            self._cable_desde = None
+        pend = getattr(self, "_soltar_pend", None)
+        if pend and not imgui.is_mouse_released(0):
+            pend[1] -= 1
+            hl = ed.get_hovered_link().id()
+            if hl and not ed.get_hovered_pin().id() and not ed.get_hovered_node().id():
+                self._soltar_pend = None
+                pp = self._pin(pend[0])
+                if pp:
+                    self.soltar_sobre_cable(pp, hl)
+                    self._cable_t = time.time()
+            elif pend[1] <= 0 or imgui.is_mouse_down(0):
+                self._soltar_pend = None
         if ed.begin_create(ImVec4(*ACENTO), 2.0):
             a, b = ed.PinId(), ed.PinId()
             if ed.query_new_link(a, b):
+                self._cable_desde = None
                 pa, pb = self._pin(a.id()), self._pin(b.id())
                 if pa and pb:
                     if pa[1] == "in":
@@ -522,9 +666,11 @@ class EditorMixin:
                         self.graph.connect(pa[0], pb[0], pb[2])
             p = ed.PinId()
             if ed.query_new_node(p):
+                self._cable_desde = p.id()
                 if ed.accept_new_item():
                     pp = self._pin(p.id())
                     hn = ed.get_hovered_node().id()
+                    self._cable_desde = self._soltar_pend = None
                     if pp and hn and hn != pp[0].id and hn in self.graph.nodes:
                         # soltar sobre el cuerpo de un nodo conecta a su primera entrada libre
                         dst = self.graph.nodes[hn]
