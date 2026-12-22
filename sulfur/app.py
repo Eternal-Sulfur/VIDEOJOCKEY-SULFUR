@@ -187,10 +187,10 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
         V = lambda r, g, b, a=1.0: ImVec4(r, g, b, a)
         for nombre, col in {
             # the node plate, edges and tabs are drawn by editor.dibujar_nodo (TD tile, cyber finish); the editor
-            # itself only draws the hover/selection frame (TD selects with a green frame)
+            # itself only draws the hover/selection frame (white-hot, so it reads over every family color)
             "bg": V(0.012, 0.016, 0.020), "grid": V(0.25, 0.55, 0.40, 0.10), "node_bg": V(0.0, 0.0, 0.0, 0.0),
-            "node_border": V(0.0, 0.0, 0.0, 0.0), "hov_node_border": V(0.55, 1.0, 0.65, 0.55),
-            "sel_node_border": V(0.25, 1.0, 0.35), "node_sel_rect": V(0.2, 0.9, 0.35, 0.10),
+            "node_border": V(0.0, 0.0, 0.0, 0.0), "hov_node_border": V(0.85, 1.0, 0.88, 0.45),
+            "sel_node_border": V(0.93, 1.0, 0.95), "node_sel_rect": V(0.2, 0.9, 0.35, 0.10),
             "node_sel_rect_border": V(0.4, 1.0, 0.5, 0.6), "hov_link_border": V(0.6, 1.0, 0.65),
             "sel_link_border": V(0.85, 1.0, 0.85), "highlight_link_border": V(0.6, 1.0, 0.65),
             "link_sel_rect": V(0.2, 0.9, 0.35, 0.1), "link_sel_rect_border": V(0.4, 1.0, 0.5, 0.6),

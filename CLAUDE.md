@@ -60,13 +60,13 @@ expanded with `toeexpand`. Findings that drive the roadmap:
     the next frames, when `ed.get_hovered_link()` works again.
   - Keys: Space play/pause, Del/Backspace, Esc, Ctrl+Z/Y, Ctrl+A/C/X/V/D, F/H frame.
   - Nodes are TD-style tiles with a cyber look (`editor.dibujar_nodo`): a chamfered dark plate with a
-    neon outline in the family color (`COLOR_NODO`: TOP purple, values green, DAT pink, 3D cyan, particles
-    orange), the node's live view inside (`vista_nodo`: image letterboxed with res/ms, channel bars for
+    neon outline in the family color (`COLOR_NODO`, SULFUR's own set, not TD's: TOP phosphor green,
+    values amber, DAT ice white, 3D hologram cyan, camera teal, particles ember, light sulfur yellow), the node's live view inside (`vista_nodo`: image letterboxed with res/ms, channel bars for
     values, text for DATs), HUD corners and scanlines, a left strip of small icons (`iconos_nodo`: ? help,
     fx = Send to Master FX, ! error), input/output tabs that straddle the left/right edges (`dibujar_pin`;
     a MULTI input is a tall slot with one tab per wire plus an empty one) and the name bar under the tile.
     Wires take the source family's color. The editor's own node background/border are transparent
-    (`App._estilo_editor`); only its green selection frame is used.
+    (`App._estilo_editor`); only its selection frame is used (white-hot, readable over every family color).
   - Each image (TOP) node has a round Display flag at the right of its name bar, like TD's: it pins
     that node to the main viewer (`App.viewer_lock`) until clicked again (double-click also pins).
   - Drag files onto the window (`editor.soltar_archivos`): a `.sulfur` ADDS its nodes, already wired,

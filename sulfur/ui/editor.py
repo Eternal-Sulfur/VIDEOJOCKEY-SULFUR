@@ -8,8 +8,11 @@ from ..engine.core import CAM, DAT, GEO, LUZ, PRT, TOP, VAL, acepta
 from .comun import ACENTO, ImVec2, ImVec4, col4, pin_in, pin_out
 
 # node families in TouchDesigner's hues (TOP violet, CHOP green, DAT pink, 3D blue), pushed to neon
-COLOR_NODO = {TOP: (0.68, 0.46, 1.0), VAL: (0.30, 1.0, 0.48), DAT: (1.0, 0.36, 0.72), GEO: (0.22, 0.78, 1.0),
-              PRT: (1.0, 0.62, 0.22), CAM: (0.25, 1.0, 0.92), LUZ: (1.0, 0.9, 0.3)}
+# SULFUR's own family colors (not TD's): an old-terminal set that sits on the green phosphor theme.
+# Images are the theme's phosphor green, values amber (amber monitors), data ice-white text, 3D hologram cyan,
+# particles ember, light sulfur yellow.
+COLOR_NODO = {TOP: (0.0, 1.0, 0.255), VAL: (1.0, 0.69, 0.0), DAT: (0.72, 0.88, 1.0), GEO: (0.0, 0.84, 1.0),
+              PRT: (1.0, 0.34, 0.12), CAM: (0.42, 1.0, 0.95), LUZ: (1.0, 0.94, 0.42)}
 
 
 def color_familia(tipo):
@@ -395,7 +398,7 @@ class EditorMixin:
                 if vv >= 0:
                     dl.add_rect_filled(ImVec2(bx0, by0), ImVec2(bx0 + (bx1 - bx0) * vv, by1), u32(c, 0.85))
                 else:
-                    dl.add_rect_filled(ImVec2(bx0 + (bx1 - bx0) * (1 + vv), by0), ImVec2(bx1, by1), u32((1, 0.4, 0.4), 0.8))
+                    dl.add_rect_filled(ImVec2(bx0 + (bx1 - bx0) * (1 + vv), by0), ImVec2(bx1, by1), u32(c, 0.45))
                 dl.add_text(f, chico, ImVec2(x0 + 2 * s, yy + (fila - chico) * 0.5), tenue, f"{nom[:6]} {v:.2f}")
         else:
             if n.OUT == GEO:
