@@ -65,7 +65,7 @@ expanded with `toeexpand`. Findings that drive the roadmap:
   - Projector window: borderless fullscreen per monitor, shared GL context.
   - Offline frame-exact export through ffmpeg (imageio-ffmpeg): H.264, NVENC, H.265,
     ProRes 422/4444, HAP, PNG; any resolution incl. 4K/portrait.
-- 54 nodes:
+- 55 nodes:
   - Generators: Visualizer, Constant, Ramp, Noise, Rectangle, Text, Movie File In (video or image), Webcam,
     Video Bank (up to 8 clips or a folder, all kept open; cuts on the beat / by number keys / by index,
     sequential, random or ping-pong; output stays at the project size).
@@ -82,7 +82,7 @@ expanded with `toeexpand`. Findings that drive the roadmap:
   - 3D: Geometry (primitives, DNA helix, mannequin, .obj/.glb/.gltf/.stl/.ply via trimesh),
     Camera (orbit, or Free (TD): translate/rotate/pivot and horizontal FOV, to copy a .toe camera),
     Light, Render (MSAA), Point Cloud (one point per pixel of a positions TOP, RGB = XYZ: TD's instancing of a
-    point sprite from a TOP; 1280x1280 = 1.6M points), Particles GPU (TD's particlesGpu Palette COMP as one
+    point sprite from a TOP; 1280x1280 = 1.6M points), Particle Sheet (folding smoke sphere with fire, see below), Particles GPU (TD's particlesGpu Palette COMP as one
     node, `scene3d/particulas_gpu.py`: same forces as its compute shader, see below), Particles (GPU ping-pong sim from a mesh or an image/video:
     curl noise, "break away" zone, curved strand trails from a position-history atlas,
     additive/ink/normal blending).
@@ -166,6 +166,7 @@ python herramientas/crear_logo.py           # regenerate the logo, loading scree
 python herramientas/crear_dementor.py       # regenerate demos/dementor.sulfur (the owner's Dementor.toe point cloud, 1920x1080)
 python herramientas/crear_cosmic.py         # regenerate demos/cosmic_particles.sulfur (the owner's Cosmic Particles.toe, 4K-ready)
 python herramientas/crear_esfera_pop.py     # regenerate demos/esfera_pop.sulfur (dust sphere moved by a lookup texture, like zoon_works' "POP Test"; 2M particles)
+python herramientas/crear_lamina.py         # regenerate demos/lamina_fuego.sulfur (Particle Sheet: smoke sphere with fire, like incrprl.dsgn's "primary fear"; 1080x1920)
 ```
 
 - **Render fingerprint** (use it to prove a refactor changes nothing):
@@ -343,6 +344,20 @@ class Pixelado(ShaderTOP):
   map, one depth slice per channel (4 slices, normalized by particle count); each drawn particle is dimmed by
   exp(-density in front of it * Self Shadow). Tiny points carry little light, so the demo renders the Render at 2X
   (supersampling, the Bloom brings it back to project size) and raises exposure in a Level (float pipeline).
+- **Particle Sheet** (`geo.lamina`, `scene3d/lamina.py`, OUT = GEO so it is drawn in the Render's opaque pass
+  with depth): millions of PBR-lit points on 1-4 nested spheres that tear open with a ring and fold like smoke.
+  Nothing is simulated and the noise cost does not grow with the particle count: a surface pass computes each
+  layer's displaced sphere on an octahedral atlas tile (Surface Detail² texels, RGBA32F; domain-warped
+  Wombat noise; the opening sweeps from 'Open From'), a normal pass takes normals from atlas neighbors (one-sided
+  at tile borders) and the fire's hot-spot mask (.w), a shadow pass splats the surface texels from the key light
+  into the 4-slice density map (like Particles GPU). Each drawn point picks a uniform random direction
+  (octEncode, so density is even), reads the atlas bilinearly, adds Thickness/Spray offsets and is shaded in the
+  vertex shader: Lambert + translucency + GGX/Schlick specular, self shadow (slice index dithered per point to
+  avoid bands), crevices, inner fire light (two-sided, stronger on inner layers) + emissive hot spots, flicker
+  and Beat Pulse (graph.beat), hue-preserving ACES (on the max channel so the fire stays red). Fire is scaled by
+  the opening, so the closed sphere is dark. Replay Opening sets 'Opening Start' to graph.t. Particles is the live count; Export Particles (default 3.5M) is used when `graph.offline`
+  (Export window / Movie File Out Render) and Point Size shrinks by sqrt(live/export), so exports are finer at the
+  same density. Drawing the points is the GPU cost; Surface Detail sets the noise cost (512 is ~3.5x 256).
   Expanding a .toe: the owner double-clicks `Escritorio/SULFUR/fase0/EXPANDIR_TOE.bat` (TD's toeexpand.exe);
   files copied into `fase0/toes/nuevos` are expanded to `<name>.toe.dir`. A COMP's inputs live in its
   `.network` file (`compinputs`), not in its `.n`.
