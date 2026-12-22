@@ -115,7 +115,10 @@ class RackMixin:
         filas = 2
         cols = max(1, math.ceil(len(perillas) / filas))
         celda = 76 * s
-        ancho_ctl = 132 * s if controles else 0
+        # menus and toggles in as many columns as needed, so none falls below the device
+        por_col = max(1, int((alto - 40 * s) // (46 * s)))
+        cols_ctl = max(1, math.ceil(len(controles) / por_col)) if controles else 0
+        ancho_ctl = 132 * s * cols_ctl
         ancho = cols * celda + ancho_ctl + 16 * s
         sel = self.selected is fx
         borde = VERDE if sel else GRIS
@@ -168,11 +171,11 @@ class RackMixin:
                 imgui.same_line(0, 0)
             self.perilla(fx, pr, celda)
         imgui.end_group()
-        if controles:
+        for c in range(cols_ctl):
             imgui.same_line(0, 8 * s)
             imgui.begin_group()
-            for pr in controles:
-                self.control(fx, pr, ancho_ctl - 8 * s)
+            for pr in controles[c * por_col:(c + 1) * por_col]:
+                self.control(fx, pr, 132 * s - 8 * s)
             imgui.end_group()
         imgui.end_child()
 

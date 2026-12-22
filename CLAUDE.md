@@ -479,7 +479,7 @@ class Pixelado(ShaderTOP):
   Output Resolution = Use Input an effect never processes more pixels than the project (same aspect): a
   13 MP photo on a 1080p project is processed at ~1080p. Every
   float/int parameter becomes a knob, in the order of the class's `KNOBS` list (param keys); menus and
-  bools go to the controls column on the right. Effects also show in the right panel when their device is
+  bools go to the controls on the right, in as many columns as needed to fit the device's height. Effects also show in the right panel when their device is
   selected (`seleccionar_fx`; it sets `_seleccionar = []` to clear the canvas selection).
   Knobs (`rack.perilla`): drag up/down (Shift = fine), click without dragging = type any value, double-click
   = default, mouse wheel = step; the arc is bipolar when the range crosses 0, yellow when an expression or
@@ -491,9 +491,15 @@ class Pixelado(ShaderTOP):
   worker thread per node family): live `pedir()`/`tomar()` (the last result is used meanwhile), offline
   `sincrono()` (exports are exact). Models download once (urllib, sha256 checked) to `%APPDATA%/SULFUR/modelos`
   (or `~/.sulfur/modelos`; `SULFUR_MODELOS` overrides it for tests); failures go to `Motor.fallo` and the node
-  falls back (the node's error text says why: `Motor.motivo`). If onnxruntime is missing (INSTALL.bat not run after
-  updating), `importar_onnxruntime` pip-installs it once into SULFUR's own Python (python.exe next to pythonw,
-  no window). Download/loading progress shows as the node's error text. Shared GLSL: `COPIA_SRC` (model-size
+  falls back (the node's error text says why: `Motor.motivo`). The networks run in ONE separate worker process
+  (`engine/trabajador.py`, started by path with python.exe and no window, length-prefixed pickles over stdin/stdout;
+  preparing/finishing the arrays stays in SULFUR: `registrar(..., preparar, terminar)`), because DirectML crashed
+  inside the NVIDIA D3D driver (nvwgf2umx.dll access violation) on the owner's hybrid laptop and took SULFUR down.
+  If the worker dies on the GPU it is restarted on the CPU, `%APPDATA%/SULFUR/neuronal.json` remembers
+  {"gpu": false} and the node shows a notice for 10 s (`neuronal.aviso()`); `SULFUR_NEURONAL_CPU=1` forces the
+  CPU; `SULFUR_PRUEBA_CAIDA=1` makes the GPU worker crash (tests). The worker logs to `trabajador.log`. If
+  onnxruntime is missing (INSTALL.bat not run after updating), `asegurar_onnxruntime` pip-installs it once into
+  SULFUR's own Python (no window). SULFUR itself never imports onnxruntime. Download/loading progress shows as the node's error text. Shared GLSL: `COPIA_SRC` (model-size
   8-bit copy to read back with `leer_rgb`), `JBU_SRC` (joint bilateral upsampling, `uNitidez`),
   `TEMPORAL_SRC` (eases flicker, takes big changes at once), `DESENFOQUE_SRC`; `subir_mapa` uploads a map.
 - **Remove Background** (`top.quitar_fondo`, `tops/quitar_fondo.py`): person segmentation, Fast = PP-HumanSeg
@@ -514,7 +520,10 @@ class Pixelado(ShaderTOP):
   input at the home uv every frame, perspective size (1 px min, alpha by area), soft sprites additive (energy
   ~ 1/coverage, clamped 0.5-1.6) or Solid (depth-tested discs, own depth renderbuffer); Motion Blur = GL_LINES
   along the velocity; camera orbits the picture (Orbit/Tilt/Sway/Zoom; zoom 1 fills the frame); Glow = quarter-
-  res blur added. Paused = frozen; a jump back or a new count restarts. `huella.py` runs both with Depth Off.
+  res blur added. Color: Video / White (luma-shaded) / Depth (Kinect point cloud: deep blue far -> cyan near, shaded
+  by luma) / Tint. Jitter 0 = straight scan rows like a depth camera; Edge Cut drops grains on depth jumps (Kinect
+  depth shadows, no stretched curtains). Paused = frozen; a jump back or a new count restarts. `huella.py` runs both
+  with Depth Off.
 - **Vision** (`fx.vision`, `nodes/fx/vision.py`): monocular depth through `engine/profundidad.py`
   (`Profundidad`, its `MOTOR` "Depth"): Fast = MiDaS v2.1 small 256 (MIT, 66 MB,
   blurry, misses small people), Quality = Depth Anything V2 Small dynamic ONNX by fabio-sim (Apache-2.0, 99 MB,
@@ -528,7 +537,8 @@ class Pixelado(ShaderTOP):
   height, so the ground is excluded) -> quarter-res glow -> output. Thermal heat = light + skin (YCbCr) +
   Depth x (subject mask, or nearer than the blurred depth), MSX-style edges, palettes, HUD with a 3x5 bitmap
   font (spot temperature, range 16-40 °C). Night vision: tube gain x ABC (mean of the small copy, eased),
-  IR lamp ~ nearness² in a cone, depth fog, scintillation, halos, phosphor, tube masks. X-ray: thickness =
+  IR lamp ~ nearness² in a cone, depth fog, scintillation, halos plus a wide soft bloom of the whole picture (the owner's
+  "mist"), phosphor; Tube defaults to None (soft vignette; the owner found the circle ugly). X-ray: thickness =
   blurred subject mask, depth-edge rim. Invert (all modes) is a negative that keeps the effect: night vision
   inverts the intensity inside the phosphor color, thermal swaps the palette (HUD bar too), X-ray and the depth
   map flip. Skin Glow (night vision / X-ray) paints skin white over the effect: YCbCr skin on a 4-tap blurred

@@ -22,8 +22,8 @@ MEDIA = np.array([0.485, 0.456, 0.406], np.float32)
 DESV = np.array([0.229, 0.224, 0.225], np.float32)
 
 
-def _correr(rapido):
-    def correr(s, rgb):
+def _preparar(rapido):
+    def preparar(rgb):
         # a mirrored margin: the models invent a bright band along the frame's edges, it lands in the margin
         m = 14
         rgb = np.pad(rgb, ((m, m), (m, m), (0, 0)), mode="reflect")
@@ -32,23 +32,29 @@ def _correr(rapido):
             import cv2
             rgb = cv2.resize(rgb, (256, 256), interpolation=cv2.INTER_AREA)
         x = (rgb.astype(np.float32) / 255.0 - MEDIA) / DESV
-        x = np.ascontiguousarray(x.transpose(2, 0, 1)[None])
-        y = s.run(None, {s.get_inputs()[0].name: x})[0]
+        return np.ascontiguousarray(x.transpose(2, 0, 1)[None]), (m, w0, h0)
+    return preparar
+
+
+def _terminar(rapido):
+    def terminar(y, extra):
+        m, w0, h0 = extra
         d = np.asarray(y, np.float32).reshape(y.shape[-2], y.shape[-1])
         if rapido:
             import cv2
             d = cv2.resize(d, (w0, h0), interpolation=cv2.INTER_LINEAR)
         return np.ascontiguousarray(d[m:-m, m:-m])
-    return correr
+    return terminar
 
 
 neuronal.registrar("rapido", "midas_v21_small_256.onnx", "Fast",
                    "https://github.com/isl-org/MiDaS/releases/download/v2_1/model-small.onnx",
-                   "2d8c6cb8f415229daf1eb041024208e2608c9f98e17c81cc7c6ecb449c56fd58", _correr(True))
+                   "2d8c6cb8f415229daf1eb041024208e2608c9f98e17c81cc7c6ecb449c56fd58", _preparar(True), _terminar(True))
 neuronal.registrar("calidad", "depth_anything_v2_vits_dynamic.onnx", "Quality",
                    "https://github.com/fabio-sim/Depth-Anything-ONNX/releases/download/v2.0.0/"
                    "depth_anything_v2_vits_dynamic.onnx",
-                   "46c4e8eeda3a27f34701831b6a2ec7753d7b38779b215acb5633424703deed8f", _correr(False))
+                   "46c4e8eeda3a27f34701831b6a2ec7753d7b38779b215acb5633424703deed8f", _preparar(False),
+                   _terminar(False))
 MOTOR = neuronal.Motor("Depth")
 
 # rough depth when there is no model: lower in the frame = nearer, dark and saturated = a bit nearer
@@ -137,7 +143,7 @@ class Profundidad:
                 if MOTOR.libre() and (self.t_pedido != g.t or self.baja is None):
                     if MOTOR.pedir(id(self), modelo, neuronal.leer_rgb(guia)):
                         self.t_pedido = g.t
-        n.error = MOTOR.estado or None
+        n.error = MOTOR.estado or neuronal.aviso() or None
         if modelo is None and eleccion != "ninguno" and not n.error:
             motivo = MOTOR.motivo("calidad") or MOTOR.motivo("rapido")
             if motivo:                  # still works with the rough depth, but say why

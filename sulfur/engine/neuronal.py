@@ -28,44 +28,135 @@ _INSTALAR = threading.Lock()
 _intento_instalar = [False]
 
 
-def importar_onnxruntime(motor=None):
-    """onnxruntime, installed into SULFUR's own Python the first time it is missing (pip, no window), so the
-    neural nodes work even if INSTALL.bat was not run again after updating."""
-    try:
-        import onnxruntime
-        return onnxruntime
-    except ImportError:
-        pass
+def asegurar_onnxruntime(motor=None):
+    """Makes sure onnxruntime is installed in SULFUR's own Python (pip, no window, the first time it is missing),
+    so the neural nodes work even if INSTALL.bat was not run again after updating. It is only imported by the
+    worker process (engine/trabajador.py)."""
+    import importlib.util
+    if importlib.util.find_spec("onnxruntime") is not None:
+        return
     with _INSTALAR:
-        try:
-            import onnxruntime
-            return onnxruntime
-        except ImportError:
-            pass
+        importlib.invalidate_caches()
+        if importlib.util.find_spec("onnxruntime") is not None:
+            return
         paquete = "onnxruntime-directml" if sys.platform == "win32" else "onnxruntime"
         if getattr(sys, "frozen", False) or _intento_instalar[0]:
             raise RuntimeError(f"{paquete} is not installed: run INSTALL.bat and restart SULFUR")
         _intento_instalar[0] = True
         if motor is not None:
             motor.estado = f"{motor.tema}: installing {paquete} (first time only, about a minute)..."
-        exe = sys.executable
-        if os.path.basename(exe).lower() == "pythonw.exe":
-            consola = os.path.join(os.path.dirname(exe), "python.exe")
-            exe = consola if os.path.exists(consola) else exe
-        r = subprocess.run([exe, "-m", "pip", "install", "--disable-pip-version-check", paquete],
-                           capture_output=True, text=True,
-                           creationflags=0x08000000 if sys.platform == "win32" else 0)   # no console window
+        r = subprocess.run([_python(), "-m", "pip", "install", "--disable-pip-version-check", paquete],
+                           capture_output=True, text=True, creationflags=_SIN_VENTANA)
         if r.returncode != 0:
             ultima = (r.stderr or r.stdout or "").strip().splitlines()[-1:] or ["pip failed"]
             raise RuntimeError(f"could not install {paquete} ({ultima[0][:120]}): run INSTALL.bat")
         importlib.invalidate_caches()
-        import onnxruntime
-        return onnxruntime
 
 
-def registrar(clave, archivo, nombre, url, sha, correr):
-    """correr(session, rgb uint8 HxWx3 top-first) -> float32 HxW map."""
-    MODELOS[clave] = {"archivo": archivo, "nombre": nombre, "url": url, "sha": sha, "correr": correr}
+_SIN_VENTANA = 0x08000000 if sys.platform == "win32" else 0      # CREATE_NO_WINDOW
+
+
+def _python():
+    """python.exe next to pythonw.exe (pip and the worker want real std streams)."""
+    exe = sys.executable
+    if os.path.basename(exe).lower() == "pythonw.exe":
+        consola = os.path.join(os.path.dirname(exe), "python.exe")
+        if os.path.exists(consola):
+            return consola
+    return exe
+
+
+def _ajustes_ruta():
+    return os.path.join(os.path.dirname(carpeta_modelos()), "neuronal.json")
+
+
+def _gpu_permitida():
+    if os.environ.get("SULFUR_NEURONAL_CPU"):
+        return False
+    try:
+        import json
+        with open(_ajustes_ruta()) as f:
+            return bool(json.load(f).get("gpu", True))
+    except Exception:
+        return True
+
+
+def _prohibir_gpu():
+    try:
+        import json
+        with open(_ajustes_ruta(), "w") as f:
+            json.dump({"gpu": False, "motivo": "the GPU inference worker crashed (graphics driver)"}, f)
+    except Exception:
+        pass
+
+
+class _Proceso:
+    """The single inference worker process shared by every Motor (models run one at a time, on one device)."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.p = None
+        self.gpu = None
+        self.aviso = ""
+        self.aviso_t = 0.0
+
+    def _arrancar(self):
+        self.gpu = _gpu_permitida()
+        guion = os.path.join(os.path.dirname(os.path.abspath(__file__)), "trabajador.py")
+        try:
+            log = open(os.path.join(os.path.dirname(carpeta_modelos()), "trabajador.log"), "ab")
+        except Exception:
+            log = subprocess.DEVNULL
+        self.p = subprocess.Popen([_python(), "-u", guion, "gpu" if self.gpu else "cpu"], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=log, creationflags=_SIN_VENTANA)
+
+    def _pedir(self, msg):
+        from .trabajador import escribir, leer
+        if self.p is None or self.p.poll() is not None:
+            self._arrancar()
+        escribir(self.p.stdin, msg)
+        r = leer(self.p.stdout)
+        if r is None:
+            raise BrokenPipeError("the inference worker stopped")
+        return r
+
+    def correr(self, ruta, x):
+        with self.lock:
+            try:
+                r = self._pedir(("run", ruta, x))
+            except (BrokenPipeError, OSError):
+                # the worker died (a driver crash on the GPU): never again on the GPU, retry on the CPU
+                if self.p is not None:
+                    try:
+                        self.p.kill()
+                    except Exception:
+                        pass
+                self.p = None
+                if self.gpu:
+                    _prohibir_gpu()
+                    self.aviso = "GPU inference crashed (graphics driver): using the CPU from now on"
+                    self.aviso_t = time.time()
+                    r = self._pedir(("run", ruta, x))
+                else:
+                    raise RuntimeError("the inference worker crashed")
+        if r[0] != "ok":
+            raise RuntimeError(r[1])
+        return r[1]
+
+
+PROCESO = _Proceso()
+
+
+def aviso():
+    """A recent worker notice for the node's error line (shown for 10 s), or ''."""
+    return PROCESO.aviso if time.time() - PROCESO.aviso_t < 10.0 else ""
+
+
+def registrar(clave, archivo, nombre, url, sha, preparar, terminar):
+    """preparar(rgb uint8 HxWx3 top-first) -> (input array, extra); terminar(output array, extra) -> float32 map.
+    The network itself runs in the worker process; preparing and finishing run here."""
+    MODELOS[clave] = {"archivo": archivo, "nombre": nombre, "url": url, "sha": sha,
+                      "preparar": preparar, "terminar": terminar}
 
 
 def carpeta_modelos():
@@ -120,39 +211,23 @@ class Motor:
         os.replace(tmp, ruta)
         return ruta
 
-    def _sesion(self, modelo):
-        s = self.sesiones.get(modelo)
-        if s is not None:
-            return s
-        ort = importar_onnxruntime(self)
-        ruta = self._descargar(modelo)
-        self.estado = f"{self.tema}: loading the {MODELOS[modelo]['nombre']} model..."
-        so = ort.SessionOptions()
-        so.intra_op_num_threads = max(1, (os.cpu_count() or 2) - 1)
-        s = None
-        if "DmlExecutionProvider" in ort.get_available_providers():
-            try:
-                so.enable_mem_pattern = False
-                so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-                s = ort.InferenceSession(ruta, so, providers=["DmlExecutionProvider", "CPUExecutionProvider"])
-            except Exception:
-                s = None
-        if s is None:
-            s = ort.InferenceSession(ruta, so, providers=["CPUExecutionProvider"])
-        self.sesiones[modelo] = s
-        self.estado = ""
-        return s
-
     def correr(self, modelo, rgb):
-        """Runs the model now (in this thread). Raises on failure."""
-        s = self._sesion(modelo)
+        """Runs the model now (this thread waits for the worker process). Raises on failure."""
+        asegurar_onnxruntime(self)
+        ruta = self._descargar(modelo)
+        if modelo not in self.sesiones:
+            self.estado = f"{self.tema}: loading the {MODELOS[modelo]['nombre']} model..."
+        m = MODELOS[modelo]
+        x, extra = m["preparar"](rgb)
         t0 = time.perf_counter()
-        y = MODELOS[modelo]["correr"](s, rgb)
+        y = PROCESO.correr(ruta, np.ascontiguousarray(x, np.float32))
         ms = (time.perf_counter() - t0) * 1000.0
-        self.ms[modelo] = ms if modelo not in self.ms else self.ms[modelo] * 0.8 + ms * 0.2
-        return y
+        if modelo in self.sesiones:      # the first run includes loading the model
+            self.ms[modelo] = ms if modelo not in self.ms else self.ms[modelo] * 0.8 + ms * 0.2
+        self.sesiones[modelo] = True
+        self.estado = ""
+        return m["terminar"](y, extra)
 
-    # ---- background ----
     def motivo(self, modelo):
         """Why a model is not available (short text for the node), or ''."""
         return self.fallo.get(modelo, "")

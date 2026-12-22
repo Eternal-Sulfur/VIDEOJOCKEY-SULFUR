@@ -192,6 +192,7 @@ void main(){
    vec4 s = texture(sTD2DInputs[1], uvd);
    vec4 g = texture(sTD2DInputs[2], uvd);
    float L = s.r + g.g*uBrillo*2.2 + hp*uDetalle*2.0;
+   L += g.r*uBrillo*0.55;                                   // wide soft bloom of the whole picture (the mist)
    float niebla = 0.10*uGanancia;
    L = mix(L, niebla, uNiebla*(1.0 - s.b)*0.85);                     // the far distance fades into glow
    L = max((L - 0.5)*uContraste + 0.5, 0.0);
@@ -213,7 +214,7 @@ void main(){
    else if(uTubo == 1){ vec2 q = (uv - 0.5)*vec2(RES.x/RES.y, 1.0);
      float r = 0.42; float a = smoothstep(r + 0.02, r - 0.03, length(q - vec2(-0.3, 0.0)));
      float b = smoothstep(r + 0.02, r - 0.03, length(q - vec2(0.3, 0.0))); v = max(a, b); }
-   else { vec2 q = uv - 0.5; v = 1.0 - dot(q, q)*0.9; }
+   else { vec2 q = (uv - 0.5)*vec2(1.0, 0.8); v = 1.0 - smoothstep(0.12, 0.5, dot(q, q))*0.55; }
    c *= v;
  } else if(uModo == 2){
    vec4 s = texture(sTD2DInputs[1], uv);
@@ -264,8 +265,8 @@ class Vision(FXBase):
           help="Thermal colors, from cold to hot."),
         P("fosforo", "menu", "verde", "Phosphor", options=["verde", "blanco"], option_labels=["Green", "White"],
           help="Night vision tube: classic green (P43) or white phosphor (P45)."),
-        P("tubo", "menu", "mono", "Tube", options=["mono", "binocular", "ninguno"],
-          option_labels=["Mono", "Binocular", "None"], help="Night vision eyepiece shape."),
+        P("tubo", "menu", "ninguno", "Tube", options=["mono", "binocular", "ninguno"],
+          option_labels=["Mono", "Binocular", "None"], help="Night vision eyepiece mask (None = full frame, soft vignette)."),
         P("modelo", "menu", "auto", "Depth Model", options=["auto", "rapido", "calidad", "ninguno"],
           option_labels=["Auto", "Fast", "Quality", "Off"],
           help="Auto = Quality, or Fast live if this computer takes over ~220 ms for it (exports always Quality, "
@@ -280,7 +281,8 @@ class Vision(FXBase):
         P("ganancia", "float", 1.0, "Gain", 0, 4, help="Exposure / tube gain."),
         P("contraste", "float", 1.2, "Contrast", 0.2, 3),
         P("detalle", "float", 0.35, "Detail", 0, 1, help="Visible-light edges laid into the image."),
-        P("brillo", "float", 0.5, "Bloom", 0, 1, help="Halos around hot or bright things."),
+        P("brillo", "float", 0.6, "Bloom", 0, 1, help="Halos around hot or bright things, and in night vision a soft "
+          "mist over the whole picture."),
         P("ruido", "float", 0.4, "Noise", 0, 1, help="Sensor noise, scintillation and grain."),
         P("resolucion", "float", 0.35, "Sensor Res", 0, 1, help="Thermal: lower sensor resolution as it grows."),
         P("calor_piel", "float", 0.7, "Skin Heat", 0, 1, help="Thermal: faces and hands glow hotter."),

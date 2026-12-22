@@ -22,15 +22,21 @@ MEDIA = np.array([0.485, 0.456, 0.406], np.float32)
 DESV = np.array([0.229, 0.224, 0.225], np.float32)
 
 
-def _pphumanseg(s, rgb):
+def _pp_preparar(rgb):
     x = (rgb.astype(np.float32) / 255.0 - 0.5) / 0.5
-    y = s.run(None, {s.get_inputs()[0].name: np.ascontiguousarray(x.transpose(2, 0, 1)[None])})[0]
+    return np.ascontiguousarray(x.transpose(2, 0, 1)[None]), None
+
+
+def _pp_terminar(y, extra):
     return np.ascontiguousarray(np.asarray(y, np.float32)[0, 1])          # person probability
 
 
-def _u2net(s, rgb):
+def _u2_preparar(rgb):
     x = (rgb.astype(np.float32) / 255.0 - MEDIA) / DESV
-    y = s.run(None, {s.get_inputs()[0].name: np.ascontiguousarray(x.transpose(2, 0, 1)[None])})[0]
+    return np.ascontiguousarray(x.transpose(2, 0, 1)[None]), None
+
+
+def _u2_terminar(y, extra):
     d = np.asarray(y, np.float32)[0, 0]
     return np.ascontiguousarray((d - d.min()) / max(float(d.max() - d.min()), 1e-6))
 
@@ -38,10 +44,10 @@ def _u2net(s, rgb):
 neuronal.registrar("fondo_rapido", "human_segmentation_pphumanseg_2023mar.onnx", "Fast background",
                    "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/"
                    "human_segmentation_pphumanseg/human_segmentation_pphumanseg_2023mar.onnx",
-                   "552d8a984054e59b5d773d24b9b12022b22046ceb2bbc4c9aaeaceb36a9ddf24", _pphumanseg)
+                   "552d8a984054e59b5d773d24b9b12022b22046ceb2bbc4c9aaeaceb36a9ddf24", _pp_preparar, _pp_terminar)
 neuronal.registrar("fondo_calidad", "u2net_human_seg.onnx", "Quality background",
                    "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2net_human_seg.onnx",
-                   "01eb6a29a5c4d8edb30b56adad9bb3a2a0535338e480724a213e0acfd2d1c73c", _u2net)
+                   "01eb6a29a5c4d8edb30b56adad9bb3a2a0535338e480724a213e0acfd2d1c73c", _u2_preparar, _u2_terminar)
 MOTOR = neuronal.Motor("Background")
 TAMANO = {"fondo_rapido": (192, 192), "fondo_calidad": (320, 320)}
 
@@ -107,7 +113,7 @@ class Recortador:
                 if MOTOR.libre() and (self.t_pedido != g.t or self.baja is None):
                     if MOTOR.pedir(id(self), modelo, neuronal.leer_rgb(guia)):
                         self.t_pedido = g.t
-        estado = MOTOR.estado
+        estado = MOTOR.estado or neuronal.aviso()
         if modelo is None:
             m = "fondo_calidad" if eleccion == "calidad" else "fondo_rapido"
             estado = "Background: " + (MOTOR.motivo(m) or "no model")[:160]

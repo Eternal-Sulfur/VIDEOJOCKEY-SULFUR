@@ -41,9 +41,10 @@ vec2 h22(vec2 p){ p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)
                   return fract(sin(p)*43758.5453); }
 float h21(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1)))*43758.5453); }
 // the particle's home: its jittered pixel, pushed in depth (image height = 2 units, y up, near = +z)
+uniform float uJitter;
 vec3 casa(ivec2 t, vec2 tam, float aspecto, float prof, float sem, sampler2D campo, out vec2 uv, out float masc){
  vec2 j = h22(vec2(t) + sem*7.31) - 0.5;
- uv = (vec2(t) + 0.5 + j*0.9)/tam;
+ uv = (vec2(t) + 0.5 + j*uJitter)/tam;
  vec4 c = texture(campo, uv);
  masc = c.g;
  return vec3((uv.x - 0.5)*2.0*aspecto, (uv.y - 0.5)*2.0, (c.r - 0.5)*prof*2.0);
@@ -93,8 +94,9 @@ void main(){
 DIBUJO_VS = "#version 330\n" + """
 uniform sampler2D uPos, uVel, uCampo, uImg;
 uniform vec2 uTam; uniform mat4 uMVP;
-uniform float uAspecto, uProf, uSem, uTamPunto, uAlto, uDist, uObturador, uLineas, uEnergia;
-uniform int uFondo;
+uniform float uAspecto, uProf, uSem, uTamPunto, uAlto, uDist, uObturador, uLineas, uEnergia, uCorte;
+uniform int uFondo, uColorModo;
+uniform vec3 uTinte;
 out vec4 vCol;
 """ + COMUN + """
 void main(){
@@ -108,6 +110,22 @@ void main(){
  vec4 c = texture(uImg, uv);
  vec3 col = c.a > 1e-4 ? c.rgb/c.a : vec3(0.0);
  float a = c.a;
+ float l = dot(col, vec3(0.299, 0.587, 0.114));
+ float n = texture(uCampo, uv).r;
+ if(uColorModo == 1) col = vec3(0.45 + 1.1*l);                                  // white
+ else if(uColorModo == 2){                                                     // depth, Kinect-style
+   vec3 lejos = vec3(0.0, 0.03, 0.42), medio = vec3(0.0, 0.35, 0.85), cerca = vec3(0.25, 0.95, 1.0);
+   float k = clamp(n, 0.0, 1.0);
+   col = (k < 0.5 ? mix(lejos, medio, k*2.0) : mix(medio, cerca, k*2.0 - 1.0))*(0.55 + 0.6*l);
+ } else if(uColorModo == 3) col = uTinte*(0.25 + 0.9*l);                         // tint
+ // Edge Cut: drop the grains that sit on a depth jump (the stretched "curtains" between near and far),
+ // like a Kinect's depth shadows
+ if(uCorte > 0.0){
+   vec2 e = 1.5/vec2(textureSize(uCampo, 0));
+   float g = abs(texture(uCampo, uv + vec2(e.x, 0.0)).r - texture(uCampo, uv - vec2(e.x, 0.0)).r)
+           + abs(texture(uCampo, uv + vec2(0.0, e.y)).r - texture(uCampo, uv - vec2(0.0, e.y)).r);
+   a *= 1.0 - smoothstep(0.03, 0.09, g*uProf)*uCorte;
+ }
  if(uFondo == 1) a *= smoothstep(0.3, 0.6, m);
  a *= 1.0 - smoothstep(1.2, 3.5, distance(P.xyz, home))*V.w;   // far-gone free grains fade out
  vec3 p = P.xyz;
@@ -163,13 +181,22 @@ PARAMS_PARTICULAS = [
     P("balanceo", "float", 0.25, "Sway", 0, 1, help="A slow automatic camera drift, so the depth reads."),
     P("zoom", "float", 1.0, "Zoom", 0.3, 4),
     P("obturador", "float", 0.0, "Motion Blur", 0, 1, help="Streaks along the motion."),
-    P("glow", "float", 0.35, "Glow", 0, 1),
+    P("glow", "float", 0.5, "Glow", 0, 1),
     P("brillo", "float", 1.0, "Brightness", 0, 3),
+    P("color", "menu", "video", "Color", options=["video", "blanco", "profundidad", "tinte"],
+      option_labels=["Video", "White", "Depth (Kinect)", "Tint"],
+      help="Video: each grain keeps its pixel's color. White: glowing white dust shaded by the picture. "
+           "Depth: Kinect point-cloud colors, deep blue far to cyan near. Tint: one color shaded by the picture."),
+    P("tinte", "rgb", [1.0, 0.45, 0.1], "Tint Color", enable_if=("color", ["tinte"])),
+    P("rejilla", "float", 0.9, "Jitter", 0, 1,
+      help="0 = grains in straight rows like a Kinect/depth camera scan, 1 = organic scatter."),
+    P("corte", "float", 0.0, "Edge Cut", 0, 1,
+      help="Drops the grains stretched between near and far (depth jumps), like a Kinect's depth shadows."),
     P("mezcla_modo", "menu", "aditivo", "Blend", options=["aditivo", "solido"], option_labels=["Additive", "Solid"]),
     P("semilla", "float", 0.0, "Seed", 0, 100),
 ]
 KNOBS_PARTICULAS = ["tamano", "profundidad", "disolver", "dispersar", "turbulencia", "regreso", "orbita",
-                    "inclinar", "balanceo", "zoom", "obturador", "glow", "brillo", "cantidad"]
+                    "inclinar", "balanceo", "zoom", "obturador", "glow", "brillo", "rejilla", "corte", "cantidad"]
 
 
 class ParticulasImagenMixin:
@@ -270,7 +297,7 @@ class ParticulasImagenMixin:
         fondo_i = ["mantener", "ocultar", "dispersar"].index(self.p("fondo"))
         sem = float(self.p("semilla"))
         comunes = {"uTam": (float(pw), float(ph)), "uAspecto": aspecto, "uProf": prof_k, "uSem": sem,
-                   "uFondo": fondo_i}
+                   "uFondo": fondo_i, "uJitter": float(self.p("rejilla"))}
         if corre:
             dt = min(max(float(getattr(g, "dt", 1 / 30.0) or 1 / 30.0), 1e-3), 1 / 20.0)
             previo, nuevo = self._pi_est[0], self._pi_est[1]
@@ -311,7 +338,9 @@ class ParticulasImagenMixin:
             if nombre in pr:
                 pr[nombre].value = i
         u = dict(comunes, uMVP=None, uTamPunto=tam_punto, uAlto=float(h), uDist=dist,
-                 uObturador=float(self.p("obturador")), uEnergia=energia, uSolido=0.0 if aditivo else 1.0)
+                 uObturador=float(self.p("obturador")), uEnergia=energia, uSolido=0.0 if aditivo else 1.0,
+                 uColorModo=["video", "blanco", "profundidad", "tinte"].index(self.p("color")),
+                 uTinte=tuple(self.p("tinte"))[:3], uCorte=float(self.p("corte")))
         for k, v in u.items():
             if k in pr and v is not None:
                 pr[k].value = v
