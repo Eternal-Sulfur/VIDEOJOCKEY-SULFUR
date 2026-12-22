@@ -369,6 +369,12 @@ class Pixelado(ShaderTOP):
   Normals, shadow and drawing read `_vista` (the advected state in Fluid mode, `_sup` otherwise).
   Kick / Swirl Kick (Fluid): accelerations added to the velocity (outward / around the vertical), x Radius x dt,
   scaled by the opening: drive them with the beat and hits become gusts the inertia absorbs (never a jump).
+  Rotation / Axis Wander / Vortex (Fluid): the home is rotated by an accumulated orientation (`_girar`: CPU,
+  Rodrigues step per frame around an axis that wanders by noise, re-orthonormalized by SVD) and twisted around
+  that axis, more inside than outside (Vortex radians); the advected smoke follows with inertia, so it tumbles
+  and trails. Motion Blur (shutter): the solid pass draws GL_LINES, 2 vertices per particle, the tail at
+  pos - velocity x shutter / 30 (velocity read bilinearly from the fluid state); the veil stays points.
+  The reference for turning + streaks: zoon_works' "While testing new motion blur".
   Fluff / Fluff Size: the last Fluff x n particles (index >= uNSolido) are a veil around the sheets (gaussian
   depth, fainter further out), drawn in a second pass as soft additive gaussian blobs 3x bigger, depth-tested
   without writing depth (ctx.fbo.depth_mask is restored after).

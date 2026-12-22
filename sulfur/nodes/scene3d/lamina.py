@@ -24,7 +24,7 @@ import math
 import moderngl
 import numpy as np
 
-from ...engine.core import GEO, Node, P, register
+from ...engine.core import GEO, Node, P, _ruido1d, register
 from ...engine.gpu import VERT_QUAD, mat_bytes
 from .particulas_gpu import WOMBAT
 
@@ -91,7 +91,9 @@ void main(){
 FLUIDO_FS = """#version 330
 in vec3 vUV;
 uniform sampler2D uPosF, uVelF, uCasa;
-uniform float uDt, uFlujo, uFlujoEsc, uFlujoT, uInercia, uRegreso, uRadio, uReset, uEmpuje, uEmpujeGiro;
+uniform float uDt, uFlujo, uFlujoEsc, uFlujoT, uInercia, uRegreso, uRadio, uReset, uEmpuje, uEmpujeGiro, uVortice;
+uniform mat3 uRot;
+uniform vec3 uEje;
 layout(location = 0) out vec4 oP;
 layout(location = 1) out vec4 oV;
 """ + WOMBAT + """
@@ -103,6 +105,18 @@ vec3 curl(vec3 q, float s){                    // divergence-free: the cross of 
 void main(){
  ivec2 px = ivec2(gl_FragCoord.xy);
  vec4 H = texelFetch(uCasa, px, 0);            // where the classic (noise) surface would be now
+ // the whole shape tumbles (an accumulated rotation whose axis wanders) and the inside turns more than the
+ // outside around that axis (a vortex): the smoke follows with inertia, so the outer parts trail and smear
+ H.xyz = uRot*H.xyz;
+ if(uVortice != 0.0){
+   vec3 ax = uEje;
+   float al = dot(H.xyz, ax);
+   vec3 rv = H.xyz - ax*al;
+   float r = length(rv)/max(uRadio, 1e-3);
+   float a = uVortice*(1.0 - smoothstep(0.0, 1.2, r));
+   vec3 b = cross(ax, rv);
+   H.xyz = ax*al + rv*cos(a) + b*sin(a);
+ }
  if(uReset > 0.5){ oP = H; oV = vec4(0.0); return; }
  vec3 p = texelFetch(uPosF, px, 0).xyz, v = texelFetch(uVelF, px, 0).xyz;
  vec3 q = p*uFlujoEsc/max(uRadio, 1e-3) + vec3(0.0, uFlujoT, uFlujoT*0.6);
@@ -179,7 +193,9 @@ in vec4 vPeso; out vec4 fragColor;
 void main(){ fragColor = vPeso; }"""
 
 DIBUJO_VS = """#version 330
-uniform sampler2D uSup, uNrm;
+uniform sampler2D uSup, uNrm, uVelF;
+uniform int uLineas;
+uniform float uObturador;
 uniform mat4 uV, uP;
 uniform int uCapas;
 uniform float uG, uEspesor, uTam, uAltoPx, uT, uSem;
@@ -204,7 +220,9 @@ vec3 tono(vec3 c){                       // ACES on the brightest channel: keeps
  return m > 1e-5 ? c*(acesS(m)/m) : c;
 }
 void main(){
- uint i = uint(gl_VertexID);
+ int vid = uLineas == 1 ? gl_VertexID/2 : gl_VertexID;    // streaks: 2 vertices per particle
+ int extremo = uLineas == 1 ? gl_VertexID - vid*2 : 0;
+ uint i = uint(vid);
  int k = int(i % uint(uCapas));
  // a uniform random direction on the sphere (a plain random uv would crowd some areas of the atlas)
  float zz = rnd(i, 1u)*2.0 - 1.0, ang = rnd(i, 2u)*6.2831853;
@@ -224,7 +242,7 @@ void main(){
  // fainter the further they are; they are drawn in a second, additive pass as soft blobs (volumetric haze)
  float fluff = 0.0;
  vOp = 1.0;
- if(gl_VertexID >= uNSolido){
+ if(vid >= uNSolido){
    fluff = 1.0;
    float g = (rnd(i, 21u) + rnd(i, 22u) + rnd(i, 23u) + rnd(i, 24u) - 2.0)*1.7;
    vec3 rd = normalize(vec3(rnd(i, 25u), rnd(i, 26u), rnd(i, 27u)) - 0.5 + 1e-4);
@@ -232,6 +250,8 @@ void main(){
    vOp = exp(-g*g*0.9);
  }
  vSem = fluff > 0.5 ? -1.0 : 1.0;
+ if(extremo == 1)                                   // the tail of the streak: where it was a moment ago
+   pos -= texture(uVelF, at).xyz*uObturador/30.0;
  if(uTemblor > 0.0)                                  // vibration: a new tiny random offset every frame
    pos += (vec3(rnd(i, 80u + uint(uCuadro)*3u), rnd(i, 81u + uint(uCuadro)*3u), rnd(i, 82u + uint(uCuadro)*3u)) - 0.5)
           *uTemblor*uRadio*0.04*(0.3 + 0.7*rnd(i, 79u));
@@ -241,7 +261,7 @@ void main(){
  float px = max(1.0, diam);
  vA = uAditiva > 0.5 ? min(1.0, diam*diam) : 1.0;
  if(fluff > 0.5) vA = vOp*0.22*min(1.0, diam*diam);         // the veil adds up softly
- gl_PointSize = px; vPx = px;
+ gl_PointSize = px; vPx = uLineas == 1 ? 1.0 : px;
  gl_Position = uP*vp;
  // ---- lighting
  vec3 V = normalize(uOjo - pos);
@@ -363,6 +383,14 @@ class LaminaParticulas(Node):
           help="How long the smoke takes to change direction (higher = heavier, smoother)."),
         P("regreso", "float", 1.5, "Hold Shape", 0, 10, page="Motion", enable_if=("modo_mov", ["fluido"]),
           help="How strongly the smoke is pulled back to the sphere (lower = it drifts further)."),
+        P("rotacion", "float", 0.0, "Rotation", -3, 3, page="Motion", enable_if=("modo_mov", ["fluido"]),
+          help="Turns per second of the whole smoke (it tumbles; the smoke trails behind with its inertia)."),
+        P("eje_vaga", "float", 0.6, "Axis Wander", 0, 1, page="Motion", enable_if=("modo_mov", ["fluido"]),
+          help="0 = it turns around the vertical; 1 = the axis drifts freely, so it tumbles in every direction."),
+        P("vortice", "float", 0.0, "Vortex", -12, 12, page="Motion", enable_if=("modo_mov", ["fluido"]),
+          help="The inside turns more than the outside around the rotation axis (radians): a whirl."),
+        P("obturador", "float", 0.0, "Motion Blur", 0, 3, page="Motion", enable_if=("modo_mov", ["fluido"]),
+          help="Each particle is drawn as a streak along its motion (shutter length; 1 = one frame at 30 fps)."),
         P("empuje", "float", 0.0, "Kick", -30, 60, page="Motion", enable_if=("modo_mov", ["fluido"]),
           help="Pushes the smoke outward (negative = inward); it pushes the velocity, so drive it with the beat "
                "(e.g. 20*op('audio1')['beat']) for punches that stay fluid."),
@@ -421,6 +449,8 @@ class LaminaParticulas(Node):
         self._fl_cur = 0
         self._fl_reset = True
         self._dt_fl = 0.0
+        self._rot = np.eye(3)         # accumulated tumble of the fluid shape
+        self._eje = np.array([0.0, 1.0, 0.0])
         self._fases, self._t_previo = {}, None
         self._disparo_previo = 0.0   # Speed and Spin are integrated so moving them live never jumps
         self.mesh, self.mesh_version = None, 0     # it has no triangle mesh (the Particles node checks this)
@@ -553,6 +583,28 @@ class LaminaParticulas(Node):
         gpu.quad(self._p_nrm).render(moderngl.TRIANGLE_STRIP)
         self._sombra(G, K)
 
+    def _girar(self, dt):
+        """Tumble: rotate the accumulated orientation around an axis that wanders slowly (turns/s = Rotation)."""
+        if self._fl_reset:
+            self._rot = np.eye(3)
+        t = float(self.graph.t) * 0.11
+        sem = int(self.p("semilla"))
+        ax = np.array([_ruido1d(t, 301 + sem), 1.2 + _ruido1d(t * 0.7, 302 + sem), _ruido1d(t * 0.9, 303 + sem)])
+        ax /= max(np.linalg.norm(ax), 1e-6)
+        mezcla = float(self.p("eje_vaga"))       # 0 = always around the vertical, 1 = the axis wanders freely
+        ax = np.array([0.0, 1.0, 0.0]) * (1 - mezcla) + ax * mezcla
+        ax /= max(np.linalg.norm(ax), 1e-6)
+        self._eje = ax
+        ang = 2 * math.pi * float(self.p("rotacion")) * dt
+        if ang != 0.0:
+            x, y, z = ax
+            c, s_ = math.cos(ang), math.sin(ang)
+            K = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+            R = np.eye(3) + s_ * K + (1 - c) * (K @ K)
+            self._rot = R @ self._rot
+            u, _, vt = np.linalg.svd(self._rot)      # keep it a pure rotation over time
+            self._rot = u @ vt
+
     def _fluir(self):
         """Advect the sheet's points through the flow (ping-pong): the particles then read this surface."""
         ctx = self._gpu().ctx
@@ -563,6 +615,7 @@ class LaminaParticulas(Node):
         if self._dt_fl <= 0.0 and not self._fl_reset:
             self._vista = pos[a]                 # paused: keep the current state
             return
+        self._girar(min(self._dt_fl, 1.0 / 20.0))
         pos[a].use(1)
         vel[a].use(2)
         self._sup.use(3)
@@ -573,7 +626,9 @@ class LaminaParticulas(Node):
             "uFlujoT": float(self._fases["flujo_vel"]), "uInercia": float(self.p("inercia")),
             "uRegreso": float(self.p("regreso")), "uRadio": float(self.p("radio")),
             "uReset": 1.0 if self._fl_reset else 0.0,
-            "uEmpuje": float(self.p("empuje")) * abierto, "uEmpujeGiro": float(self.p("empuje_giro")) * abierto})
+            "uEmpuje": float(self.p("empuje")) * abierto, "uEmpujeGiro": float(self.p("empuje_giro")) * abierto,
+            "uVortice": float(self.p("vortice")) * abierto, "uEje": tuple(float(x) for x in self._eje),
+            "uRot": tuple(float(x) for x in self._rot.T.ravel())})
         fbos[b].use()
         self._gpu().quad(self._p_fl).render(moderngl.TRIANGLE_STRIP)
         self._fl_cur = b
@@ -660,7 +715,16 @@ class LaminaParticulas(Node):
         n_sol = n - n_velo
         if "uNSolido" in pr:
             pr["uNSolido"].value = n_sol
-        self._vao.render(moderngl.POINTS, vertices=n_sol)
+        obt = float(self.p("obturador"))
+        lineas = obt > 0.0 and self.p("modo_mov") == "fluido" and self._fl is not None
+        if lineas:                           # motion blur: each particle is a streak back along its velocity
+            self._fl[1][self._fl_cur].use(3)
+            self._poner(pr, {"uVelF": 3, "uLineas": 1, "uObturador": obt})
+            self._vao.render(moderngl.LINES, vertices=2 * n_sol)
+            self._poner(pr, {"uLineas": 0})
+        else:
+            self._poner(pr, {"uLineas": 0})
+            self._vao.render(moderngl.POINTS, vertices=n_sol)
         if n_velo > 0:                       # the veil: additive soft blobs, tested against depth but not writing it
             fbo = ctx.fbo
             mascara = fbo.depth_mask

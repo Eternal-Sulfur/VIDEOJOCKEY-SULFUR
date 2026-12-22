@@ -58,9 +58,14 @@ def crear(gpu=None, **extra):
         "flujo_vel": f"0.06 + 0.3*{S}[0]",
         # every hit is a gust: it pushes the smoke out and twists it (velocity, so it stays fluid); louder hits
         # push harder. In the soft parts the sphere shrinks and calms, on the drop it swells
-        "empuje": f"22.0*{A}['beat']*(0.25 + {A}['level'])",
-        "empuje_giro": f"8.0*{A}['beat']*{A}['bass']",
+        "empuje": f"10.0*{A}['beat']*(0.25 + {A}['level'])",
+        "empuje_giro": f"14.0*{A}['beat']*{A}['bass']",
         "radio": f"2.0*(0.78 + 0.24*{S}[0])",
+        # and it TURNS: the whole smoke tumbles faster the louder it is (the axis wanders), the inside whirls
+        # more than the outside with the bass, and every hit flicks it around; streaks show the speed
+        "rotacion": f"0.05 + 0.7*{S}[0]",
+        "vortice": f"3.5*{S}[1]",
+        "obturador": "0.8",
         "velocidad": f"0.03 + 0.1*{S}[0]",
         "giro": f"0.015 + 0.06*{S}[1] + 0.35*{L}[0]",
         # it twists on itself and swells outward with the (smoothed) bass; T = full tornado, E = explode
@@ -76,7 +81,7 @@ def crear(gpu=None, **extra):
         # (G = flare); mids light the smoke, treble adds sparkle. The fire still ignites with the opening (R)
         "fuego": f"0.25 + 4.0*{S}[0]**2 + 1.0*{A}['level'] + 2.0*{A}['beat']*{A}['level'] + 4.0*{L}[2]",
         "blanco": f"0.5*{A}['beat']*{A}['level']",
-        "luz_int": f"1.2 + 0.6*{S}[2]",
+        "luz_int": f"1.0 + 0.5*{S}[2]",
         "exposicion": f"0.95 + 0.3*{S}[3]",
         "disparo": "key('r')",
     }
