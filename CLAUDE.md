@@ -152,7 +152,14 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   (the beams travel across the picture, integrated; Lines + 1 beams are drawn so one enters as another leaves, and
   each beam keeps its own id for noise/ripple) and Bend (the shape, blurred by Smooth (default 10) together with the
   person mask, pushes each beam sideways in beam spacings, so traveling beams wrap the subject and bunch along its
-  silhouette). The modulator keeps brightness nearly sharp (beam light) and the shape soft (beam path). Use Background = Keep for
+  silhouette). The modulator keeps brightness nearly sharp (beam light) and the shape soft (beam path). The owner's motion reference
+  (decayingsun's post DbTgH25ospi, a 6 s 1080x1920 clip, frames read in the built-in browser by seeking the <video>
+  and drawing it to a canvas contact sheet): sparse glowing vertical lines run through the dark and are drawn INTO
+  the figure, bunching into a dense drawing of it, with RGB-dithered dots. So: Pull (default 10) bends each beam
+  along the slope of the soft shape taken at two wide scales (modulator mipmaps 3 and 5), so lines lean in from far
+  away and converge on the silhouette from both sides; Backdrop (default 0.6) keeps beams lit in the dark; Dither
+  breaks beams into 3 px dots with per-dot RGB tints (PCG hash in the fragment shader); tint default electric blue;
+  Lines 80, Flow 0.4, Smooth 24. Use Background = Keep for
   visuals without a person (Hide with nobody in frame is black).
   Second effect: **Portal** (`fx.portal`), the owner's M4GICO rig (thunder video -> soft inverted Threshold ->
   luminance-difference Composite -> Displace of a Feedback with offset (0,1) and Extend stretch -> inverted

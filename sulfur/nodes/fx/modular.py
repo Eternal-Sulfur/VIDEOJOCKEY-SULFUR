@@ -70,11 +70,15 @@ uniform sampler2D uMod, uImg;
 uniform vec2 uRes;
 uniform mat4 uMVP;
 uniform int uVertical, uSeg, uFilas, uColor, uProf;
-uniform float uDesp, uFM, uFMRate, uFMProf, uFase, uCorr, uT, uMedio, uCorte, uInt, uSuelo, uAuto, uFlujo, uDoblar;
+uniform float uDesp, uFM, uFMRate, uFMProf, uFase, uCorr, uT, uMedio, uCorte, uInt, uSuelo, uAuto, uFlujo, uDoblar,
+  uAtrae, uFondoL;
 uniform vec3 uTinte;
 out float vLado;
 out float vMedio;
 out vec3 vCol;
+out float vLargo;
+flat out float vId;
+float gId;
 
 float media_sujeto(){                                // mean brightness of what is lit (top mipmap)
  vec4 c = textureLod(uMod, vec2(0.5), 20.0);
@@ -102,9 +106,17 @@ vec3 punto(float fila, float t, out float m, out vec2 uv){
  float fm = sin(6.2831853*(a/lam) + forma*uFMProf*6.2831853 - uFase)*(0.25 + 0.75*smoothstep(0.0, 0.7, m));
  fm += sin(6.2831853*(a/(lam*0.23)) - uFase*1.7 + id*2.1)*0.12*smoothstep(0.1, 0.8, m);   // fine ripple
  float n = (h21(vec2(floor(a*3.0), id + floor(uT*24.0)*131.0)) - 0.5)*0.6 + sin(a*0.3 + id*1.7 + uT*9.0)*0.4;
- // Bend: the shape pushes the beam sideways (in beam spacings), so traveling beams wrap around the subject;
- // plus the FM zig-zag and the current
- float lado = (forma*uDoblar + fm*uFM + n*uCorr*0.35)*paso;
+ // Pull: beams are drawn towards the subject from both sides (along the slope of its soft shape), so the
+ // background lines curve in around it and bunch along its silhouette
+ vec2 eje = uVertical == 1 ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+ // the slope is taken at two wide scales (the modulator's mipmaps), so lines far from the subject already lean in
+ vec2 e1 = eje*8.0/vec2(textureSize(uMod, 0)), e2 = eje*24.0/vec2(textureSize(uMod, 0));
+ float p1 = (textureLod(uMod, uv + e1, 3.0).a - textureLod(uMod, uv - e1, 3.0).a)/(2.0*dot(e1, eje));
+ float p2 = (textureLod(uMod, uv + e2, 5.0).a - textureLod(uMod, uv - e2, 5.0).a)/(2.0*dot(e2, eje));
+ float pend = (0.6*p1 + 0.4*p2)/float(uFilas);
+ // Bend: the shape pushes the beam sideways (in beam spacings); plus the FM zig-zag and the current
+ float lado = (pend*uAtrae*6.0 + forma*uDoblar + fm*uFM + n*uCorr*0.35)*paso;
+ gId = id;
  vec2 xy = (uv - 0.5)*vec2(2.0*asp, 2.0);
  if(uVertical == 1) xy.x += lado; else xy.y += lado;
  return vec3(xy, forma*uDesp*0.25);
@@ -142,7 +154,11 @@ void main(){
    vec3 img = textureLod(uImg, uv, 0.0).rgb;
    c = img/max(max(img.r, max(img.g, img.b)), 0.1);
  }
+ // Backdrop: the beams keep running dimly through the dark, so they visibly come in and take the shape
+ e = max(e, uFondoL*1.2);
  vCol = c*e*step(0.0, cp.w);
+ vLargo = t*(uVertical == 1 ? uRes.y : uRes.x);
+ vId = gId;
  gl_Position = vec4((s2/uRes*2.0 - 1.0)*cp.w, cp.z, cp.w);
 }"""
 
@@ -150,12 +166,29 @@ HAZ_FS = """#version 330
 in float vLado;
 in float vMedio;
 in vec3 vCol;
+in float vLargo;
+flat in float vId;
+uniform float uPuntos, uT;
 out vec4 fragColor;
+uint _pcg(uint v){ uint s = v*747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s)*277803737u;
+                   return (w >> 22u) ^ w; }
+float hh(vec2 p){ uvec2 q = floatBitsToUint(p); return float(_pcg(q.x ^ _pcg(q.y + 0x9E3779B9u)))/4294967295.0; }
 void main(){
  float s = max(vMedio, 0.55);                        // thinner than a pixel: keep the width, lower the energy
  float k = vLado/s;
  float a = exp(-k*k*1.8)*min(1.0, vMedio/0.55);
- fragColor = vec4(vCol*a, a);
+ vec3 c = vCol;
+ if(uPuntos > 0.0){
+   // Dither: the beam breaks into dots (a sample every 3 px), each one a little off in color, like a
+   // digitized analog signal; they shimmer frame to frame
+   float celda = floor(vLargo/3.0);
+   float d = abs(fract(vLargo/3.0) - 0.5);
+   a *= mix(1.0, smoothstep(0.5, 0.15, d)*1.6, uPuntos);
+   float r = hh(vec2(celda, vId + floor(uT*20.0)*7.0));
+   vec3 tono = r < 0.33 ? vec3(1.3, 0.5, 0.6) : (r < 0.66 ? vec3(0.5, 1.3, 0.7) : vec3(0.6, 0.6, 1.4));
+   c *= mix(vec3(1.0), tono, uPuntos*0.7);
+ }
+ fragColor = vec4(c*a, a);
 }"""
 
 ESTELA_SRC = """uniform float uEstela; out vec4 fragColor;
@@ -225,10 +258,10 @@ class Modular(FXBase):
             "beams, Direction = vertical or horizontal beams, Speed = how fast the zig-zags flow (Sync = BPM), "
             "Current = electric jitter, Beam = width in pixels, Smooth = soft or detailed bends, Glow = bloom, "
             "Aberration = RGB split, Trails = feedback, Background = Hide keeps only the person (neural mask).")
-    KNOBS = ["lineas", "flujo", "doblar", "desplazar", "girar", "inclinar", "orbita", "balanceo", "zoom", "relleno", "fm", "fm_rate", "fm_prof", "velocidad", "corriente", "grosor", "corte",
+    KNOBS = ["lineas", "flujo", "atraer", "fondo_lineas", "puntos", "doblar", "desplazar", "girar", "inclinar", "orbita", "balanceo", "zoom", "relleno", "fm", "fm_rate", "fm_prof", "velocidad", "corriente", "grosor", "corte",
              "intensidad", "suave", "brillo", "aberracion", "estela", "grano", "raster", "imagen", "pulso", "mezcla"]
     PARAMS = [
-        P("lineas", "int", 120, "Lines", 20, 600, help="How many beams across the picture."),
+        P("lineas", "int", 80, "Lines", 20, 600, help="How many beams across the picture."),
         P("orientacion", "menu", "vertical", "Direction", options=["vertical", "horizontal"],
           option_labels=["Vertical", "Horizontal"],
           help="Vertical beams bend left and right; horizontal beams bend up and down (the classic Rutt/Etra)."),
@@ -239,10 +272,18 @@ class Modular(FXBase):
                "how bright each beam is."),
         P("relleno", "float", 0.3, "Fill", 0, 1,
           help="With Depth or Background = Hide: dark parts of the subject (black hair, shadows) still get beams."),
-        P("flujo", "float", 1.5, "Flow", -20, 20,
+        P("flujo", "float", 0.4, "Flow", -20, 20,
           help="The beams travel across the picture (beam spacings per second, or per beat with Sync = BPM): "
                "they come in and wrap around the subject as they pass."),
-        P("doblar", "float", 5.0, "Bend", -20, 20,
+        P("atraer", "float", 10.0, "Pull", -20, 20,
+          help="Beams are drawn towards the subject from both sides: the lines curve in around it and bunch "
+               "along its silhouette (negative pushes them away)."),
+        P("fondo_lineas", "float", 0.6, "Backdrop", 0, 1,
+          help="Brightness of the beams where there is no subject, so the lines run through the dark and visibly "
+               "come in to take the shape (0 = only the subject)."),
+        P("puntos", "float", 0.25, "Dither", 0, 1,
+          help="Beams break into dots, each a little off in color (a digitized analog signal)."),
+        P("doblar", "float", 1.0, "Bend", -20, 20,
           help="How far the subject's shape pushes the beams sideways (beam spacings): the beams hug its form "
                "and bunch along its silhouette."),
         P("desplazar", "float", 0.0, "Extrude", -6, 6,
@@ -266,10 +307,10 @@ class Modular(FXBase):
         P("intensidad", "float", 4.0, "Intensity", 0, 8, help="Brightness of the beams (bright ones burn white)."),
         P("auto", "bool", True, "Auto Level",
           help="Scales the picture's brightness so the subject's mean is mid-gray: dark cameras still bend fully."),
-        P("suave", "float", 10.0, "Smooth", 0, 40, help="Blur of the picture that bends the beams: high = smooth."),
+        P("suave", "float", 24.0, "Smooth", 0, 40, help="Blur of the picture that bends the beams: high = smooth."),
         P("color", "menu", "tinte", "Color", options=["tinte", "imagen"], option_labels=["Tint", "Image"],
           help="Tint = one phosphor color with a white core. Image = each beam takes the picture's color."),
-        P("tinte", "rgb", [0.62, 0.34, 1.0], "Tint Color", enable_if=("color", ["tinte"])),
+        P("tinte", "rgb", [0.3, 0.62, 1.0], "Tint Color", enable_if=("color", ["tinte"])),
         P("fondo", "menu", "ocultar", "Background", options=["mantener", "ocultar"],
           option_labels=["Keep", "Hide (person)"],
           help="Hide (default): only the person makes beams (neural person mask, like the Webcam's Remove "
@@ -394,7 +435,8 @@ class Modular(FXBase):
         mod.use(location=0)
         src.use(location=1)
         u = {"uMod": 0, "uImg": 1, "uRes": (float(w), float(h)), "uVertical": 1 if vertical else 0,
-             "uSeg": seg, "uFilas": filas, "uFlujo": self._flujo(), "uDoblar": float(self.p("doblar")), "uColor": 1 if self.p("color") == "imagen" else 0,
+             "uSeg": seg, "uFilas": filas, "uFlujo": self._flujo(), "uDoblar": float(self.p("doblar")),
+             "uAtrae": float(self.p("atraer")), "uFondoL": float(self.p("fondo_lineas")), "uPuntos": float(self.p("puntos")), "uColor": 1 if self.p("color") == "imagen" else 0,
              "uDesp": desp, "uFM": float(self.p("fm")), "uFMRate": float(self.p("fm_rate")),
              "uFMProf": float(self.p("fm_prof")), "uFase": self._avanzar(), "uCorr": float(self.p("corriente")),
              "uT": float(g.t), "uMedio": float(self.p("grosor")), "uCorte": float(self.p("corte")),
