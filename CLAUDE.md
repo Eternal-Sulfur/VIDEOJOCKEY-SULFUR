@@ -135,21 +135,21 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   Input menu or with node right-click > "Send to Master FX" (that node shows a yellow "FX" tag). Everything
   that reads that node (Out, projector, Export, Movie File Out, the viewer and thumbnails) gets the processed
   image. First effect: **Modular FM** (`fx.modular`, replaced Glitchcore, which was deleted at the owner's request; an
-  old project's glitchcore device is skipped on load): scan-processor beams (Rutt/Etra + video FM) like an analog
-  modular video synth, after the owner's references (Decaying Sun's TouchDesigner "Frequency Modulation" pieces: thin
-  glowing violet beams bent by a face, white-hot where they bunch). Drawn as real geometry like the GPU Rutt/Etra
-  emulations (vade's v002, "livecoding scanlines on the GPU"): every beam is a strip of quads from gl_VertexID (a
-  sample every 2 px, no vertex buffers), widened along its normal with a gaussian profile, added in a float buffer.
-  Each sample: Displace (brightness bends the beam sideways, in beam spacings), FM (a zig-zag oscillator whose phase
-  the brightness pushes; Speed integrated, Sync = BPM), Current (jitter); brightness ~ m^1.4 with Black Cut, Auto
-  Level (the subject's mean brightness from the modulator's top mipmap -> mid-gray), and beam energy divided by its
-  stretch (a CRT beam sweeping a longer path leaves less light: no bright spikes on silhouettes). Modulator = blurred
-  luma at half res (Smooth), times the neural person mask with Background = Hide (`Recortador`); Shape From = Depth
-  bends the beams by the neural depth instead (`Profundidad.mapa`, on the person's box with Hide), as 0.3 x nearness +
-  3.5 x (nearness - its 28-texel blur) so the face's own relief shows; Fill lights the dark parts of the subject
-  (black hair) dimly so the whole shape is drawn. For a person: Depth + Hide is the owner's reference look. Then Trails (max
-  feedback), bloom half -> quarter -> eighth (Glow), hue-preserving tone map that rolls bright beams into white,
-  Aberration along the bending axis, Raster, Grain. Direction = vertical (refs) or horizontal (classic Rutt/Etra).
+  old project's glitchcore device is skipped on load): a 3D Rutt/Etra scan processor + video FM, after the owner's
+  references (Decaying Sun's TouchDesigner "Frequency Modulation" pieces: thin glowing violet beams over a face seen
+  as a relief). Built like vade's v002 Rutt/Etra and its three.js port (readymade-ui/rutt-etra, read on GitHub): a
+  grid of scan lines lifted in Z by brightness ("extrude"), seen in perspective and rotated, drawn additively,
+  plus bloom. Here every beam is a strip of quads from gl_VertexID (a sample every 2 px, no vertex buffers): each
+  sample is lifted in Z by the shape (Shape From = Depth, default: neural nearness + 1.5 x its relief against a
+  28-texel blur, on the person's box with Background = Hide, default; or Brightness) x Extrude, gets the FM zig-zag
+  (phase pushed by the shape; Speed integrated, Sync = BPM) and Current sideways in the picture's plane, is
+  projected with the camera (Turn / Tilt / Orbit integrated / Sway / Zoom; zoom 1 fills the frame like Particle
+  Image), and widened on screen along its normal with a gaussian profile, added in a float buffer. Brightness ~
+  m^1.4 with Black Cut, Auto Level (subject's mean from the modulator's top mipmap), Fill (dark parts of the person
+  still get dim beams), energy / screen stretch (min 0.35). Then Trails (max feedback), bloom half -> quarter ->
+  eighth (Glow), hue-preserving tone map rolling bright beams into white, Aberration, Raster, Grain. Vertical lines
+  + Turn = the refs' faces; horizontal lines + Tilt = the classic Rutt/Etra mountains. Use Background = Keep for
+  visuals without a person (Hide with nobody in frame is black).
   Second effect: **Portal** (`fx.portal`), the owner's M4GICO rig (thunder video -> soft inverted Threshold ->
   luminance-difference Composite -> Displace of a Feedback with offset (0,1) and Extend stretch -> inverted
   Level 0.921 -> Difference with a soft Threshold; Lookup + gamma 0.8; all 8-bit) in two passes with its
