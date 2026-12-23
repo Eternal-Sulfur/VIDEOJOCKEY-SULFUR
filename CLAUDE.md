@@ -134,9 +134,15 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   It is inserted right after one node: screen 1's Out by default, or any Null/Out/TOP chosen in the bar's
   Input menu or with node right-click > "Send to Master FX" (that node shows a yellow "FX" tag). Everything
   that reads that node (Out, projector, Export, Movie File Out, the viewer and thumbnails) gets the processed
-  image. First effect: **Glitchcore** (`fx.glitchcore`), made only from the image's own colors (the owner
-  asked for no palette on top, no rainbow, no blocks): Crush + per-channel Levels, Color, vertical Melt
-  drips, Data Lines, Edge Split (RGB fringes), Slices, Scatter; Rate in Hz or synced to BPM.
+  image. First effect: **Modular FM** (`fx.modular`, replaced Glitchcore, which was deleted at the owner's request; an
+  old project's glitchcore device is skipped on load): video frequency modulation like an analog modular video synth,
+  after Decaying Sun's TouchDesigner "Frequency Modulation" component (the owner's reference, instagram.com/decayingsun):
+  a carrier of thin scan lines whose phase = scan coordinate x Lines + modulator (blurred luma, half res, Smooth) x
+  Depth - flow; Unipolar/Bipolar driver; Angle / Radial scan; antialiased constant-width lines (fwidth); where lines
+  get closer than ~2 px they become their average light and the edges burn (Edge Glow): bright "electric" contours
+  that outline everything; Current = noise in the phase (lines crawl); Shade = brighter = thicker lines; Image /
+  Tint color with a white-hot core; Trails = max-feedback ping-pong; Analog = row slip + RGB split; Beat Pulse; Glow =
+  quarter-res bloom (default 0). The flow phase is integrated (Speed changes never jump; Sync = BPM uses beats).
   Second effect: **Portal** (`fx.portal`), the owner's M4GICO rig (thunder video -> soft inverted Threshold ->
   luminance-difference Composite -> Displace of a Feedback with offset (0,1) and Extend stretch -> inverted
   Level 0.921 -> Difference with a soft Threshold; Lookup + gamma 0.8; all 8-bit) in two passes with its
