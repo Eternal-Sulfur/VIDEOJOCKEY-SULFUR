@@ -144,7 +144,10 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   the brightness pushes; Speed integrated, Sync = BPM), Current (jitter); brightness ~ m^1.4 with Black Cut, Auto
   Level (the subject's mean brightness from the modulator's top mipmap -> mid-gray), and beam energy divided by its
   stretch (a CRT beam sweeping a longer path leaves less light: no bright spikes on silhouettes). Modulator = blurred
-  luma at half res (Smooth), times the neural person mask with Background = Hide (`Recortador`). Then Trails (max
+  luma at half res (Smooth), times the neural person mask with Background = Hide (`Recortador`); Shape From = Depth
+  bends the beams by the neural depth instead (`Profundidad.mapa`, on the person's box with Hide), as 0.3 x nearness +
+  3.5 x (nearness - its 28-texel blur) so the face's own relief shows; Fill lights the dark parts of the subject
+  (black hair) dimly so the whole shape is drawn. For a person: Depth + Hide is the owner's reference look. Then Trails (max
   feedback), bloom half -> quarter -> eighth (Glow), hue-preserving tone map that rolls bright beams into white,
   Aberration along the bending axis, Raster, Grain. Direction = vertical (refs) or horizontal (classic Rutt/Etra).
   Second effect: **Portal** (`fx.portal`), the owner's M4GICO rig (thunder video -> soft inverted Threshold ->

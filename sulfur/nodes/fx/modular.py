@@ -23,7 +23,7 @@ from ...engine.core import P, register
 from ...engine.neuronal import GLSL_COMUN
 from ._base import FXBase
 
-MOD_SRC = """uniform float uSuave; uniform int uMasc; out vec4 fragColor;
+MOD_SRC = """uniform float uSuave, uRelleno; uniform int uMasc, uProf; out vec4 fragColor;
 void main(){
  vec2 px = 1.0/uTDOutputInfo.res.zw;
  float acc = 0.0, wsum = 0.0;
@@ -36,9 +36,30 @@ void main(){
    acc += sf_luma(clamp(rgb, 0.0, 2.0))*w; wsum += w;
  }
  float m = acc/wsum;
- if(uMasc == 1) m *= texture(sTD2DInputs[1], vUV.st).r;    // Background = Hide: only the person
+ float forma = m;                                    // what bends the beams: brightness, or depth
+ float sujeto = 1.0;                                 // where the subject is (for Fill)
+ if(uProf == 1){
+   float n = texture(sTD2DInputs[2], vUV.st).r;      // nearness from the depth model
+   // the subject's own relief (nose, cheeks, chin) matters, not how far it stands: nearness minus its wide
+   // blur, amplified, plus a little of the nearness itself
+   float nb = 0.0, wb = 0.0;
+   for(int i = 0; i < 16; i++){
+     float r = sqrt((float(i) + 0.5)/16.0)*28.0;
+     float a = float(i)*2.39996 + 0.7;
+     nb += texture(sTD2DInputs[2], vUV.st + vec2(cos(a), sin(a))*r*px).r; wb += 1.0;
+   }
+   nb /= wb;
+   forma = clamp(0.3*n + (n - nb)*3.5, -1.0, 1.6);
+   sujeto = smoothstep(0.15, 0.45, n);
+ }
+ if(uMasc == 1){                                     // Background = Hide: only the person
+   float k = texture(sTD2DInputs[1], vUV.st).r;
+   m *= k; forma *= k; sujeto = k;
+ }
+ // Fill: dark parts of the subject (black hair, shadows) still get dim beams, so the whole shape is drawn
+ if(uMasc == 1 || uProf == 1) m = max(m, uRelleno*sujeto);
  float hay = step(0.03, m);
- fragColor = vec4(m, hay, m*hay, 1.0);               // g, b: the subject's mean brightness, via the mipmaps
+ fragColor = vec4(m, hay, m*hay, forma);             // g, b: the subject's mean brightness (mipmaps); a: shape
 }"""
 
 HAZ_VS = "#version 330\n" + GLSL_COMUN + """
@@ -56,10 +77,15 @@ float media_sujeto(){                                // mean brightness of what 
  vec4 c = textureLod(uMod, vec2(0.5), 20.0);
  return c.g > 1e-4 ? c.b/c.g : 0.5;
 }
+uniform int uProf;
 float brillo_px(vec2 px){
  float m = textureLod(uMod, px/uRes, 0.0).r;
  // Auto Level: a dark camera image still gives full bends and bright beams
  return mix(m, clamp(m*0.6/max(media_sujeto(), 0.05), 0.0, 1.6), uAuto);
+}
+float forma_px(vec2 px, float m){
+ float f = textureLod(uMod, px/uRes, 0.0).a;
+ return uProf == 1 ? f : m;                          // brightness shape follows Auto Level too
 }
 
 // a point of beam `fila` at `t` (0..1 along it), in pixels
@@ -71,10 +97,12 @@ vec2 punto(float fila, float t, out float m){
  float b = (fila + 0.5)*paso;
  vec2 base = uVertical == 1 ? vec2(b, a) : vec2(a, b);
  m = brillo_px(base);
- float d = uDesp*paso*m;                             // Rutt/Etra: brightness bends the beam sideways
+ float f = forma_px(base, m);
+ float d = uDesp*paso*f;                             // Rutt/Etra: brightness (or depth) bends the beam sideways
  float lam = max(paso*1.25/max(uFMRate, 0.05), 2.5); // the oscillator's wavelength along the beam
- float fm = sin(6.2831853*(a/lam) + m*uFMProf*6.2831853 - uFase)
+ float fm = sin(6.2831853*(a/lam) + f*uFMProf*6.2831853 - uFase)
             *uFM*paso*(0.25 + 0.75*smoothstep(0.0, 0.7, m));           // video FM: zig-zags on bright parts
+ fm += sin(6.2831853*(a/(lam*0.23)) - uFase*1.7 + fila*2.1)*uFM*paso*0.12*smoothstep(0.1, 0.8, m);  // fine ripple
  float n = (h21(vec2(floor(a*0.5), fila + floor(uT*24.0)*131.0)) - 0.5)*0.6
            + sin(a*0.05 + fila*1.7 + uT*9.0)*0.4;
  float j = n*uCorr*paso*0.35;                        // current: electric jitter
@@ -171,7 +199,7 @@ void main(){
  // hue-preserving tone map: the beam keeps its tint, and only past full brightness it burns into white
  float L = max(c.r, max(c.g, c.b));
  vec3 tono = L > 1e-5 ? c/L*(1.0 - exp(-L*1.2)) : c;
- float blanco = smoothstep(0.9, 3.0, L);
+ float blanco = smoothstep(0.7, 2.4, L);
  c = mix(tono, vec3(1.0 - exp(-L*1.2)), blanco*0.85);
  vec4 ci = texture(uOrig, uv);
  vec3 img = ci.a > 1e-5 ? ci.rgb/ci.a : ci.rgb;
@@ -195,17 +223,24 @@ class Modular(FXBase):
             "beams, Direction = vertical or horizontal beams, Speed = how fast the zig-zags flow (Sync = BPM), "
             "Current = electric jitter, Beam = width in pixels, Smooth = soft or detailed bends, Glow = bloom, "
             "Aberration = RGB split, Trails = feedback, Background = Hide keeps only the person (neural mask).")
-    KNOBS = ["lineas", "desplazar", "fm", "fm_rate", "fm_prof", "velocidad", "corriente", "grosor", "corte",
+    KNOBS = ["lineas", "desplazar", "relleno", "fm", "fm_rate", "fm_prof", "velocidad", "corriente", "grosor", "corte",
              "intensidad", "suave", "brillo", "aberracion", "estela", "grano", "raster", "imagen", "pulso", "mezcla"]
     PARAMS = [
-        P("lineas", "int", 150, "Lines", 20, 600, help="How many beams across the picture."),
+        P("lineas", "int", 120, "Lines", 20, 600, help="How many beams across the picture."),
         P("orientacion", "menu", "vertical", "Direction", options=["vertical", "horizontal"],
           option_labels=["Vertical", "Horizontal"],
           help="Vertical beams bend left and right; horizontal beams bend up and down (the classic Rutt/Etra)."),
+        P("forma", "menu", "brillo", "Shape From", options=["brillo", "profundidad"],
+          option_labels=["Brightness", "Depth"],
+          help="What bends the beams: the picture's brightness (classic Rutt/Etra), or a neural depth map (the "
+               "face's real volume: nose, cheeks and chin push the beams like a 3D scan). Brightness still sets "
+               "how bright each beam is."),
+        P("relleno", "float", 0.3, "Fill", 0, 1,
+          help="With Depth or Background = Hide: dark parts of the subject (black hair, shadows) still get beams."),
         P("desplazar", "float", 4.0, "Displace", -12, 12,
           help="How far brightness bends each beam, in beam spacings (Rutt/Etra displacement)."),
-        P("fm", "float", 0.3, "FM", 0, 3, help="Size of the zig-zag oscillator riding on each beam."),
-        P("fm_rate", "float", 0.6, "FM Rate", 0.1, 6, help="How tight the zig-zags are."),
+        P("fm", "float", 0.2, "FM", 0, 3, help="Size of the zig-zag oscillator riding on each beam."),
+        P("fm_rate", "float", 0.4, "FM Rate", 0.1, 6, help="How tight the zig-zags are."),
         P("fm_prof", "float", 2.0, "FM Depth", 0, 12,
           help="How much brightness pushes the oscillator's phase (bends and squeezes the zig-zags)."),
         P("velocidad", "float", 1.5, "Speed", -12, 12, help="How fast the zig-zags flow along the beams."),
@@ -214,7 +249,7 @@ class Modular(FXBase):
         P("grosor", "float", 0.9, "Beam", 0.2, 6, help="Half width of each beam, in pixels."),
         P("corte", "float", 0.12, "Black Cut", 0, 0.9,
           help="Below this brightness the beams fade to black (0 = dim beams everywhere)."),
-        P("intensidad", "float", 3.0, "Intensity", 0, 8, help="Brightness of the beams (bright ones burn white)."),
+        P("intensidad", "float", 4.0, "Intensity", 0, 8, help="Brightness of the beams (bright ones burn white)."),
         P("auto", "bool", True, "Auto Level",
           help="Scales the picture's brightness so the subject's mean is mid-gray: dark cameras still bend fully."),
         P("suave", "float", 4.0, "Smooth", 0, 16, help="Blur of the picture that bends the beams: high = smooth."),
@@ -240,6 +275,7 @@ class Modular(FXBase):
         self._haz_prog = None
         self._haz_vao = None
         self._recorte = None
+        self._prof = None
 
     def _avanzar(self):
         """Oscillator phase = integral of Speed: turning Speed live never makes the beams jump; a timeline jump
@@ -280,9 +316,18 @@ class Modular(FXBase):
             _, mfbo = self._buf("_masc", (mw, mh))
             self._recorte.procesar(src, mfbo, fondo="mascara")
             masc = self._masc
+        prof = None
+        if self.p("forma") == "profundidad":
+            from ...engine.profundidad import Profundidad
+            if self._prof is None:
+                self._prof = Profundidad(self, pre="_md")
+            caja = self._recorte.caja if masc is not None and self._recorte is not None else None
+            prof = self._prof.mapa(src, (mw, mh), "auto", 0.3, caja=caja)
         mod, mod_fbo = self._buf("_mod", (mw, mh))
-        gpu.run(gpu.program(MOD_SRC), mod_fbo, [src, masc if masc is not None else src],
-                {"uSuave": float(self.p("suave")), "uMasc": 1 if masc is not None else 0})
+        gpu.run(gpu.program(MOD_SRC), mod_fbo, [src, masc if masc is not None else src,
+                                                prof if prof is not None else src],
+                {"uSuave": float(self.p("suave")), "uMasc": 1 if masc is not None else 0,
+                 "uProf": 1 if prof is not None else 0, "uRelleno": float(self.p("relleno"))})
         mod.build_mipmaps()
         mod.filter = (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR)
         # 2. the beams: quads from gl_VertexID, added in a float buffer
@@ -308,7 +353,7 @@ class Modular(FXBase):
              "uDesp": desp, "uFM": float(self.p("fm")), "uFMRate": float(self.p("fm_rate")),
              "uFMProf": float(self.p("fm_prof")), "uFase": self._avanzar(), "uCorr": float(self.p("corriente")),
              "uT": float(g.t), "uMedio": float(self.p("grosor")), "uCorte": float(self.p("corte")),
-             "uInt": float(self.p("intensidad")), "uSuelo": 0.12, "uAuto": 1.0 if self.p("auto") else 0.0, "uTinte": tuple(self.p("tinte"))[:3]}
+             "uInt": float(self.p("intensidad")), "uSuelo": 0.12, "uAuto": 1.0 if self.p("auto") else 0.0, "uProf": 1 if prof is not None else 0, "uTinte": tuple(self.p("tinte"))[:3]}
         for k, v in u.items():
             if k in pr:
                 pr[k].value = v
