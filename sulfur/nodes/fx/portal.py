@@ -10,10 +10,15 @@ at the end; every TOP 8-bit) is computed here in two passes at the input's resol
      clamping and rounding are what make the image flip between positive and negative and settle.
   2. output pass: luma, gamma 0.8, optional image colors.
 
-The thunder video is replaced by an internal storm: soft cloud noise whose brightness jumps between
-black, full flashes and half-lit patches (Storm Rate, or per beat with Sync = BPM).
+The storm is the rig's own thunder clip (`sulfur/assets/thunder.mp4`, played at 3x like the rig's Movie File In,
+or any clip chosen in Thunder Clip). The clip is the owner's (a Resolume content pack), so it is NOT in the public
+repo (.gitignore): without it, or with Storm = Internal, an internal storm stands in: soft cloud noise whose
+brightness jumps between black, full flashes and half-lit patches (Storm Rate, or per beat with Sync = BPM).
 """
 import math
+import os
+
+import moderngl
 
 from ...engine.core import P, register
 from ._base import FXBase
@@ -25,6 +30,7 @@ vec3 q3(vec3 x){ return floor(clamp(x, 0.0, 1.0)*255.0 + 0.5)/255.0; }
 
 PASO_SRC = COMUN + """uniform float uImg, uPortal, uEdge, uStretch, uMedio, uGlow, uContraste, uFeedback, uEnv, uNubes, uT, uSem;
 uniform int uExt, uBorde, uModo;
+uniform sampler2D uTrueno;
 out vec4 fragColor;
 float nubes(vec2 uv){
  vec2 asp = vec2(uTDOutputInfo.res.z/uTDOutputInfo.res.w, 1.0);
@@ -39,7 +45,10 @@ void main(){
  vec3 l3 = q3(img*uImg);                                         // Level (image brightness)
  float m2;                                                       // storm mask: Threshold, inverted, soft 0.5
  if(uExt == 1) m2 = texture(sTD2DInputs[2], uv).g;
- else {
+ else if(uExt == 2){                   // the thunder clip (BGRA rows top first): Threshold 0.621, soft 0.5, inverted
+   float L = sf_luma(texture(uTrueno, vec2(uv.x, 1.0 - uv.y)).bgr);
+   m2 = q(1.0 - smoothstep(uPortal - 0.5, uPortal + 0.5 + 1e-5, q(L)));
+ } else {
    float c = nubes(uv);
    float L = clamp(uEnv*1.7*(0.35 + 0.65*c) - 0.15*(1.0 - uEnv), 0.0, 1.0);
    m2 = q(1.0 - smoothstep(uPortal - 0.5, uPortal + 0.5 + 1e-5, L));
@@ -101,11 +110,18 @@ class Portal(FXBase):
             "Feedback = how long the trails live, Edge = where the cut lines fall, Glow and Contrast = the "
             "inverted level, Image = picture brightness, Color = 1 keeps the video's own colors (the "
             "portal only changes the light), 0 = black and white like the original rig. Built from the M4GICO rig.")
-    KNOBS = ["portal", "tormenta", "nubes", "estirar", "desfase", "feedback", "borde", "brillo", "contraste", "imagen",
+    KNOBS = ["portal", "vel_trueno", "tormenta", "nubes", "estirar", "desfase", "feedback", "borde", "brillo", "contraste", "imagen",
              "color", "semilla", "mezcla"]
     PARAMS = [
         P("portal", "float", 0.621, "Portal", 0, 1.5,
           help="Threshold of the storm: lower = the flashes open more of the image."),
+        P("fuente", "menu", "video", "Storm", options=["video", "interna"],
+          option_labels=["Thunder Clip", "Internal"],
+          help="Thunder Clip = the rig's own thunder video (sulfur/assets/thunder.mp4, or the clip below). "
+               "Internal = generated clouds (used too when the clip is missing)."),
+        P("trueno", "file", "", "Thunder Clip",
+          help="Another storm video. Empty = SULFUR's thunder.mp4 (sulfur/assets)."),
+        P("vel_trueno", "float", 3.0, "Clip Speed", 0, 10, help="Thunder clip speed (the rig plays it at 3x)."),
         P("tormenta", "float", 3.0, "Storm Rate", 0, 30,
           help="How often the storm changes between dark, flash and half-lit (per second, or per beat with "
                "Sync = BPM). 0 = frozen."),
@@ -133,6 +149,9 @@ class Portal(FXBase):
     def __init__(self, *a):
         super().__init__(*a)
         self._mascara_ext = None        # tests: a ready storm mask texture instead of the internal storm
+        self._lector = None             # the thunder clip's reader (tops.video._Lector), opened on first use
+        self._lector_ruta = None
+        self._lector_idx = -1
 
     def on_button(self, name):
         if name == "reiniciar":
@@ -165,6 +184,78 @@ class Portal(FXBase):
             e *= 0.9 + 0.1 * _h(math.floor(g.t * 24), sem + 5)
         return e
 
+    def _con_clip(self):
+        return self.p("fuente") == "video" and self._ruta_trueno() is not None
+
+    def perillas(self):
+        # the rack shows only the knobs of the storm in use
+        fuera = ("tormenta", "nubes", "semilla") if self._con_clip() else ("vel_trueno",)
+        return [p for p in super().perillas() if p.name not in fuera]
+
+    def controles(self):
+        return [p for p in super().controles() if not (p.name == "ritmo" and self._con_clip())]
+
+    def _ruta_trueno(self):
+        ruta = self.p("trueno") or ""
+        if not ruta:
+            ruta = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                                "assets", "thunder.mp4")
+        return ruta if os.path.exists(ruta) else None
+
+    def _trueno(self):
+        """This frame of the thunder clip as a texture (None = use the internal storm). The clip follows the
+        timeline (t x fps x Clip Speed, looped), so an export repeats the preview exactly."""
+        if self.p("fuente") != "video":
+            return None
+        ruta = self._ruta_trueno()
+        if ruta != self._lector_ruta:
+            self._cerrar_lector()
+            self._lector_ruta = ruta
+            if ruta is not None:
+                try:
+                    from ..tops.video import _Lector
+                    self._lector = _Lector(ruta)
+                    w, h = self._lector.w, self._lector.h
+                    if h > 540:                  # a soft thresholded cloud: half HD is plenty, and cheaper
+                        self._lector.escala_a = (max(2, int(w * 540 / h)) // 2 * 2, 540)
+                except Exception as e:
+                    self._lector = None
+                    self.error = f"Thunder clip: {e}"[:160]
+        L = self._lector
+        if L is None:
+            return None
+        idx = int(self.graph.t * L.vfps * float(self.p("vel_trueno"))) % max(1, L.n)
+        if self.graph.offline:
+            fr = L.get(idx)
+        else:
+            L.target = idx
+            fr = L.frame
+        if fr is None:
+            return getattr(self, "_tex_trueno", None)
+        h, w = fr.shape[:2]
+        tex = getattr(self, "_tex_trueno", None)
+        if tex is None or tex.size != (w, h):
+            if tex is not None:
+                self.gpu.idle()
+                tex.release()
+            tex = self.ctx.texture((w, h), 4, dtype="f1")
+            tex.filter = (moderngl.LINEAR, moderngl.LINEAR)
+            self._tex_trueno = tex
+            self._lector_idx = -1
+        if L.frame_idx != self._lector_idx or self.graph.offline:
+            tex.write(fr.tobytes())
+            self._lector_idx = L.frame_idx
+        return tex
+
+    def _cerrar_lector(self):
+        if self._lector is not None:
+            self._lector.close()
+        self._lector = None
+
+    def destroy(self):
+        self._cerrar_lector()
+        super().destroy()
+
     def _estado(self, attr, size):
         tex = getattr(self, attr, None)
         nuevo = tex is None or tex.size != size or tex.dtype != "f1"
@@ -182,13 +273,18 @@ class Portal(FXBase):
         prev, _ = self._estado("_est_a", size)
         nuevo, nuevo_fbo = self._estado("_est_b", size)
         ext = self._mascara_ext
+        trueno = None if ext is not None else self._trueno()
         u = {
             "uImg": self.p("imagen"), "uPortal": self.p("portal"), "uEdge": self.p("borde"),
             "uStretch": self.p("estirar"), "uMedio": self.p("desfase"), "uGlow": self.p("brillo"), "uContraste": self.p("contraste"),
             "uFeedback": self.p("feedback"), "uEnv": self._envolvente(), "uNubes": self.p("nubes"),
-            "uT": g.t, "uSem": self.p("semilla"), "uExt": int(ext is not None),
+            "uT": g.t, "uSem": self.p("semilla"),
+            "uExt": 1 if ext is not None else (2 if trueno is not None else 0),
             "uBorde": 0 if self.p("extremos") == "estirar" else 1}
         prog = gpu.program(PASO_SRC)
+        if trueno is not None:
+            trueno.use(location=7)
+            prog["uTrueno"].value = 7
         gpu.run(prog, nuevo_fbo, [src, prev, ext if ext is not None else src], dict(u, uModo=0))
         color = float(self.p("color")) > 0.0
         if color:                       # same drag for a color copy of the video (only when it is shown)

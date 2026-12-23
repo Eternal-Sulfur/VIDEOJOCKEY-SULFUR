@@ -140,8 +140,11 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   Second effect: **Portal** (`fx.portal`), the owner's M4GICO rig (thunder video -> soft inverted Threshold ->
   luminance-difference Composite -> Displace of a Feedback with offset (0,1) and Extend stretch -> inverted
   Level 0.921 -> Difference with a soft Threshold; Lookup + gamma 0.8; all 8-bit) in two passes with its
-  own 8-bit ping-pong state. An internal storm (cloud noise whose brightness jumps dark/flash/half) replaces
-  the thunder clip. Checked against the rig fed with the same mask: 0.25% mean difference (Color = 0). By
+  own 8-bit ping-pong state. The storm is the rig's own thunder clip (`sulfur/assets/thunder.mp4`, the owner's, from a
+  Resolume pack: kept OUT of the public repo by .gitignore, copied to his PC by hand; played at Clip Speed 3x on the
+  timeline, read at <=540p by a `tops.video._Lector`, Storm menu / Thunder Clip file to pick another); without it,
+  or with Storm = Internal, an internal storm (cloud noise whose brightness jumps dark/flash/half) stands in. The
+  rack hides the knobs of the storm not in use. Checked against the rig fed with the same mask: 0.25% mean difference (Color = 0). By
   default (Color = 1) the output keeps the video's own colors (the owner asked for no black and white): a
   second 8-bit color trail is dragged along the same displaced path (so stretched pixels carry the colors
   they came from), and the portal's brightness is applied as HSV value on that color, so bright portal

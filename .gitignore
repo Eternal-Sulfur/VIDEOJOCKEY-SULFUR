@@ -2,3 +2,6 @@
 __pycache__/
 *.pyc
 *.autoguardado
+
+# the owner's thunder clip for the Portal FX (Resolume content pack: not ours to redistribute)
+sulfur/assets/thunder.mp4
