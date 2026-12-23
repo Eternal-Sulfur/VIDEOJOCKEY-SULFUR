@@ -1,108 +1,143 @@
-"""SULFUR - fx.modular: video frequency modulation, the look of an analog modular video synth.
+"""SULFUR - fx.modular: scan-processor lines (Rutt/Etra + video FM), the look of an analog modular video synth.
 
-The reference is Decaying Sun's TouchDesigner work (his "Frequency Modulation" component: "real time frequency
-modulation on everything", unipolar / bipolar drivers, scan direction, bloom). It is the classic video-synth patch:
-a carrier of thin scan lines whose phase is pushed by the picture's brightness (the modulator). Where the image is
-flat the lines run straight and evenly; where the brightness changes they bend, and on the edges, where it changes
-fast, they bunch together into bright "electric" contours that outline everything. The carrier flows over time
-(Speed, or per beat), and a little noise in the phase makes the lines crawl like current.
+The owner's references (Decaying Sun's TouchDesigner "Frequency Modulation" work and similar pieces): a picture
+redrawn as hundreds of thin glowing beams. Each beam is a scan line of the picture bent by its brightness
+(the Rutt/Etra scan processor's displacement: bright parts bulge the line sideways), with a fast oscillator
+riding on it whose phase is also pushed by the brightness (frequency modulation: zig-zags that tighten and bend
+over bright areas). Where beams bunch together on the edges they pile up into white-hot electric contours; dark
+parts fade to black, so the subject floats in the dark. Color is a single phosphor tint with a white core, plus
+bloom, a little RGB aberration and grain, like a CRT filmed with a camera.
 
-Passes (all at the effect's size; the modulator at half size):
-  1. modulator: the picture's luma, blurred by Smooth (a soft modulator gives smooth bends, a sharp one gives
-     jagged ones).
-  2. carrier: phase = scan coordinate x Lines + modulator x Depth - flow; antialiased lines of constant pixel
-     width (fwidth); where the lines get closer than a couple of pixels they turn into their average light plus
-     Edge Glow (no moire, the bunched edges just burn); colors from the picture or a tint; Trails keep a decaying
-     copy of the last frame (feedback, like a video synth's loop).
-  3. glow: a quarter-size blur of the bright lines added back (Glow; 0 = crisp).
+How it is drawn (the way the GPU emulations of the Rutt/Etra do it, e.g. vade's v002 and "livecoding scanlines on
+the GPU"): real geometry, not a pixel shader. Every beam is a strip of quads generated from gl_VertexID (no vertex
+buffers), each quad between two samples of the line, widened along the line's normal by the beam width, with a
+gaussian profile across it, added together in a float buffer (so piling beams burn instead of clipping). Then:
+Trails (max feedback), bloom (half -> quarter -> eighth size) and a final pass with a hue-preserving tone map that
+rolls the brightest beams into white, aberration along the bending axis, raster and grain.
 """
 import math
+
+import moderngl
 
 from ...engine.core import P, register
 from ...engine.neuronal import GLSL_COMUN
 from ._base import FXBase
 
-MOD_SRC = GLSL_COMUN + """uniform float uSuave, uAnalog, uT; out vec4 fragColor;
+MOD_SRC = """uniform float uSuave; uniform int uMasc; out vec4 fragColor;
 void main(){
- vec2 uv = vUV.st;
- float fila = floor(uv.y*uTDOutputInfo.res.w);
- uv.x += (h21(vec2(fila, floor(uT*30.0))) - 0.5)*uAnalog*0.004 + sin(uv.y*40.0 + uT*7.0)*uAnalog*0.002;
  vec2 px = 1.0/uTDOutputInfo.res.zw;
  float acc = 0.0, wsum = 0.0;
- // golden-angle spiral: a round blur of radius Smooth (in modulator pixels) in one pass
- for(int i = 0; i < 16; i++){
+ for(int i = 0; i < 16; i++){                       // golden-angle spiral: a round blur of radius Smooth
    float r = sqrt((float(i) + 0.5)/16.0)*uSuave;
    float a = float(i)*2.39996;
-   vec4 c = texture(sTD2DInputs[0], uv + vec2(cos(a), sin(a))*r*px);
+   vec4 c = texture(sTD2DInputs[0], vUV.st + vec2(cos(a), sin(a))*r*px);
    vec3 rgb = c.a > 1e-5 ? c.rgb/c.a : c.rgb;
    float w = 1.0 - 0.5*float(i)/16.0;
-   acc += sf_luma(clamp(rgb, 0.0, 4.0))*w; wsum += w;
+   acc += sf_luma(clamp(rgb, 0.0, 2.0))*w; wsum += w;
  }
- fragColor = vec4(acc/wsum, 0.0, 0.0, 1.0);
+ float m = acc/wsum;
+ if(uMasc == 1) m *= texture(sTD2DInputs[1], vUV.st).r;    // Background = Hide: only the person
+ float hay = step(0.03, m);
+ fragColor = vec4(m, hay, m*hay, 1.0);               // g, b: the subject's mean brightness, via the mipmaps
 }"""
 
-FM_SRC = """uniform float uFreq, uProf, uFase, uAng, uRadial, uGrosor, uBorde, uCorriente, uImagen, uEstela,
-  uAnalog, uT, uNucleo, uSombra;
-uniform int uBipolar, uColor;
+HAZ_VS = "#version 330\n" + GLSL_COMUN + """
+uniform sampler2D uMod, uImg;
+uniform vec2 uRes;
+uniform int uVertical, uSeg, uFilas, uColor;
+uniform float uDesp, uFM, uFMRate, uFMProf, uFase, uCorr, uT, uMedio, uCorte, uInt, uSuelo;
 uniform vec3 uTinte;
+out float vLado;
+out float vMedio;
+out vec3 vCol;
+
+uniform float uAuto;
+float media_sujeto(){                                // mean brightness of what is lit (top mipmap)
+ vec4 c = textureLod(uMod, vec2(0.5), 20.0);
+ return c.g > 1e-4 ? c.b/c.g : 0.5;
+}
+float brillo_px(vec2 px){
+ float m = textureLod(uMod, px/uRes, 0.0).r;
+ // Auto Level: a dark camera image still gives full bends and bright beams
+ return mix(m, clamp(m*0.6/max(media_sujeto(), 0.05), 0.0, 1.6), uAuto);
+}
+
+// a point of beam `fila` at `t` (0..1 along it), in pixels
+vec2 punto(float fila, float t, out float m){
+ float largo = uVertical == 1 ? uRes.y : uRes.x;
+ float ancho = uVertical == 1 ? uRes.x : uRes.y;
+ float paso = ancho/float(uFilas);                   // pixels between beams
+ float a = t*largo;
+ float b = (fila + 0.5)*paso;
+ vec2 base = uVertical == 1 ? vec2(b, a) : vec2(a, b);
+ m = brillo_px(base);
+ float d = uDesp*paso*m;                             // Rutt/Etra: brightness bends the beam sideways
+ float lam = max(paso*1.25/max(uFMRate, 0.05), 2.5); // the oscillator's wavelength along the beam
+ float fm = sin(6.2831853*(a/lam) + m*uFMProf*6.2831853 - uFase)
+            *uFM*paso*(0.25 + 0.75*smoothstep(0.0, 0.7, m));           // video FM: zig-zags on bright parts
+ float n = (h21(vec2(floor(a*0.5), fila + floor(uT*24.0)*131.0)) - 0.5)*0.6
+           + sin(a*0.05 + fila*1.7 + uT*9.0)*0.4;
+ float j = n*uCorr*paso*0.35;                        // current: electric jitter
+ float off = d + fm + j;
+ return uVertical == 1 ? base + vec2(off, 0.0) : base + vec2(0.0, off);
+}
+
+void main(){
+ int id = gl_VertexID;
+ int quad = id/6, esq = id - quad*6;
+ int fila = quad/uSeg, seg = quad - fila*uSeg;
+ // two triangles per segment: (0,-1) (1,-1) (0,+1) / (0,+1) (1,-1) (1,+1)
+ int k = (esq == 1 || esq == 4 || esq == 5) ? 1 : 0;
+ float lado = (esq == 2 || esq == 3 || esq == 5) ? 1.0 : -1.0;
+ float t = float(seg + k)/float(uSeg);
+ float dt = 1.0/float(uSeg);
+ float m, m2;
+ vec2 p = punto(float(fila), t, m);
+ vec2 q = punto(float(fila), t + (k == 1 ? -dt : dt), m2);
+ vec2 tg = (k == 1 ? p - q : q - p);
+ vec2 nrm = normalize(vec2(-tg.y, tg.x) + 1e-6);
+ float ext = uMedio + 1.5;                           // half width plus a margin for the soft edge
+ vec2 centro = p;
+ p += nrm*lado*ext;
+ vLado = lado*ext;
+ vMedio = uMedio;
+ float vis = smoothstep(uCorte, uCorte + 0.12, m);   // Black Cut: dark parts fade to black
+ float e = (uSuelo + (1.0 - uSuelo)*pow(clamp(m, 0.0, 1.5), 1.4))*vis*uInt;
+ vec3 c = uTinte;
+ if(uColor == 1){
+   vec3 img = textureLod(uImg, centro/uRes, 0.0).rgb;
+   c = img/max(max(img.r, max(img.g, img.b)), 0.1);
+ }
+ // a CRT beam that sweeps a longer path in the same time leaves less light: stretched jumps (edges of the
+ // subject) stay faint instead of drawing bright spikes
+ float paso_px = (uVertical == 1 ? uRes.y : uRes.x)*dt;
+ e *= clamp(1.6*paso_px/max(length(tg), 1e-3), 0.08, 1.0);
+ vCol = c*e;
+ gl_Position = vec4(p/uRes*2.0 - 1.0, 0.0, 1.0);
+}"""
+
+HAZ_FS = """#version 330
+in float vLado;
+in float vMedio;
+in vec3 vCol;
 out vec4 fragColor;
 void main(){
- vec2 uv = vUV.st;
- vec2 res = uTDOutputInfo.res.zw;
- float asp = res.x/res.y;
- float fila = floor(uv.y*res.y);
- // Analog: rows slip sideways a little (unstable sync) and the colors split
- vec2 uvs = uv + vec2(sin(uv.y*40.0 + uT*7.0)*uAnalog*0.002, 0.0);
- vec4 ci = texture(sTD2DInputs[0], uvs);
- vec3 img = ci.a > 1e-5 ? ci.rgb/ci.a : ci.rgb;
- if(uAnalog > 0.0){
-   float o = uAnalog*0.004;
-   vec4 cr = texture(sTD2DInputs[0], uvs + vec2(o, 0.0)), cb = texture(sTD2DInputs[0], uvs - vec2(o, 0.0));
-   img.r = cr.a > 1e-5 ? cr.r/cr.a : cr.r;
-   img.b = cb.a > 1e-5 ? cb.b/cb.a : cb.b;
- }
- float m = texture(sTD2DInputs[1], uv).r;
- float drv = uBipolar == 1 ? m*2.0 - 1.0 : m;        // the modulation driver
- // scan coordinate: straight lines at Angle, bent towards rings around the center by Radial
- vec2 p = (uv - 0.5)*vec2(asp, 1.0);
- float s = mix(dot(p, vec2(cos(uAng), sin(uAng))), length(p)*1.6, uRadial);
- // current: a little noise in the phase that crawls along the lines
- float n = TDSimplexNoise(vec3(p*vec2(90.0, 90.0), uT*6.0))*0.6 + TDSimplexNoise(vec3(p*18.0, uT*2.3))*0.4;
- float fase = s*uFreq + drv*uProf - uFase + n*uCorriente*0.35;
- float d = abs(fract(fase + 0.5) - 0.5);              // distance to the nearest line, in carrier cycles
- float fw = max(fwidth(fase), 1e-4);                 // cycles per pixel here
- // width: brighter parts get thicker lines when Shade is on (the picture reads through the lines)
- float w = uGrosor*0.5*mix(1.0, mix(0.25, 1.0, smoothstep(0.0, 0.9, m)), uSombra);
- w = max(w, fw*0.5);                                  // never thinner than about one pixel
- float linea = 1.0 - smoothstep(w, w + fw*1.25, d);
- // lines closer than ~2 px: their average light (no moire), and the bunched edges burn
- float denso = smoothstep(0.25, 0.7, fw);
- linea = mix(linea, min(0.8, 1.6*w + 0.08), denso);
- vec2 tx = 1.0/vec2(textureSize(sTD2DInputs[1], 0));
- float gx = texture(sTD2DInputs[1], uv + vec2(tx.x, 0.0)).r - texture(sTD2DInputs[1], uv - vec2(tx.x, 0.0)).r;
- float gy = texture(sTD2DInputs[1], uv + vec2(0.0, tx.y)).r - texture(sTD2DInputs[1], uv - vec2(0.0, tx.y)).r;
- float borde = smoothstep(0.02, 0.25, length(vec2(gx, gy))*(0.4 + uProf*0.15));
- float luz = linea*(0.35 + 0.55*smoothstep(0.0, 0.8, m))*(1.0 + uBorde*borde*1.6);
- // color: the picture's own color pushed towards its pure hue, or the tint; a white-hot core on bright lines
- vec3 base = uColor == 0 ? img/max(max(img.r, max(img.g, img.b)), 0.08) : uTinte;
- base = mix(vec3(dot(base, vec3(0.333))), base, 1.25);
- vec3 col = clamp(base, 0.0, 1.5)*luz;
- col += vec3(1.0)*pow(clamp(luz, 0.0, 1.5), 3.0)*0.35*uNucleo;
- vec3 o = img*uImagen*(1.0 - 0.6*clamp(linea, 0.0, 1.0)) + col;
- // Trails: the last frame fades instead of vanishing (a video synth's feedback loop)
- vec3 prev = texture(sTD2DInputs[2], uv).rgb;
- o = max(o, prev*uEstela);
- fragColor = vec4(o, 1.0);
+ float s = max(vMedio, 0.55);                        // thinner than a pixel: keep the width, lower the energy
+ float k = vLado/s;
+ float a = exp(-k*k*1.8)*min(1.0, vMedio/0.55);
+ fragColor = vec4(vCol*a, a);
 }"""
+
+ESTELA_SRC = """uniform float uEstela; out vec4 fragColor;
+void main(){ fragColor = max(texture(sTD2DInputs[0], vUV.st), texture(sTD2DInputs[1], vUV.st)*uEstela); }"""
 
 BRILLO_SRC = """out vec4 fragColor;
 void main(){
  vec2 tx = 1.0/vec2(textureSize(sTD2DInputs[0], 0));
  vec3 c = vec3(0.0);
- for(int i = -1; i <= 2; i++) for(int j = -1; j <= 2; j++)
+ for(int i = 0; i < 2; i++) for(int j = 0; j < 2; j++)
    c += texture(sTD2DInputs[0], vUV.st + (vec2(i, j) - 0.5)*tx).rgb;
- c /= 16.0;
- fragColor = vec4(max(c - 0.45, 0.0), 1.0);          // only the bright lines glow
+ fragColor = vec4(c*0.25, 1.0);
 }"""
 
 DESENFOQUE_SRC = """uniform vec2 uDir; out vec4 fragColor;
@@ -117,12 +152,34 @@ void main(){
  fragColor = c;
 }"""
 
-SALIDA_SRC = """uniform float uGlow; out vec4 fragColor;
+SALIDA_SRC = GLSL_COMUN + """
+uniform float uGlow, uAber, uRaster, uGrano, uImagen, uT;
+uniform int uVertical;
+uniform sampler2D uOrig;
+uniform vec3 uTinte;
+out vec4 fragColor;
 void main(){
- vec3 c = texture(sTD2DInputs[0], vUV.st).rgb + texture(sTD2DInputs[1], vUV.st).rgb*uGlow*1.2;
- vec3 x = max(c - 0.85, 0.0);
- c = min(c, 0.85) + 0.15*(1.0 - exp(-x/0.15));         // soft shoulder: burning lines roll into white
- fragColor = TDOutputSwizzle(vec4(c, 1.0));
+ vec2 uv = vUV.st;
+ vec2 res = vec2(textureSize(sTD2DInputs[0], 0));
+ // aberration: red and blue beams slip apart along the bending axis
+ vec2 o = (uVertical == 1 ? vec2(1.0, 0.0) : vec2(0.0, 1.0))*uAber*2.5/res;
+ vec3 c;
+ c.r = texture(sTD2DInputs[0], uv + o).r;
+ c.g = texture(sTD2DInputs[0], uv).g;
+ c.b = texture(sTD2DInputs[0], uv - o).b;
+ c += (texture(sTD2DInputs[1], uv).rgb*0.6 + texture(sTD2DInputs[2], uv).rgb*0.8)*uGlow;
+ // hue-preserving tone map: the beam keeps its tint, and only past full brightness it burns into white
+ float L = max(c.r, max(c.g, c.b));
+ vec3 tono = L > 1e-5 ? c/L*(1.0 - exp(-L*1.2)) : c;
+ float blanco = smoothstep(0.9, 3.0, L);
+ c = mix(tono, vec3(1.0 - exp(-L*1.2)), blanco*0.85);
+ vec4 ci = texture(uOrig, uv);
+ vec3 img = ci.a > 1e-5 ? ci.rgb/ci.a : ci.rgb;
+ c += img*uImagen*0.5;
+ float fila = floor(uv.y*res.y);
+ c += uTinte*uRaster*0.05*step(0.5, fract(fila*0.25));        // faint CRT raster in the dark
+ c += (h21(gl_FragCoord.xy + floor(uT*30.0)*17.0) - 0.5)*uGrano*0.08;
+ fragColor = TDOutputSwizzle(vec4(max(c, 0.0), 1.0));
 }"""
 
 
@@ -131,53 +188,61 @@ class Modular(FXBase):
     TYPE, LABEL = "fx.modular", "Modular FM"
     BASE = "modular"
     ORDER = 600
-    HELP = ("Video frequency modulation, like an analog modular video synth: a carrier of thin scan lines whose "
-            "phase is pushed by the picture's brightness. Flat areas give straight lines, shapes bend them, and on "
-            "the edges they bunch into bright electric contours that outline everything. Lines = how many lines, "
-            "Depth = how hard the picture bends them, Polarity = Unipolar (bright pushes one way) or Bipolar (dark "
-            "and bright push opposite ways), Angle / Radial = scan direction (straight or rings), Speed = flow "
-            "(Sync = BPM to move with the beat), Current = crawling electric jitter, Edge Glow = how much the "
-            "contours burn, Width and Shade = line thickness (Shade: bright parts get thicker lines), Smooth = soft "
-            "or jagged bends, Image = how much of the picture stays under the lines, Trails = feedback, "
-            "Analog = sync wobble and color split, Glow = bloom (0 = crisp).")
-    KNOBS = ["frecuencia", "profundidad", "velocidad", "angulo", "radial", "corriente", "borde", "grosor",
-             "suave", "imagen", "estela", "pulso", "analogo", "brillo", "mezcla"]
+    HELP = ("Scan-processor lines, like an analog modular video synth (Rutt/Etra + video FM): the picture is "
+            "redrawn as hundreds of thin glowing beams. Brightness bends each beam sideways (Displace) and pushes "
+            "a fast oscillator riding on it (FM: zig-zags that tighten over bright parts). Bunched beams on the "
+            "edges burn into white-hot electric contours; dark parts fade to black (Black Cut). Lines = how many "
+            "beams, Direction = vertical or horizontal beams, Speed = how fast the zig-zags flow (Sync = BPM), "
+            "Current = electric jitter, Beam = width in pixels, Smooth = soft or detailed bends, Glow = bloom, "
+            "Aberration = RGB split, Trails = feedback, Background = Hide keeps only the person (neural mask).")
+    KNOBS = ["lineas", "desplazar", "fm", "fm_rate", "fm_prof", "velocidad", "corriente", "grosor", "corte",
+             "intensidad", "suave", "brillo", "aberracion", "estela", "grano", "raster", "imagen", "pulso", "mezcla"]
     PARAMS = [
-        P("frecuencia", "float", 90.0, "Lines", 4, 400, help="Carrier lines across the screen's height."),
-        P("profundidad", "float", 6.0, "Depth", 0, 40,
-          help="How many line spacings the picture's brightness pushes the lines (0 = straight lines)."),
-        P("polaridad", "menu", "bipolar", "Polarity", options=["unipolar", "bipolar"],
-          option_labels=["Unipolar", "Bipolar"],
-          help="Unipolar: brightness pushes the lines one way. Bipolar: mid gray stays, dark and bright push "
-               "opposite ways (bends both ways around each shape)."),
-        P("velocidad", "float", 0.6, "Speed", -8, 8, help="Carrier flow, in line spacings per second (or per beat)."),
+        P("lineas", "int", 150, "Lines", 20, 600, help="How many beams across the picture."),
+        P("orientacion", "menu", "vertical", "Direction", options=["vertical", "horizontal"],
+          option_labels=["Vertical", "Horizontal"],
+          help="Vertical beams bend left and right; horizontal beams bend up and down (the classic Rutt/Etra)."),
+        P("desplazar", "float", 4.0, "Displace", -12, 12,
+          help="How far brightness bends each beam, in beam spacings (Rutt/Etra displacement)."),
+        P("fm", "float", 0.3, "FM", 0, 3, help="Size of the zig-zag oscillator riding on each beam."),
+        P("fm_rate", "float", 0.6, "FM Rate", 0.1, 6, help="How tight the zig-zags are."),
+        P("fm_prof", "float", 2.0, "FM Depth", 0, 12,
+          help="How much brightness pushes the oscillator's phase (bends and squeezes the zig-zags)."),
+        P("velocidad", "float", 1.5, "Speed", -12, 12, help="How fast the zig-zags flow along the beams."),
         P("ritmo", "menu", "libre", "Sync", options=["libre", "bpm"], option_labels=["Free (s)", "BPM (beats)"]),
-        P("angulo", "float", 90.0, "Angle", -180, 180, help="Scan direction in degrees (90 = horizontal lines)."),
-        P("radial", "float", 0.0, "Radial", 0, 1, help="0 = straight scan lines, 1 = rings around the center."),
-        P("corriente", "float", 0.35, "Current", 0, 2, help="Electric jitter crawling along the lines."),
-        P("borde", "float", 0.6, "Edge Glow", 0, 3, help="How much the bunched lines on the edges burn."),
-        P("grosor", "float", 0.14, "Width", 0.02, 0.9, help="Line thickness, as a part of the line spacing."),
-        P("sombra", "bool", True, "Shade", help="Bright parts get thicker lines: the picture reads through them."),
-        P("suave", "float", 3.0, "Smooth", 0, 16,
-          help="Blur of the modulator: high = smooth flowing bends, 0 = jagged bends that follow every detail."),
-        P("imagen", "float", 0.15, "Image", 0, 1, help="How much of the picture stays visible under the lines."),
-        P("color", "menu", "imagen", "Color", options=["imagen", "tinte"], option_labels=["Image", "Tint"],
-          help="Image = each line takes the picture's own color (pushed to its pure hue). Tint = one color."),
-        P("tinte", "rgb", [0.35, 0.85, 1.0], "Tint Color", enable_if=("color", ["tinte"])),
-        P("nucleo", "float", 1.0, "Hot Core", 0, 2, help="White-hot center on the brightest lines."),
+        P("corriente", "float", 0.35, "Current", 0, 3, help="Electric jitter crawling on the beams."),
+        P("grosor", "float", 0.9, "Beam", 0.2, 6, help="Half width of each beam, in pixels."),
+        P("corte", "float", 0.12, "Black Cut", 0, 0.9,
+          help="Below this brightness the beams fade to black (0 = dim beams everywhere)."),
+        P("intensidad", "float", 3.0, "Intensity", 0, 8, help="Brightness of the beams (bright ones burn white)."),
+        P("auto", "bool", True, "Auto Level",
+          help="Scales the picture's brightness so the subject's mean is mid-gray: dark cameras still bend fully."),
+        P("suave", "float", 4.0, "Smooth", 0, 16, help="Blur of the picture that bends the beams: high = smooth."),
+        P("color", "menu", "tinte", "Color", options=["tinte", "imagen"], option_labels=["Tint", "Image"],
+          help="Tint = one phosphor color with a white core. Image = each beam takes the picture's color."),
+        P("tinte", "rgb", [0.62, 0.34, 1.0], "Tint Color", enable_if=("color", ["tinte"])),
+        P("fondo", "menu", "mantener", "Background", options=["mantener", "ocultar"],
+          option_labels=["Keep", "Hide (person)"],
+          help="Hide: only the person makes beams (neural person mask, like the Webcam's Remove Background)."),
+        P("brillo", "float", 0.7, "Glow", 0, 2, help="Bloom around the beams."),
+        P("aberracion", "float", 0.15, "Aberration", 0, 3, help="Red and blue split along the bending axis."),
         P("estela", "float", 0.0, "Trails", 0, 0.97, help="Feedback: how much of the last frame survives."),
-        P("pulso", "float", 0.0, "Beat Pulse", 0, 3, help="Depth jumps on every beat and settles."),
-        P("analogo", "float", 0.0, "Analog", 0, 2, help="Unstable sync (rows slip) and RGB split."),
-        P("brillo", "float", 0.0, "Glow", 0, 1.5, help="Bloom on the bright lines (0 = crisp)."),
+        P("grano", "float", 0.15, "Grain", 0, 1, help="Camera grain."),
+        P("raster", "float", 0.0, "Raster", 0, 1, help="Faint CRT raster lines in the dark."),
+        P("imagen", "float", 0.0, "Image", 0, 1, help="The original picture under the beams."),
+        P("pulso", "float", 0.0, "Beat Pulse", 0, 3, help="Displace jumps on every beat and settles."),
     ]
 
     def __init__(self, *a):
         super().__init__(*a)
         self._fase = 0.0
         self._t_previo = None
+        self._haz_prog = None
+        self._haz_vao = None
+        self._recorte = None
 
     def _avanzar(self):
-        """Carrier phase = integral of Speed, so turning Speed live never makes the lines jump; a timeline jump
+        """Oscillator phase = integral of Speed: turning Speed live never makes the beams jump; a timeline jump
         resets it to t x Speed, so exports repeat the preview."""
         g = self.graph
         bpm = self.p("ritmo") == "bpm"
@@ -189,7 +254,7 @@ class Modular(FXBase):
         else:
             self._fase += d * v
         self._t_previo = t
-        return self._fase
+        return self._fase * 6.2831853
 
     def _buf(self, attr, size, clear=False):
         tex = getattr(self, attr, None)
@@ -200,46 +265,90 @@ class Modular(FXBase):
         return getattr(self, attr), fbo
 
     def procesar(self):
-        g, gpu = self.graph, self.gpu
+        g, gpu, ctx = self.graph, self.gpu, self.ctx
         src = self.input_tex(0)
         if src is None:
             return
         w, h = self.out_size()
+        # 1. modulator: the picture's brightness, blurred (half size), optionally only the person
         mw, mh = max(8, w // 2), max(8, h // 2)
-        # 1. modulator (half size)
+        masc = None
+        if self.p("fondo") == "ocultar":
+            from ..tops.quitar_fondo import Recortador
+            if self._recorte is None:
+                self._recorte = Recortador(self)
+            _, mfbo = self._buf("_masc", (mw, mh))
+            self._recorte.procesar(src, mfbo, fondo="mascara")
+            masc = self._masc
         mod, mod_fbo = self._buf("_mod", (mw, mh))
-        gpu.run(gpu.program(MOD_SRC), mod_fbo, [src],
-                {"uSuave": float(self.p("suave")), "uAnalog": float(self.p("analogo")), "uT": float(g.t)})
-        # 2. carrier, with the last frame for Trails
-        prev, _ = self._buf("_fm_a", (w, h), clear=True)
-        nuevo, nuevo_fbo = self._buf("_fm_b", (w, h), clear=True)
-        prof = float(self.p("profundidad"))
+        gpu.run(gpu.program(MOD_SRC), mod_fbo, [src, masc if masc is not None else src],
+                {"uSuave": float(self.p("suave")), "uMasc": 1 if masc is not None else 0})
+        mod.build_mipmaps()
+        mod.filter = (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR)
+        # 2. the beams: quads from gl_VertexID, added in a float buffer
+        if self._haz_prog is None:
+            self._haz_prog = ctx.program(vertex_shader=HAZ_VS, fragment_shader=HAZ_FS)
+            self._haz_vao = ctx.vertex_array(self._haz_prog, [])
+        pr = self._haz_prog
+        vertical = self.p("orientacion") == "vertical"
+        filas = max(2, int(self.p("lineas")))
+        largo = h if vertical else w
+        seg = max(16, min(2000, int(largo / 2)))           # a sample every 2 pixels along each beam
+        desp = float(self.p("desplazar"))
         pulso = float(self.p("pulso"))
         if pulso > 0:
-            f = float(g.beat) % 1.0
-            prof *= 1.0 + pulso * math.exp(-f * 6.0)
-        gpu.run(gpu.program(FM_SRC), nuevo_fbo, [src, mod, prev], {
-            "uFreq": float(self.p("frecuencia")), "uProf": prof, "uFase": self._avanzar(),
-            "uAng": math.radians(float(self.p("angulo"))), "uRadial": float(self.p("radial")),
-            "uGrosor": float(self.p("grosor")), "uBorde": float(self.p("borde")),
-            "uCorriente": float(self.p("corriente")), "uImagen": float(self.p("imagen")),
-            "uEstela": float(self.p("estela")), "uAnalog": float(self.p("analogo")), "uT": float(g.t),
-            "uNucleo": float(self.p("nucleo")), "uSombra": 1.0 if self.p("sombra") else 0.0,
-            "uBipolar": 1 if self.p("polaridad") == "bipolar" else 0,
-            "uColor": 0 if self.p("color") == "imagen" else 1, "uTinte": tuple(self.p("tinte"))[:3]})
-        self._fm_a, self._fm_b = self._fm_b, self._fm_a
-        self._fm_a_fbo, self._fm_b_fbo = self._fm_b_fbo, self._fm_a_fbo
-        lineas = self._fm_a
-        # 3. glow (quarter size) and output
+            desp *= 1.0 + pulso * math.exp(-(float(g.beat) % 1.0) * 6.0)
+        haz, haz_fbo = self._buf("_haz", (w, h))
+        haz_fbo.use()
+        haz_fbo.clear(0, 0, 0, 0)
+        mod.use(location=0)
+        src.use(location=1)
+        u = {"uMod": 0, "uImg": 1, "uRes": (float(w), float(h)), "uVertical": 1 if vertical else 0,
+             "uSeg": seg, "uFilas": filas, "uColor": 1 if self.p("color") == "imagen" else 0,
+             "uDesp": desp, "uFM": float(self.p("fm")), "uFMRate": float(self.p("fm_rate")),
+             "uFMProf": float(self.p("fm_prof")), "uFase": self._avanzar(), "uCorr": float(self.p("corriente")),
+             "uT": float(g.t), "uMedio": float(self.p("grosor")), "uCorte": float(self.p("corte")),
+             "uInt": float(self.p("intensidad")), "uSuelo": 0.12, "uAuto": 1.0 if self.p("auto") else 0.0, "uTinte": tuple(self.p("tinte"))[:3]}
+        for k, v in u.items():
+            if k in pr:
+                pr[k].value = v
+        ctx.disable(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
+        ctx.enable(moderngl.BLEND)
+        ctx.blend_func = moderngl.ONE, moderngl.ONE
+        self._haz_vao.render(moderngl.TRIANGLES, vertices=6 * seg * filas)
+        ctx.disable(moderngl.BLEND)
+        ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
+        # Trails
+        estela = float(self.p("estela"))
+        if estela > 0:
+            prev, _ = self._buf("_es_a", (w, h), clear=True)
+            _, nfbo = self._buf("_es_b", (w, h), clear=True)
+            gpu.run(gpu.program(ESTELA_SRC), nfbo, [haz, prev], {"uEstela": estela})
+            self._es_a, self._es_b = self._es_b, self._es_a
+            self._es_a_fbo, self._es_b_fbo = self._es_b_fbo, self._es_a_fbo
+            haz = self._es_a
+        # 3. bloom: half -> quarter -> eighth
         glow = float(self.p("brillo"))
+        b1 = b2 = gpu.black
         if glow > 0:
+            hw, hh = max(4, w // 2), max(4, h // 2)
             qw, qh = max(4, w // 4), max(4, h // 4)
-            ga, ga_fbo = self._buf("_gl_a", (qw, qh))
-            gb, gb_fbo = self._buf("_gl_b", (qw, qh))
-            gpu.run(gpu.program(BRILLO_SRC), ga_fbo, [lineas])
-            gpu.run(gpu.program(DESENFOQUE_SRC), gb_fbo, [ga], {"uDir": (1.6, 0.0)})
-            gpu.run(gpu.program(DESENFOQUE_SRC), ga_fbo, [gb], {"uDir": (0.0, 1.6)})
-            halo = ga
-        else:
-            halo = lineas
-        gpu.run(gpu.program(SALIDA_SRC), self.target(), [lineas, halo], {"uGlow": glow})
+            ew, eh = max(4, w // 8), max(4, h // 8)
+            a, afbo = self._buf("_bl_h", (hw, hh))
+            gpu.run(gpu.program(BRILLO_SRC), afbo, [haz])
+            q1, q1fbo = self._buf("_bl_q1", (qw, qh))
+            q2, q2fbo = self._buf("_bl_q2", (qw, qh))
+            gpu.run(gpu.program(BRILLO_SRC), q1fbo, [a])
+            gpu.run(gpu.program(DESENFOQUE_SRC), q2fbo, [q1], {"uDir": (1.0, 0.0)})
+            gpu.run(gpu.program(DESENFOQUE_SRC), q1fbo, [q2], {"uDir": (0.0, 1.0)})
+            e1, e1fbo = self._buf("_bl_e1", (ew, eh))
+            e2, e2fbo = self._buf("_bl_e2", (ew, eh))
+            gpu.run(gpu.program(BRILLO_SRC), e1fbo, [q1])
+            gpu.run(gpu.program(DESENFOQUE_SRC), e2fbo, [e1], {"uDir": (1.5, 0.0)})
+            gpu.run(gpu.program(DESENFOQUE_SRC), e1fbo, [e2], {"uDir": (0.0, 1.5)})
+            b1, b2 = q1, e1
+        src.use(location=5)
+        gpu.run(gpu.program(SALIDA_SRC), self.target(), [haz, b1, b2], {"uOrig": 5,
+            "uGlow": glow, "uAber": float(self.p("aberracion")), "uRaster": float(self.p("raster")),
+            "uGrano": float(self.p("grano")), "uImagen": float(self.p("imagen")), "uT": float(g.t),
+            "uVertical": 1 if vertical else 0, "uTinte": tuple(self.p("tinte"))[:3]})

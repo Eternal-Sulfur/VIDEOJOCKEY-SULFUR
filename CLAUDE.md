@@ -135,14 +135,18 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   Input menu or with node right-click > "Send to Master FX" (that node shows a yellow "FX" tag). Everything
   that reads that node (Out, projector, Export, Movie File Out, the viewer and thumbnails) gets the processed
   image. First effect: **Modular FM** (`fx.modular`, replaced Glitchcore, which was deleted at the owner's request; an
-  old project's glitchcore device is skipped on load): video frequency modulation like an analog modular video synth,
-  after Decaying Sun's TouchDesigner "Frequency Modulation" component (the owner's reference, instagram.com/decayingsun):
-  a carrier of thin scan lines whose phase = scan coordinate x Lines + modulator (blurred luma, half res, Smooth) x
-  Depth - flow; Unipolar/Bipolar driver; Angle / Radial scan; antialiased constant-width lines (fwidth); where lines
-  get closer than ~2 px they become their average light and the edges burn (Edge Glow): bright "electric" contours
-  that outline everything; Current = noise in the phase (lines crawl); Shade = brighter = thicker lines; Image /
-  Tint color with a white-hot core; Trails = max-feedback ping-pong; Analog = row slip + RGB split; Beat Pulse; Glow =
-  quarter-res bloom (default 0). The flow phase is integrated (Speed changes never jump; Sync = BPM uses beats).
+  old project's glitchcore device is skipped on load): scan-processor beams (Rutt/Etra + video FM) like an analog
+  modular video synth, after the owner's references (Decaying Sun's TouchDesigner "Frequency Modulation" pieces: thin
+  glowing violet beams bent by a face, white-hot where they bunch). Drawn as real geometry like the GPU Rutt/Etra
+  emulations (vade's v002, "livecoding scanlines on the GPU"): every beam is a strip of quads from gl_VertexID (a
+  sample every 2 px, no vertex buffers), widened along its normal with a gaussian profile, added in a float buffer.
+  Each sample: Displace (brightness bends the beam sideways, in beam spacings), FM (a zig-zag oscillator whose phase
+  the brightness pushes; Speed integrated, Sync = BPM), Current (jitter); brightness ~ m^1.4 with Black Cut, Auto
+  Level (the subject's mean brightness from the modulator's top mipmap -> mid-gray), and beam energy divided by its
+  stretch (a CRT beam sweeping a longer path leaves less light: no bright spikes on silhouettes). Modulator = blurred
+  luma at half res (Smooth), times the neural person mask with Background = Hide (`Recortador`). Then Trails (max
+  feedback), bloom half -> quarter -> eighth (Glow), hue-preserving tone map that rolls bright beams into white,
+  Aberration along the bending axis, Raster, Grain. Direction = vertical (refs) or horizontal (classic Rutt/Etra).
   Second effect: **Portal** (`fx.portal`), the owner's M4GICO rig (thunder video -> soft inverted Threshold ->
   luminance-difference Composite -> Displace of a Feedback with offset (0,1) and Extend stretch -> inverted
   Level 0.921 -> Difference with a soft Threshold; Lookup + gamma 0.8; all 8-bit) in two passes with its
