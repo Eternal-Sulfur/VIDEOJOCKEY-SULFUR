@@ -147,8 +147,12 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   Image), and widened on screen along its normal with a gaussian profile, added in a float buffer. Brightness ~
   m^1.4 with Black Cut, Auto Level (subject's mean from the modulator's top mipmap), Fill (dark parts of the person
   still get dim beams), energy / screen stretch (min 0.35). Then Trails (max feedback), bloom half -> quarter ->
-  eighth (Glow), hue-preserving tone map rolling bright beams into white, Aberration, Raster, Grain. Vertical lines
-  + Turn = the refs' faces; horizontal lines + Tilt = the classic Rutt/Etra mountains. Use Background = Keep for
+  eighth (Glow), hue-preserving tone map rolling bright beams into white, Aberration, Raster, Grain. The owner wants it FLAT
+  ("not 3D: lines that come and give it shape"), so Extrude/Turn/Tilt/Sway default to 0 and the look comes from Flow
+  (the beams travel across the picture, integrated; Lines + 1 beams are drawn so one enters as another leaves, and
+  each beam keeps its own id for noise/ripple) and Bend (the shape, blurred by Smooth (default 10) together with the
+  person mask, pushes each beam sideways in beam spacings, so traveling beams wrap the subject and bunch along its
+  silhouette). The modulator keeps brightness nearly sharp (beam light) and the shape soft (beam path). Use Background = Keep for
   visuals without a person (Hide with nobody in frame is black).
   Second effect: **Portal** (`fx.portal`), the owner's M4GICO rig (thunder video -> soft inverted Threshold ->
   luminance-difference Composite -> Displace of a Feedback with offset (0,1) and Extend stretch -> inverted

@@ -25,38 +25,40 @@ from ...engine.neuronal import GLSL_COMUN
 from ._base import FXBase
 
 MOD_SRC = """uniform float uSuave, uRelleno; uniform int uMasc, uProf; out vec4 fragColor;
+float lum(vec2 uv){ vec4 c = texture(sTD2DInputs[0], uv); return sf_luma(clamp(c.a > 1e-5 ? c.rgb/c.a : c.rgb, 0.0, 2.0)); }
+float masc(vec2 uv){ return uMasc == 1 ? texture(sTD2DInputs[1], uv).r : 1.0; }
+float prof(vec2 uv){ return texture(sTD2DInputs[2], uv).r; }
 void main(){
  vec2 px = 1.0/uTDOutputInfo.res.zw;
- float acc = 0.0, wsum = 0.0;
- for(int i = 0; i < 16; i++){                       // golden-angle spiral: a round blur of radius Smooth
-   float r = sqrt((float(i) + 0.5)/16.0)*uSuave;
+ vec2 uv = vUV.st;
+ // brightness (how bright each beam is): nearly sharp, so eyes, brows and lips read
+ float m = 0.0;
+ for(int i = 0; i < 6; i++){
+   float a = float(i)*1.0472;
+   m += lum(uv + vec2(cos(a), sin(a))*1.2*px);
+ }
+ m = (m/6.0 + lum(uv))*0.5;
+ float k = masc(uv);
+ // shape (what bends the beams): soft, blurred by Smooth, so the beams bend smoothly and hug the silhouette
+ float sh = 0.0, kb = 0.0, nb = 0.0;
+ for(int i = 0; i < 16; i++){
    float a = float(i)*2.39996;
-   vec4 c = texture(sTD2DInputs[0], vUV.st + vec2(cos(a), sin(a))*r*px);
-   vec3 rgb = c.a > 1e-5 ? c.rgb/c.a : c.rgb;
-   float w = 1.0 - 0.5*float(i)/16.0;
-   acc += sf_luma(clamp(rgb, 0.0, 2.0))*w; wsum += w;
+   vec2 o = vec2(cos(a), sin(a))*sqrt((float(i) + 0.5)/16.0);
+   vec2 q = uv + o*uSuave*px;
+   float kq = masc(q);
+   sh += (uProf == 1 ? prof(q) : lum(q))*kq;
+   kb += kq;
+   if(uProf == 1) nb += prof(uv + o*28.0*px);
  }
- float m = acc/wsum;
- float forma = m;                                    // what bends the beams: brightness, or depth
- float sujeto = 1.0;                                 // where the subject is (for Fill)
+ sh /= 16.0; kb /= 16.0; nb /= 16.0;
+ float forma = sh;
+ float sujeto = k;
  if(uProf == 1){
-   float n = texture(sTD2DInputs[2], vUV.st).r;      // nearness from the depth model
-   // the subject's own relief (nose, cheeks, chin) matters, not how far it stands: nearness minus its wide
-   // blur, amplified, plus a little of the nearness itself
-   float nb = 0.0, wb = 0.0;
-   for(int i = 0; i < 16; i++){
-     float r = sqrt((float(i) + 0.5)/16.0)*28.0;
-     float a = float(i)*2.39996 + 0.7;
-     nb += texture(sTD2DInputs[2], vUV.st + vec2(cos(a), sin(a))*r*px).r; wb += 1.0;
-   }
-   nb /= wb;
-   forma = clamp(n + (n - nb)*1.5, -0.5, 1.8);
-   sujeto = smoothstep(0.15, 0.45, n);
+   float n = prof(uv);
+   forma = sh + (n - nb)*1.2*k;                      // plus the face's own relief (nose, cheeks, chin)
+   if(uMasc == 0) sujeto = smoothstep(0.15, 0.45, n);
  }
- if(uMasc == 1){                                     // Background = Hide: only the person
-   float k = texture(sTD2DInputs[1], vUV.st).r;
-   m *= k; forma *= k; sujeto = k;
- }
+ m *= k;
  // Fill: dark parts of the subject (black hair, shadows) still get dim beams, so the whole shape is drawn
  if(uMasc == 1 || uProf == 1) m = max(m, uRelleno*sujeto);
  float hay = step(0.03, m);
@@ -68,7 +70,7 @@ uniform sampler2D uMod, uImg;
 uniform vec2 uRes;
 uniform mat4 uMVP;
 uniform int uVertical, uSeg, uFilas, uColor, uProf;
-uniform float uDesp, uFM, uFMRate, uFMProf, uFase, uCorr, uT, uMedio, uCorte, uInt, uSuelo, uAuto;
+uniform float uDesp, uFM, uFMRate, uFMProf, uFase, uCorr, uT, uMedio, uCorte, uInt, uSuelo, uAuto, uFlujo, uDoblar;
 uniform vec3 uTinte;
 out float vLado;
 out float vMedio;
@@ -84,7 +86,11 @@ float media_sujeto(){                                // mean brightness of what 
 // z-extrude), its brightness m and its uv
 vec3 punto(float fila, float t, out float m, out vec2 uv){
  float asp = uRes.x/uRes.y;
- float b = (fila + 0.5)/float(uFilas);
+ // Flow: the beams travel across the picture (one more beam than Lines, so one enters as another leaves);
+ // `id` is the beam's own number, so its noise and ripple go with it instead of jumping when it wraps
+ float fl = fract(uFlujo);
+ float b = (fila - 0.5 + fl)/float(uFilas);
+ float id = fila - floor(uFlujo);
  uv = uVertical == 1 ? vec2(b, t) : vec2(t, b);
  vec4 c = textureLod(uMod, uv, 0.0);
  m = mix(c.r, clamp(c.r*0.6/max(media_sujeto(), 0.05), 0.0, 1.6), uAuto);   // Auto Level
@@ -94,9 +100,11 @@ vec3 punto(float fila, float t, out float m, out vec2 uv){
  float a = t*largo/paso;                             // position along the beam, in beam spacings
  float lam = 1.25/max(uFMRate, 0.05);                // the oscillator's wavelength, in beam spacings
  float fm = sin(6.2831853*(a/lam) + forma*uFMProf*6.2831853 - uFase)*(0.25 + 0.75*smoothstep(0.0, 0.7, m));
- fm += sin(6.2831853*(a/(lam*0.23)) - uFase*1.7 + fila*2.1)*0.12*smoothstep(0.1, 0.8, m);   // fine ripple
- float n = (h21(vec2(floor(a*3.0), fila + floor(uT*24.0)*131.0)) - 0.5)*0.6 + sin(a*0.3 + fila*1.7 + uT*9.0)*0.4;
- float lado = (fm*uFM + n*uCorr*0.35)*paso;          // FM zig-zag + current, sideways in the picture's plane
+ fm += sin(6.2831853*(a/(lam*0.23)) - uFase*1.7 + id*2.1)*0.12*smoothstep(0.1, 0.8, m);   // fine ripple
+ float n = (h21(vec2(floor(a*3.0), id + floor(uT*24.0)*131.0)) - 0.5)*0.6 + sin(a*0.3 + id*1.7 + uT*9.0)*0.4;
+ // Bend: the shape pushes the beam sideways (in beam spacings), so traveling beams wrap around the subject;
+ // plus the FM zig-zag and the current
+ float lado = (forma*uDoblar + fm*uFM + n*uCorr*0.35)*paso;
  vec2 xy = (uv - 0.5)*vec2(2.0*asp, 2.0);
  if(uVertical == 1) xy.x += lado; else xy.y += lado;
  return vec3(xy, forma*uDesp*0.25);
@@ -217,7 +225,7 @@ class Modular(FXBase):
             "beams, Direction = vertical or horizontal beams, Speed = how fast the zig-zags flow (Sync = BPM), "
             "Current = electric jitter, Beam = width in pixels, Smooth = soft or detailed bends, Glow = bloom, "
             "Aberration = RGB split, Trails = feedback, Background = Hide keeps only the person (neural mask).")
-    KNOBS = ["lineas", "desplazar", "girar", "inclinar", "orbita", "balanceo", "zoom", "relleno", "fm", "fm_rate", "fm_prof", "velocidad", "corriente", "grosor", "corte",
+    KNOBS = ["lineas", "flujo", "doblar", "desplazar", "girar", "inclinar", "orbita", "balanceo", "zoom", "relleno", "fm", "fm_rate", "fm_prof", "velocidad", "corriente", "grosor", "corte",
              "intensidad", "suave", "brillo", "aberracion", "estela", "grano", "raster", "imagen", "pulso", "mezcla"]
     PARAMS = [
         P("lineas", "int", 120, "Lines", 20, 600, help="How many beams across the picture."),
@@ -231,13 +239,19 @@ class Modular(FXBase):
                "how bright each beam is."),
         P("relleno", "float", 0.3, "Fill", 0, 1,
           help="With Depth or Background = Hide: dark parts of the subject (black hair, shadows) still get beams."),
-        P("desplazar", "float", 1.2, "Extrude", -6, 6,
+        P("flujo", "float", 1.5, "Flow", -20, 20,
+          help="The beams travel across the picture (beam spacings per second, or per beat with Sync = BPM): "
+               "they come in and wrap around the subject as they pass."),
+        P("doblar", "float", 5.0, "Bend", -20, 20,
+          help="How far the subject's shape pushes the beams sideways (beam spacings): the beams hug its form "
+               "and bunch along its silhouette."),
+        P("desplazar", "float", 0.0, "Extrude", -6, 6,
           help="How far brightness (or depth) lifts the beams towards the camera, like the Rutt/Etra's z-extrude. "
-               "Turn the view to see the relief."),
-        P("girar", "float", 28.0, "Turn", -90, 90, help="Turns the relief left/right (degrees)."),
-        P("inclinar", "float", -8.0, "Tilt", -80, 80, help="Tilts the relief up/down (degrees)."),
+               "Off by default (flat, like the references); with Turn or Tilt it becomes a 3D relief."),
+        P("girar", "float", 0.0, "Turn", -90, 90, help="Turns the relief left/right (degrees)."),
+        P("inclinar", "float", 0.0, "Tilt", -80, 80, help="Tilts the relief up/down (degrees)."),
         P("orbita", "float", 0.0, "Orbit", -90, 90, help="Keeps turning, in degrees per second."),
-        P("balanceo", "float", 0.3, "Sway", 0, 2, help="Slow camera sway that shows the relief."),
+        P("balanceo", "float", 0.0, "Sway", 0, 2, help="Slow camera sway that shows the relief."),
         P("zoom", "float", 1.0, "Zoom", 0.3, 4),
         P("fm", "float", 0.2, "FM", 0, 3, help="Size of the zig-zag oscillator riding on each beam."),
         P("fm_rate", "float", 0.4, "FM Rate", 0.1, 6, help="How tight the zig-zags are."),
@@ -252,7 +266,7 @@ class Modular(FXBase):
         P("intensidad", "float", 4.0, "Intensity", 0, 8, help="Brightness of the beams (bright ones burn white)."),
         P("auto", "bool", True, "Auto Level",
           help="Scales the picture's brightness so the subject's mean is mid-gray: dark cameras still bend fully."),
-        P("suave", "float", 4.0, "Smooth", 0, 16, help="Blur of the picture that bends the beams: high = smooth."),
+        P("suave", "float", 10.0, "Smooth", 0, 40, help="Blur of the picture that bends the beams: high = smooth."),
         P("color", "menu", "tinte", "Color", options=["tinte", "imagen"], option_labels=["Tint", "Image"],
           help="Tint = one phosphor color with a white core. Image = each beam takes the picture's color."),
         P("tinte", "rgb", [0.62, 0.34, 1.0], "Tint Color", enable_if=("color", ["tinte"])),
@@ -278,6 +292,8 @@ class Modular(FXBase):
         self._recorte = None
         self._prof = None
         self._t_orb = None
+        self._t_flu = None
+        self._pos_flu = 0.0
         self._ang_orb = 0.0
 
     def _avanzar(self):
@@ -294,6 +310,20 @@ class Modular(FXBase):
             self._fase += d * v
         self._t_previo = t
         return self._fase * 6.2831853
+
+    def _flujo(self):
+        """How far the beams have traveled, in beam spacings = integral of Flow (per second, or per beat)."""
+        g = self.graph
+        bpm = self.p("ritmo") == "bpm"
+        t = float(g.beat if bpm else g.t)
+        v = float(self.p("flujo"))
+        d = None if self._t_flu is None else t - self._t_flu
+        if d is None or not (0.0 <= d <= (2.0 if bpm else 0.5)):
+            self._pos_flu = t * v
+        else:
+            self._pos_flu += d * v
+        self._t_flu = t
+        return self._pos_flu
 
     def _orbita(self):
         """Orbit angle = integral of Orbit (degrees per second), like the phase."""
@@ -364,7 +394,7 @@ class Modular(FXBase):
         mod.use(location=0)
         src.use(location=1)
         u = {"uMod": 0, "uImg": 1, "uRes": (float(w), float(h)), "uVertical": 1 if vertical else 0,
-             "uSeg": seg, "uFilas": filas, "uColor": 1 if self.p("color") == "imagen" else 0,
+             "uSeg": seg, "uFilas": filas, "uFlujo": self._flujo(), "uDoblar": float(self.p("doblar")), "uColor": 1 if self.p("color") == "imagen" else 0,
              "uDesp": desp, "uFM": float(self.p("fm")), "uFMRate": float(self.p("fm_rate")),
              "uFMProf": float(self.p("fm_prof")), "uFase": self._avanzar(), "uCorr": float(self.p("corriente")),
              "uT": float(g.t), "uMedio": float(self.p("grosor")), "uCorte": float(self.p("corte")),
@@ -385,7 +415,7 @@ class Modular(FXBase):
         ctx.disable(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
         ctx.enable(moderngl.BLEND)
         ctx.blend_func = moderngl.ONE, moderngl.ONE
-        self._haz_vao.render(moderngl.TRIANGLES, vertices=6 * seg * filas)
+        self._haz_vao.render(moderngl.TRIANGLES, vertices=6 * seg * (filas + 1))
         ctx.disable(moderngl.BLEND)
         ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
         # Trails
