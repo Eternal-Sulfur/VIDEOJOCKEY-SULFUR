@@ -159,7 +159,11 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   along the slope of the soft shape taken at two wide scales (modulator mipmaps 3 and 5), so lines lean in from far
   away and converge on the silhouette from both sides; Backdrop (default 0.6) keeps beams lit in the dark; Dither
   breaks beams into 3 px dots with per-dot RGB tints (PCG hash in the fragment shader); tint default electric blue;
-  Lines 80, Flow 0.4, Smooth 24. Use Background = Keep for
+  Lines 80, Flow 0.4, Smooth 24. After the owner's test on a 4K hand clip ("se ve mal"): a
+  beam takes its brightness and shape from where it IS after Pull/Bend (not where it started), so the lines pulled
+  into the subject light up and draw it; the FM zig-zag and most of the jitter live only on the subject (background
+  lines stay straight and calm, like the reference); Bend defaults to 0 (it made bright jumps on the silhouette);
+  Backdrop 0.4. Use Background = Keep for
   visuals without a person (Hide with nobody in frame is black).
   Second effect: **Portal** (`fx.portal`), the owner's M4GICO rig (thunder video -> soft inverted Threshold ->
   luminance-difference Composite -> Displace of a Feedback with offset (0,1) and Extend stretch -> inverted

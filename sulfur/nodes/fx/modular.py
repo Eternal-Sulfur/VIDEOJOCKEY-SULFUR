@@ -96,29 +96,33 @@ vec3 punto(float fila, float t, out float m, out vec2 uv){
  float b = (fila - 0.5 + fl)/float(uFilas);
  float id = fila - floor(uFlujo);
  uv = uVertical == 1 ? vec2(b, t) : vec2(t, b);
- vec4 c = textureLod(uMod, uv, 0.0);
- m = mix(c.r, clamp(c.r*0.6/max(media_sujeto(), 0.05), 0.0, 1.6), uAuto);   // Auto Level
- float forma = uProf == 1 ? c.a : m;
  float paso = 2.0/float(uFilas)*(uVertical == 1 ? asp : 1.0);    // world units between beams
  float largo = (uVertical == 1 ? 2.0 : 2.0*asp);
  float a = t*largo/paso;                             // position along the beam, in beam spacings
- float lam = 1.25/max(uFMRate, 0.05);                // the oscillator's wavelength, in beam spacings
- float fm = sin(6.2831853*(a/lam) + forma*uFMProf*6.2831853 - uFase)*(0.25 + 0.75*smoothstep(0.0, 0.7, m));
- fm += sin(6.2831853*(a/(lam*0.23)) - uFase*1.7 + id*2.1)*0.12*smoothstep(0.1, 0.8, m);   // fine ripple
- float n = (h21(vec2(floor(a*3.0), id + floor(uT*24.0)*131.0)) - 0.5)*0.6 + sin(a*0.3 + id*1.7 + uT*9.0)*0.4;
- // Pull: beams are drawn towards the subject from both sides (along the slope of its soft shape), so the
- // background lines curve in around it and bunch along its silhouette
  vec2 eje = uVertical == 1 ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
- // the slope is taken at two wide scales (the modulator's mipmaps), so lines far from the subject already lean in
+ float forma0 = textureLod(uMod, uv, 1.0).a;
+ // Pull: beams are drawn towards the subject from both sides (along the slope of its soft shape, taken at two
+ // wide scales of the modulator's mipmaps), so the lines curve in from far away and gather into it
  vec2 e1 = eje*8.0/vec2(textureSize(uMod, 0)), e2 = eje*24.0/vec2(textureSize(uMod, 0));
  float p1 = (textureLod(uMod, uv + e1, 3.0).a - textureLod(uMod, uv - e1, 3.0).a)/(2.0*dot(e1, eje));
  float p2 = (textureLod(uMod, uv + e2, 5.0).a - textureLod(uMod, uv - e2, 5.0).a)/(2.0*dot(e2, eje));
  float pend = (0.6*p1 + 0.4*p2)/float(uFilas);
- // Bend: the shape pushes the beam sideways (in beam spacings); plus the FM zig-zag and the current
- float lado = (pend*uAtrae*6.0 + forma*uDoblar + fm*uFM + n*uCorr*0.35)*paso;
+ float lado = (pend*uAtrae*6.0 + forma0*uDoblar)*paso;          // Pull + Bend, in world units
+ // a beam lights up where it IS, not where it started: lines pulled into the subject take its light, so the
+ // subject is drawn by the lines that came in
+ vec2 uvd = uv + eje*lado/(uVertical == 1 ? 2.0*asp : 2.0);
+ vec4 c = textureLod(uMod, uvd, 0.0);
+ m = mix(c.r, clamp(c.r*0.6/max(media_sujeto(), 0.05), 0.0, 1.6), uAuto);   // Auto Level
+ float forma = uProf == 1 ? c.a : m;
+ float sobre = smoothstep(0.04, 0.5, m);             // on the subject (the zig-zag and jitter live there only)
+ float lam = 1.25/max(uFMRate, 0.05);                // the oscillator's wavelength, in beam spacings
+ float fm = sin(6.2831853*(a/lam) + forma*uFMProf*6.2831853 - uFase)*sobre;
+ fm += sin(6.2831853*(a/(lam*0.23)) - uFase*1.7 + id*2.1)*0.12*smoothstep(0.1, 0.8, m);   // fine ripple
+ float n = (h21(vec2(floor(a*3.0), id + floor(uT*24.0)*131.0)) - 0.5)*0.6 + sin(a*0.3 + id*1.7 + uT*9.0)*0.4;
+ lado += (fm*uFM + n*uCorr*0.35*(0.15 + 0.85*sobre))*paso;
  gId = id;
+ uv = uvd;
  vec2 xy = (uv - 0.5)*vec2(2.0*asp, 2.0);
- if(uVertical == 1) xy.x += lado; else xy.y += lado;
  return vec3(xy, forma*uDesp*0.25);
 }
 
@@ -278,12 +282,12 @@ class Modular(FXBase):
         P("atraer", "float", 10.0, "Pull", -20, 20,
           help="Beams are drawn towards the subject from both sides: the lines curve in around it and bunch "
                "along its silhouette (negative pushes them away)."),
-        P("fondo_lineas", "float", 0.6, "Backdrop", 0, 1,
+        P("fondo_lineas", "float", 0.4, "Backdrop", 0, 1,
           help="Brightness of the beams where there is no subject, so the lines run through the dark and visibly "
                "come in to take the shape (0 = only the subject)."),
         P("puntos", "float", 0.25, "Dither", 0, 1,
           help="Beams break into dots, each a little off in color (a digitized analog signal)."),
-        P("doblar", "float", 1.0, "Bend", -20, 20,
+        P("doblar", "float", 0.0, "Bend", -20, 20,
           help="How far the subject's shape pushes the beams sideways (beam spacings): the beams hug its form "
                "and bunch along its silhouette."),
         P("desplazar", "float", 0.0, "Extrude", -6, 6,
