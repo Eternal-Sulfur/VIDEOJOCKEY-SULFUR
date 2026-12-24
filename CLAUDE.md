@@ -170,7 +170,13 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   SUMA_SRC loops the row), so lines bunch into the bright subject; each line's half width = Beam + Width x 0.42 x local
   spacing x brightness at the line's CENTER (read back along phi's gradient), always leaving a dark gap: tone is width,
   like SquiggleDraw / line halftones, and 40-60 lines draw a face. In Field mode MOD_SRC packs raw brightness and the
-  subject (Fill only adds thin dim lines, it no longer brightens hair). Use Background = Keep for
+  subject (Fill only adds thin dim lines, it no longer brightens hair). Glitch page ("dale ese toque cyber glitch",
+  read again from the same clip's frames: a big hard-edged rectangle where the lines run the other way as zig-zag rows,
+  rows torn sideways, sparse RGB dashes, bright parts broken into cyan/pink scan rows): Glitch (master, default 0.7) x Blocks (0.6)
+  (Field only: `_bloques`, CPU, seeded by the step: a tall band held 16 steps + a thin strip held 3, kind 0 = lines
+  turn 90 degrees into in-phase triangle-wave rows (Zig-Zag), kind 1 = the picture slips sideways), Tear, Sparkle and
+  Chroma (SALIDA_SRC, both modes), all on a step clock of Glitch Rate (`_paso_glitch`: per second, or per beat x 0.5
+  with Sync = BPM), so exports repeat. Tint default (0.2, 0.48, 1.0). Use Background = Keep for
   visuals without a person (Hide with nobody in frame is black).
   Second effect: **Portal** (`fx.portal`), the owner's M4GICO rig (thunder video -> soft inverted Threshold ->
   luminance-difference Composite -> Displace of a Feedback with offset (0,1) and Extend stretch -> inverted

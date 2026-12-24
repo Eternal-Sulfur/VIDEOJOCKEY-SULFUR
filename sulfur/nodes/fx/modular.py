@@ -16,6 +16,7 @@ Trails (max feedback), bloom (half -> quarter -> eighth size) and a final pass w
 rolls the brightest beams into white, aberration along the bending axis, raster and grain.
 """
 import math
+import struct
 
 import moderngl
 
@@ -245,7 +246,9 @@ CAMPO_SRC = GLSL_COMUN + """
 #define uImg sTD2DInputs[2]
 uniform int uVertical, uFilas, uColor, uProf;
 uniform float uFlujo, uFM, uFMRate, uFMProf, uFase, uCorr, uT, uMedio, uAncho, uCorte, uInt, uAuto, uFondoL, uPuntos,
-  uRelleno;
+  uRelleno, uZig;
+uniform vec4 uBloque[2];                             // glitch blocks: x0, y0, x1, y1 (uv)
+uniform vec2 uBTipo, uBDx;                           // kind (0 = lines turn 90 degrees, 1 = the slice slips), shift
 uniform vec3 uTinte;
 out vec4 fragColor;
 float media_sujeto(){ vec4 c = textureLod(uMod, vec2(0.5), 20.0); return c.g > 1e-4 ? c.b/c.g : 0.5; }
@@ -259,8 +262,17 @@ void main(){
  float largo_px = uVertical == 1 ? res.y : res.x;
  float N = float(uFilas);
  float phi = texture(uSuma, s).r*N + uFlujo;
+ // glitch block under this pixel: a hard-edged rectangle where the lines turn 90 degrees into zig-zag rows,
+ // or where the picture slips sideways (the cuts in the reference)
+ int bq = -1;
+ for(int i = 0; i < 2; i++){
+   vec4 r = uBloque[i];
+   if(uv.x >= r.x && uv.x < r.z && uv.y >= r.y && uv.y < r.w) bq = i;
+ }
+ vec2 uvm = uv;                                      // where the picture is read
+ if(bq >= 0 && uBTipo[bq] > 0.5) uvm.x = clamp(uv.x + uBDx[bq], 0.0, 1.0);
  // the subject under this pixel (soft), for the zig-zag and the jitter: they live on the subject only
- vec4 c0 = textureLod(uMod, uv, 2.0);
+ vec4 c0 = textureLod(uMod, uvm, 2.0);
  float m0 = nivel(c0.r);
  float sobre = smoothstep(0.05, 0.5, m0)*c0.g;
  float paso_px = largo_px/N*(uVertical == 1 ? res.x/res.y : res.y/res.x);   // even spacing, in pixels
@@ -271,6 +283,15 @@ void main(){
  float id0 = floor(phi + 0.5) - floor(uFlujo);
  float n = ruido(a*1.3 + id0*7.0 + uT*3.0)*0.7 + sin(a*0.31 + id0*1.7 + uT*9.0)*0.3;
  phi += fm*uFM*0.35 + n*uCorr*0.12*(0.1 + 0.9*sobre);
+ float lp = s.y*largo_px/3.0;                        // along the line, in 3 px dither cells
+ if(bq >= 0 && uBTipo[bq] < 0.5){
+   // turned block: even rows across the old lines, each a sharp zig-zag (triangle wave) whose phase slides
+   vec2 q = (uVertical == 1 ? vec2(uv.y*res.y, uv.x*res.x) : vec2(uv.x*res.x, uv.y*res.y))/max(paso_px, 1.0);
+   float zz = abs(fract(q.y/1.6 + uBDx[bq]*7.0 - uFase*0.05) - 0.5)*4.0 - 1.0;   // rows in step: parallel chevrons
+   phi = q.x + zz*(0.2 + 0.25*sobre)*uZig + fm*uFM*0.2;
+   id0 = floor(phi + 0.5) + 977.0;
+   lp = q.y*paso_px/3.0;
+ }
  // distance to the nearest line, in pixels (phi's screen gradient = lines per pixel)
  vec2 gr = vec2(dFdx(phi), dFdy(phi));
  float g = clamp(length(gr), 1e-4, 2.0);
@@ -279,7 +300,7 @@ void main(){
  float esp = 1.0/g;                                  // local spacing, in pixels
  // read the picture at the line's center, so each line is even on both sides (clean engraving)
  vec2 dir = gr/max(length(gr), 1e-6);
- vec2 uvc = uv - dir*(fr/g)/res;
+ vec2 uvc = uvm - dir*(fr/g)/res;
  vec4 c = textureLod(uMod, uvc, 0.7);                // a touch soft: lone highlights don't swell into blobs
  float m = nivel(c.r);
  float vis = smoothstep(uCorte, uCorte + 0.12, m);
@@ -290,13 +311,12 @@ void main(){
  float cob = clamp(hw - d + 0.5, 0.0, 1.0);
  float nucleo = exp(-d*d/max(hw*hw, 0.36)*2.0);
  float alfa = cob*(0.6 + 0.4*nucleo) + nucleo*0.12;
- float e = (0.3 + 0.7*t*t)*vis*uInt*0.3;            // the brightest lines burn white in the tone map
+ float e = (0.3 + 0.7*t*t)*vis*uInt*0.24;           // the brightest lines burn white in the tone map
  e = max(e, uRelleno*c.g*uInt*0.08);                 // Fill: dark parts of the subject still get thin dim lines
  e = max(e, uFondoL*0.55);                           // Backdrop: thin lines keep running through the dark
  vec3 col = uTinte;
  if(uColor == 1){ vec3 img = textureLod(uImg, uvc, 0.0).rgb; col = img/max(max(img.r, max(img.g, img.b)), 0.1); }
  if(uPuntos > 0.0){
-   float lp = s.y*largo_px/3.0;
    float dd = abs(fract(lp) - 0.5);
    alfa *= mix(1.0, smoothstep(0.5, 0.15, dd)*1.5, uPuntos*(0.3 + 0.7*sobre));
    float r = h21(vec2(floor(lp), id0 + floor(uT*20.0)*7.0));
@@ -331,7 +351,7 @@ void main(){
 }"""
 
 SALIDA_SRC = GLSL_COMUN + """
-uniform float uGlow, uAber, uRaster, uGrano, uImagen, uT;
+uniform float uGlow, uAber, uRaster, uGrano, uImagen, uT, uDesg, uChisp, uCroma, uPaso;
 uniform int uVertical;
 uniform sampler2D uOrig;
 uniform vec3 uTinte;
@@ -339,8 +359,20 @@ out vec4 fragColor;
 void main(){
  vec2 uv = vUV.st;
  vec2 res = vec2(textureSize(sTD2DInputs[0], 0));
+ float fila = floor(uv.y*res.y);
+ // Tear: horizontal bands of rows slip sideways for a moment (a bad sync), with their own RGB split
+ float rasgo = 0.0;
+ if(uDesg > 0.0){
+   float alto = h21(vec2(uPaso, 1.7)) < 0.5 ? 6.0 : 34.0;
+   float banda = floor(fila/alto);
+   float r = h21(vec2(banda, uPaso));
+   if(r < uDesg*0.22){
+     rasgo = (h21(vec2(banda, uPaso + 0.5)) - 0.5)*2.0;
+     uv.x += rasgo*uDesg*0.08 + (h21(vec2(fila, uPaso)) - 0.5)*1.5/res.x;
+   }
+ }
  // aberration: red and blue beams slip apart along the bending axis
- vec2 o = (uVertical == 1 ? vec2(1.0, 0.0) : vec2(0.0, 1.0))*uAber*2.5/res;
+ vec2 o = (uVertical == 1 ? vec2(1.0, 0.0) : vec2(0.0, 1.0))*(uAber*2.5 + abs(rasgo)*6.0)/res;
  vec3 c;
  c.r = texture(sTD2DInputs[0], uv + o).r;
  c.g = texture(sTD2DInputs[0], uv).g;
@@ -351,10 +383,27 @@ void main(){
  vec3 tono = L > 1e-5 ? c/L*(1.0 - exp(-L*1.2)) : c;
  float blanco = smoothstep(0.7, 2.4, L);
  c = mix(tono, vec3(1.0 - exp(-L*1.2)), blanco*0.85);
+ // Chroma: bright beams break into fine scan rows that alternate cyan and pink (a VHS chroma smear)
+ if(uCroma > 0.0){
+   float k = uCroma*smoothstep(0.25, 0.9, max(c.r, max(c.g, c.b)));
+   bool par = mod(fila + floor(h21(vec2(floor(fila/3.0), uPaso))*2.0), 2.0) < 1.0;
+   c *= mix(vec3(1.0), par ? vec3(1.35, 0.62, 1.18) : vec3(0.55, 1.15, 1.25), k);
+   c *= 1.0 - k*0.25*step(0.5, fract(fila*0.5));
+ }
+ // Sparkle: sparse RGB dashes (3 px long, 1 px tall) shimmering in the dark, more near the light
+ if(uChisp > 0.0){
+   vec2 celda = vec2(floor(gl_FragCoord.x/3.0), fila);
+   float r = h21(celda + floor(uT*24.0)*vec2(13.0, 7.0));
+   float cerca = clamp(dot(texture(sTD2DInputs[2], uv).rgb, vec3(0.33))*6.0, 0.0, 1.0);
+   if(r < uChisp*(0.012 + 0.05*cerca)){
+     float q = h21(celda + 3.3 + floor(uT*24.0));
+     vec3 cc = q < 0.3 ? vec3(0.2, 1.0, 0.35) : (q < 0.55 ? vec3(1.0, 0.25, 0.35) : (q < 0.85 ? vec3(0.3, 0.45, 1.0) : vec3(1.0)));
+     c += cc*(0.5 + 0.5*h21(celda + 9.1));
+   }
+ }
  vec4 ci = texture(uOrig, uv);
  vec3 img = ci.a > 1e-5 ? ci.rgb/ci.a : ci.rgb;
  c += img*uImagen*0.5;
- float fila = floor(uv.y*res.y);
  c += uTinte*uRaster*0.05*step(0.5, fract(fila*0.25));        // faint CRT raster in the dark
  c += (h21(gl_FragCoord.xy + floor(uT*30.0)*17.0) - 0.5)*uGrano*0.08;
  fragColor = TDOutputSwizzle(vec4(max(c, 0.0), 1.0));
@@ -368,7 +417,9 @@ class Modular(FXBase):
     ORDER = 600
     HELP = ("Scan-processor lines, like an analog modular video synth (Rutt/Etra + video FM). Draw = Field "
             "(default): a few dozen glowing lines engrave the picture; each line gets fatter where it is bright and "
-            "the lines bunch into the subject (Gather), so a face reads with 40-60 lines. Draw = Beams: the "
+            "the lines bunch into the subject (Gather), so a face reads with 40-60 lines. Glitch page: blocks where the lines turn into zig-zag rows or slip sideways, "
+            "torn rows, RGB sparkle and cyan/pink chroma rows (Glitch = master amount, Glitch Rate = how often they "
+            "change). Draw = Beams: the "
             "picture is redrawn as hundreds of thin glowing beams. Brightness bends each beam sideways (Displace) and pushes "
             "a fast oscillator riding on it (FM: zig-zags that tighten over bright parts). Bunched beams on the "
             "edges burn into white-hot electric contours; dark parts fade to black (Black Cut). Lines = how many "
@@ -376,7 +427,8 @@ class Modular(FXBase):
             "Current = electric jitter, Beam = width in pixels, Smooth = soft or detailed bends, Glow = bloom, "
             "Aberration = RGB split, Trails = feedback, Background = Hide keeps only the person (neural mask).")
     KNOBS = ["lineas", "flujo", "juntar", "ancho", "atraer", "fondo_lineas", "puntos", "doblar", "desplazar", "girar", "inclinar", "orbita", "balanceo", "zoom", "relleno", "fm", "fm_rate", "fm_prof", "velocidad", "corriente", "grosor", "corte",
-             "intensidad", "suave", "brillo", "aberracion", "estela", "grano", "raster", "imagen", "pulso", "mezcla"]
+             "intensidad", "suave", "brillo", "aberracion", "estela", "grano", "raster", "imagen", "pulso", "glitch", "bloques", "zigzag", "desgarro", "chispas",
+             "croma", "vel_glitch", "mezcla"]
     PARAMS = [
         P("lineas", "int", 60, "Lines", 10, 600, help="How many lines across the picture."),
         P("dibujo", "menu", "campo", "Draw", options=["campo", "haces"], option_labels=["Field", "Beams"],
@@ -435,7 +487,7 @@ class Modular(FXBase):
         P("suave", "float", 24.0, "Smooth", 0, 40, help="Blur of the picture that bends the beams: high = smooth."),
         P("color", "menu", "tinte", "Color", options=["tinte", "imagen"], option_labels=["Tint", "Image"],
           help="Tint = one phosphor color with a white core. Image = each beam takes the picture's color."),
-        P("tinte", "rgb", [0.3, 0.62, 1.0], "Tint Color", enable_if=("color", ["tinte"])),
+        P("tinte", "rgb", [0.2, 0.48, 1.0], "Tint Color", enable_if=("color", ["tinte"])),
         P("fondo", "menu", "ocultar", "Background", options=["mantener", "ocultar"],
           option_labels=["Keep", "Hide (person)"],
           help="Hide (default): only the person makes beams (neural person mask, like the Webcam's Remove "
@@ -446,11 +498,24 @@ class Modular(FXBase):
         P("grano", "float", 0.15, "Grain", 0, 1, help="Camera grain."),
         P("raster", "float", 0.0, "Raster", 0, 1, help="Faint CRT raster lines in the dark."),
         P("imagen", "float", 0.0, "Image", 0, 1, help="The original picture under the beams."),
+        P("glitch", "float", 0.7, "Glitch", 0, 1, page="Glitch",
+          help="Cyber glitch amount (scales Blocks, Tear, Sparkle and Chroma; 0 = clean)."),
+        P("bloques", "float", 0.6, "Blocks", 0, 1, page="Glitch",
+          help="Field: hard-edged rectangles where the lines turn into zig-zag rows or the picture slips sideways."),
+        P("zigzag", "float", 1.0, "Zig-Zag", 0, 2, page="Glitch", help="How sharp the zig-zag rows inside a block are."),
+        P("desgarro", "float", 0.4, "Tear", 0, 1, page="Glitch",
+          help="Bands of rows slip sideways for a moment, with an RGB split (bad sync)."),
+        P("chispas", "float", 0.5, "Sparkle", 0, 1, page="Glitch",
+          help="Sparse RGB dashes shimmering in the dark, more near the light (digital noise)."),
+        P("croma", "float", 0.6, "Chroma", 0, 1, page="Glitch",
+          help="Bright lines break into fine scan rows alternating cyan and pink (VHS chroma)."),
+        P("vel_glitch", "float", 8.0, "Glitch Rate", 0.5, 30, page="Glitch",
+          help="How often the glitches change (per second; with Sync = BPM, per beat x 0.5)."),
         P("pulso", "float", 0.0, "Beat Pulse", 0, 3, help="Extrude jumps on every beat and settles."),
     ]
 
     SOLO_HACES = ("atraer", "doblar", "desplazar", "girar", "inclinar", "orbita", "balanceo", "zoom", "pulso")
-    SOLO_CAMPO = ("juntar", "ancho")
+    SOLO_CAMPO = ("juntar", "ancho", "bloques", "zigzag")
 
     def perillas(self):
         fuera = self.SOLO_HACES if self.p("dibujo") == "campo" else self.SOLO_CAMPO
@@ -509,6 +574,41 @@ class Modular(FXBase):
             self._ang_orb += d * v
         self._t_orb = t
         return self._ang_orb
+
+    def _paso_glitch(self):
+        """Glitch step number: the glitches change on a clock of Glitch Rate (per second, or per beat), so exports
+        repeat the preview exactly."""
+        bpm = self.p("ritmo") == "bpm"
+        t = float(self.graph.beat if bpm else self.graph.t)
+        v = max(0.05, float(self.p("vel_glitch")) * (0.5 if bpm else 1.0))
+        return int(math.floor(t * v))
+
+    def _bloques(self, paso):
+        """Up to two glitch blocks, each held for a few steps: a tall band (like the reference's big slipped
+        rectangle) and a thin strip. Seeded by the step, so they repeat in exports."""
+        import random
+        k = float(self.p("glitch")) * float(self.p("bloques"))
+        rects, tipos, dxs = [(0.0, 0.0, 0.0, 0.0)] * 2, [0.0, 0.0], [0.0, 0.0]
+        for i in range(2):
+            largo = 16 if i == 0 else 3
+            seg = (paso + i * 2) // largo
+            rng = random.Random(seg * 7919 + i * 104729 + 17)
+            if rng.random() >= min(1.0, k * (1.6 if i == 0 else 0.8)):
+                continue
+            if i == 0:
+                w = rng.uniform(0.3, 0.6)
+                x0 = rng.choice([0.0, 1.0 - w, rng.uniform(0.0, 1.0 - w)])
+                y0 = rng.uniform(0.0, 0.12)
+                h = rng.uniform(0.7, 0.96 - y0)
+            else:
+                w = rng.uniform(0.4, 1.0)
+                x0 = rng.uniform(0.0, 1.0 - w)
+                h = rng.uniform(0.03, 0.18)
+                y0 = rng.uniform(0.0, 1.0 - h)
+            rects[i] = (x0, y0, x0 + w, y0 + h)
+            tipos[i] = 0.0 if rng.random() < 0.65 else 1.0
+            dxs[i] = rng.uniform(-0.12, 0.12)
+        return rects, tipos, dxs
 
     def _buf(self, attr, size, clear=False):
         tex = getattr(self, attr, None)
@@ -573,7 +673,11 @@ class Modular(FXBase):
         suma.repeat_x = suma.repeat_y = False
         suma.filter = (moderngl.LINEAR, moderngl.LINEAR)
         haz, hfbo = self._buf("_haz", (w, h))
-        gpu.run(gpu.program(CAMPO_SRC), hfbo, [mod, suma, src], {
+        rects, tipos, dxs = self._bloques(self._paso_glitch())
+        prog = gpu.program(CAMPO_SRC)
+        if "uBloque" in prog:
+            prog["uBloque"].write(b"".join(struct.pack("4f", *r) for r in rects)[:16 * prog["uBloque"].array_length])
+        gpu.run(prog, hfbo, [mod, suma, src], {
             "uVertical": 1 if vertical else 0, "uFilas": filas, "uColor": 1 if self.p("color") == "imagen" else 0,
             "uProf": 1 if prof is not None else 0, "uFlujo": self._flujo(), "uFM": float(self.p("fm")),
             "uFMRate": float(self.p("fm_rate")), "uFMProf": float(self.p("fm_prof")), "uFase": self._avanzar(),
@@ -581,6 +685,7 @@ class Modular(FXBase):
             "uAncho": float(self.p("ancho")), "uCorte": float(self.p("corte")), "uInt": float(self.p("intensidad")),
             "uAuto": 1.0 if self.p("auto") else 0.0, "uFondoL": float(self.p("fondo_lineas")),
             "uPuntos": float(self.p("puntos")), "uRelleno": float(self.p("relleno")),
+            "uZig": float(self.p("zigzag")), "uBTipo": tuple(tipos), "uBDx": tuple(dxs),
             "uTinte": tuple(self.p("tinte"))[:3]})
         return haz
 
@@ -662,8 +767,11 @@ class Modular(FXBase):
             gpu.run(gpu.program(DESENFOQUE_SRC), e2fbo, [e1], {"uDir": (1.5, 0.0)})
             gpu.run(gpu.program(DESENFOQUE_SRC), e1fbo, [e2], {"uDir": (0.0, 1.5)})
             b1, b2 = q1, e1
+        gk = float(self.p("glitch"))
         src.use(location=5)
         gpu.run(gpu.program(SALIDA_SRC), self.target(), [haz, b1, b2], {"uOrig": 5,
             "uGlow": glow, "uAber": float(self.p("aberracion")), "uRaster": float(self.p("raster")),
             "uGrano": float(self.p("grano")), "uImagen": float(self.p("imagen")), "uT": float(g.t),
-            "uVertical": 1 if vertical else 0, "uTinte": tuple(self.p("tinte"))[:3]})
+            "uVertical": 1 if vertical else 0, "uTinte": tuple(self.p("tinte"))[:3],
+            "uDesg": gk * float(self.p("desgarro")), "uChisp": gk * float(self.p("chispas")),
+            "uCroma": gk * float(self.p("croma")), "uPaso": float(self._paso_glitch() % 4096)})
