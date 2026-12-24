@@ -272,7 +272,7 @@ void main(){
  vec2 uvm = uv;                                      // where the picture is read
  if(bq >= 0 && uBTipo[bq] > 0.5) uvm.x = clamp(uv.x + uBDx[bq], 0.0, 1.0);
  // the subject under this pixel (soft), for the zig-zag and the jitter: they live on the subject only
- vec4 c0 = textureLod(uMod, uvm, 2.0);
+ vec4 c0 = textureLod(uMod, uv, 2.0);
  float m0 = nivel(c0.r);
  float sobre = smoothstep(0.05, 0.5, m0)*c0.g;
  float paso_px = largo_px/N*(uVertical == 1 ? res.x/res.y : res.y/res.x);   // even spacing, in pixels
@@ -284,16 +284,22 @@ void main(){
  float n = ruido(a*1.3 + id0*7.0 + uT*3.0)*0.7 + sin(a*0.31 + id0*1.7 + uT*9.0)*0.3;
  phi += fm*uFM*0.35 + n*uCorr*0.12*(0.1 + 0.9*sobre);
  float lp = s.y*largo_px/3.0;                        // along the line, in 3 px dither cells
+ // turned block: even rows across the old lines, each a sharp zig-zag (triangle wave) whose phase slides.
+ // Both fields are computed everywhere and differentiated separately, so the block's cut is clean (taking the
+ // gradient across the jump drew a line along the block's border)
+ vec2 q = (uVertical == 1 ? vec2(uv.y*res.y, uv.x*res.x) : vec2(uv.x*res.x, uv.y*res.y))/max(paso_px, 1.0);
+ float bdx = uBDx[0];                               // one phase for every block: no seam between them
+ float zz = abs(fract(q.y/1.6 + bdx*7.0 - uFase*0.05) - 0.5)*4.0 - 1.0;   // rows in step: parallel chevrons
+ float phiB = q.x + zz*(0.2 + 0.25*sobre)*uZig + fm*uFM*0.2;
+ vec2 grA = vec2(dFdx(phi), dFdy(phi));
+ vec2 grB = vec2(dFdx(phiB), dFdy(phiB));
+ vec2 gr = grA;
  if(bq >= 0 && uBTipo[bq] < 0.5){
-   // turned block: even rows across the old lines, each a sharp zig-zag (triangle wave) whose phase slides
-   vec2 q = (uVertical == 1 ? vec2(uv.y*res.y, uv.x*res.x) : vec2(uv.x*res.x, uv.y*res.y))/max(paso_px, 1.0);
-   float zz = abs(fract(q.y/1.6 + uBDx[bq]*7.0 - uFase*0.05) - 0.5)*4.0 - 1.0;   // rows in step: parallel chevrons
-   phi = q.x + zz*(0.2 + 0.25*sobre)*uZig + fm*uFM*0.2;
+   phi = phiB; gr = grB;
    id0 = floor(phi + 0.5) + 977.0;
    lp = q.y*paso_px/3.0;
  }
  // distance to the nearest line, in pixels (phi's screen gradient = lines per pixel)
- vec2 gr = vec2(dFdx(phi), dFdy(phi));
  float g = clamp(length(gr), 1e-4, 2.0);
  float fr = phi - floor(phi + 0.5);
  float d = abs(fr)/g;

@@ -174,7 +174,8 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   read again from the same clip's frames: a big hard-edged rectangle where the lines run the other way as zig-zag rows,
   rows torn sideways, sparse RGB dashes, bright parts broken into cyan/pink scan rows): Glitch (master, default 0.7) x Blocks (0.6)
   (Field only: `_bloques`, CPU, seeded by the step: a tall band held 16 steps + a thin strip held 3, kind 0 = lines
-  turn 90 degrees into in-phase triangle-wave rows (Zig-Zag), kind 1 = the picture slips sideways), Tear, Sparkle and
+  turn 90 degrees into in-phase triangle-wave rows (Zig-Zag; both phase fields are computed and differentiated
+  everywhere, so the cut has no outline), kind 1 = the picture slips sideways), Tear, Sparkle and
   Chroma (SALIDA_SRC, both modes), all on a step clock of Glitch Rate (`_paso_glitch`: per second, or per beat x 0.5
   with Sync = BPM), so exports repeat. Tint default (0.2, 0.48, 1.0). Use Background = Keep for
   visuals without a person (Hide with nobody in frame is black).
