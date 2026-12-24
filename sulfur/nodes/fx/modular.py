@@ -24,7 +24,7 @@ from ...engine.gpu import look_at, mat_bytes, perspective
 from ...engine.neuronal import GLSL_COMUN
 from ._base import FXBase
 
-MOD_SRC = """uniform float uSuave, uRelleno; uniform int uMasc, uProf; out vec4 fragColor;
+MOD_SRC = """uniform float uSuave, uRelleno; uniform int uMasc, uProf, uCampo; out vec4 fragColor;
 float lum(vec2 uv){ vec4 c = texture(sTD2DInputs[0], uv); return sf_luma(clamp(c.a > 1e-5 ? c.rgb/c.a : c.rgb, 0.0, 2.0)); }
 float masc(vec2 uv){ return uMasc == 1 ? texture(sTD2DInputs[1], uv).r : 1.0; }
 float prof(vec2 uv){ return texture(sTD2DInputs[2], uv).r; }
@@ -59,6 +59,11 @@ void main(){
    if(uMasc == 0) sujeto = smoothstep(0.15, 0.45, n);
  }
  m *= k;
+ if(uCampo == 1){                                    // Field: raw brightness, and the subject for Fill and the mean
+   float suj = (uMasc == 1 || uProf == 1) ? sujeto : 1.0;
+   fragColor = vec4(m, suj, m*suj, forma);
+   return;
+ }
  // Fill: dark parts of the subject (black hair, shadows) still get dim beams, so the whole shape is drawn
  if(uMasc == 1 || uProf == 1) m = max(m, uRelleno*sujeto);
  float hay = step(0.03, m);
@@ -195,6 +200,112 @@ void main(){
  fragColor = vec4(c*a, a);
 }"""
 
+# ---- Draw = Field (default): the lines are the level lines of one phase field, drawn by a pixel shader -------------
+# Line halftone + density warp: phi(x, y) = Lines x C(x)/C(1), where C is the running sum along the row of a weight
+# 1 + Gather x (soft brightness of the subject). Lines sit at the whole numbers of phi, so where the subject is bright
+# phi climbs faster and the lines bunch into it (they come in from the dark sides, curving smoothly, and give it its
+# shape). Each line's width follows the brightness at the line's center (line engraving / SquiggleDraw: tone is width,
+# so 40-80 lines already draw a face). Cost: two tiny passes (256 x 256) + one pass per pixel, whatever the line count.
+DENS_SRC = """uniform int uVertical; uniform float uLod, uAuto; out vec4 fragColor;
+void main(){
+ vec2 s = vUV.st;                                    // x = across the lines, y = along them
+ vec2 uv = uVertical == 1 ? s : s.yx;
+ vec2 tx = exp2(uLod)/vec2(textureSize(sTD2DInputs[0], 0));
+ float d = 0.0, k = 0.0;
+ for(int i = -2; i <= 2; i++) for(int j = -2; j <= 2; j++){
+   float w = exp(-float(i*i + j*j)*0.35);
+   vec2 o = vec2(i, float(j)*3.0)*tx;                // 3x longer along the lines: they curve, never wiggle
+   d += textureLod(sTD2DInputs[0], uv + (uVertical == 1 ? o : o.yx), uLod + 1.0).r*w; k += w;
+ }
+ d /= k;
+ vec4 top = textureLod(sTD2DInputs[0], vec2(0.5), 20.0);  // Auto Level, like the lines' brightness
+ float media = top.g > 1e-4 ? top.b/top.g : 0.5;
+ d = mix(d, d*0.45/max(media, 0.05), uAuto);
+ fragColor = vec4(d, 0.0, 0.0, 1.0);
+}"""
+
+SUMA_SRC = """uniform float uJuntar; out vec4 fragColor;
+void main(){
+ int n = textureSize(sTD2DInputs[0], 0).x;
+ int x = int(gl_FragCoord.x);
+ float y = vUV.t;
+ float total = 0.0, parte = 0.0;
+ for(int i = 0; i < n; i++){
+   float d = texture(sTD2DInputs[0], vec2((float(i) + 0.5)/float(n), y)).r;
+   float w = 1.0 + uJuntar*6.0*pow(clamp(d, 0.0, 1.5), 1.3);
+   total += w;
+   if(i < x) parte += w; else if(i == x) parte += 0.5*w;
+ }
+ fragColor = vec4(parte/total, 0.0, 0.0, 1.0);       // where this column sits among the lines (0..1)
+}"""
+
+CAMPO_SRC = GLSL_COMUN + """
+#define uMod sTD2DInputs[0]
+#define uSuma sTD2DInputs[1]
+#define uImg sTD2DInputs[2]
+uniform int uVertical, uFilas, uColor, uProf;
+uniform float uFlujo, uFM, uFMRate, uFMProf, uFase, uCorr, uT, uMedio, uAncho, uCorte, uInt, uAuto, uFondoL, uPuntos,
+  uRelleno;
+uniform vec3 uTinte;
+out vec4 fragColor;
+float media_sujeto(){ vec4 c = textureLod(uMod, vec2(0.5), 20.0); return c.g > 1e-4 ? c.b/c.g : 0.5; }
+float nivel(float r){ return mix(r, clamp(r*0.45/max(media_sujeto(), 0.05), 0.0, 1.2), uAuto); }
+float ruido(float x){ float i = floor(x), f = fract(x); f = f*f*(3.0 - 2.0*f);
+                      return mix(h21(vec2(i, 3.1)), h21(vec2(i + 1.0, 3.1)), f) - 0.5; }
+void main(){
+ vec2 uv = vUV.st;
+ vec2 res = uTDOutputInfo.res.zw;
+ vec2 s = uVertical == 1 ? uv : uv.yx;               // x across, y along
+ float largo_px = uVertical == 1 ? res.y : res.x;
+ float N = float(uFilas);
+ float phi = texture(uSuma, s).r*N + uFlujo;
+ // the subject under this pixel (soft), for the zig-zag and the jitter: they live on the subject only
+ vec4 c0 = textureLod(uMod, uv, 2.0);
+ float m0 = nivel(c0.r);
+ float sobre = smoothstep(0.05, 0.5, m0)*c0.g;
+ float paso_px = largo_px/N*(uVertical == 1 ? res.x/res.y : res.y/res.x);   // even spacing, in pixels
+ float a = s.y*largo_px/max(paso_px, 1.0);           // along the line, in line spacings
+ float lam = 1.25/max(uFMRate, 0.05);
+ float forma = uProf == 1 ? c0.a : m0;
+ float fm = sin(6.2831853*(a/lam) + forma*uFMProf*6.2831853 - uFase)*sobre;
+ float id0 = floor(phi + 0.5) - floor(uFlujo);
+ float n = ruido(a*1.3 + id0*7.0 + uT*3.0)*0.7 + sin(a*0.31 + id0*1.7 + uT*9.0)*0.3;
+ phi += fm*uFM*0.35 + n*uCorr*0.12*(0.1 + 0.9*sobre);
+ // distance to the nearest line, in pixels (phi's screen gradient = lines per pixel)
+ vec2 gr = vec2(dFdx(phi), dFdy(phi));
+ float g = clamp(length(gr), 1e-4, 2.0);
+ float fr = phi - floor(phi + 0.5);
+ float d = abs(fr)/g;
+ float esp = 1.0/g;                                  // local spacing, in pixels
+ // read the picture at the line's center, so each line is even on both sides (clean engraving)
+ vec2 dir = gr/max(length(gr), 1e-6);
+ vec2 uvc = uv - dir*(fr/g)/res;
+ vec4 c = textureLod(uMod, uvc, 0.7);                // a touch soft: lone highlights don't swell into blobs
+ float m = nivel(c.r);
+ float vis = smoothstep(uCorte, uCorte + 0.12, m);
+ float t = clamp((m - uCorte)/(1.0 - uCorte), 0.0, 1.0)*vis;
+ // tone is width: dark = a thin thread, bright = a fat line, always with a dark gap to its neighbours (so the
+ // lines stay lines and the tones stay readable)
+ float hw = uMedio + uAncho*0.42*esp*pow(t, 0.8);
+ float cob = clamp(hw - d + 0.5, 0.0, 1.0);
+ float nucleo = exp(-d*d/max(hw*hw, 0.36)*2.0);
+ float alfa = cob*(0.6 + 0.4*nucleo) + nucleo*0.12;
+ float e = (0.3 + 0.7*t*t)*vis*uInt*0.3;            // the brightest lines burn white in the tone map
+ e = max(e, uRelleno*c.g*uInt*0.08);                 // Fill: dark parts of the subject still get thin dim lines
+ e = max(e, uFondoL*0.55);                           // Backdrop: thin lines keep running through the dark
+ vec3 col = uTinte;
+ if(uColor == 1){ vec3 img = textureLod(uImg, uvc, 0.0).rgb; col = img/max(max(img.r, max(img.g, img.b)), 0.1); }
+ if(uPuntos > 0.0){
+   float lp = s.y*largo_px/3.0;
+   float dd = abs(fract(lp) - 0.5);
+   alfa *= mix(1.0, smoothstep(0.5, 0.15, dd)*1.5, uPuntos*(0.3 + 0.7*sobre));
+   float r = h21(vec2(floor(lp), id0 + floor(uT*20.0)*7.0));
+   vec3 tono = r < 0.33 ? vec3(1.3, 0.5, 0.6) : (r < 0.66 ? vec3(0.5, 1.3, 0.7) : vec3(0.6, 0.6, 1.4));
+   col *= mix(vec3(1.0), tono, uPuntos*0.7);
+ }
+ fragColor = vec4(col*e*alfa, alfa);
+}"""
+
 ESTELA_SRC = """uniform float uEstela; out vec4 fragColor;
 void main(){ fragColor = max(texture(sTD2DInputs[0], vUV.st), texture(sTD2DInputs[1], vUV.st)*uEstela); }"""
 
@@ -255,17 +366,27 @@ class Modular(FXBase):
     TYPE, LABEL = "fx.modular", "Modular FM"
     BASE = "modular"
     ORDER = 600
-    HELP = ("Scan-processor lines, like an analog modular video synth (Rutt/Etra + video FM): the picture is "
-            "redrawn as hundreds of thin glowing beams. Brightness bends each beam sideways (Displace) and pushes "
+    HELP = ("Scan-processor lines, like an analog modular video synth (Rutt/Etra + video FM). Draw = Field "
+            "(default): a few dozen glowing lines engrave the picture; each line gets fatter where it is bright and "
+            "the lines bunch into the subject (Gather), so a face reads with 40-60 lines. Draw = Beams: the "
+            "picture is redrawn as hundreds of thin glowing beams. Brightness bends each beam sideways (Displace) and pushes "
             "a fast oscillator riding on it (FM: zig-zags that tighten over bright parts). Bunched beams on the "
             "edges burn into white-hot electric contours; dark parts fade to black (Black Cut). Lines = how many "
             "beams, Direction = vertical or horizontal beams, Speed = how fast the zig-zags flow (Sync = BPM), "
             "Current = electric jitter, Beam = width in pixels, Smooth = soft or detailed bends, Glow = bloom, "
             "Aberration = RGB split, Trails = feedback, Background = Hide keeps only the person (neural mask).")
-    KNOBS = ["lineas", "flujo", "atraer", "fondo_lineas", "puntos", "doblar", "desplazar", "girar", "inclinar", "orbita", "balanceo", "zoom", "relleno", "fm", "fm_rate", "fm_prof", "velocidad", "corriente", "grosor", "corte",
+    KNOBS = ["lineas", "flujo", "juntar", "ancho", "atraer", "fondo_lineas", "puntos", "doblar", "desplazar", "girar", "inclinar", "orbita", "balanceo", "zoom", "relleno", "fm", "fm_rate", "fm_prof", "velocidad", "corriente", "grosor", "corte",
              "intensidad", "suave", "brillo", "aberracion", "estela", "grano", "raster", "imagen", "pulso", "mezcla"]
     PARAMS = [
-        P("lineas", "int", 80, "Lines", 20, 600, help="How many beams across the picture."),
+        P("lineas", "int", 60, "Lines", 10, 600, help="How many lines across the picture."),
+        P("dibujo", "menu", "campo", "Draw", options=["campo", "haces"], option_labels=["Field", "Beams"],
+          help="Field (default): line engraving, each line's width follows the picture and the lines bunch into "
+               "the subject, so a few dozen lines already draw a face; light on any GPU. Beams: the older "
+               "geometry beams (Pull, Bend, Extrude and the 3D camera work there)."),
+        P("juntar", "float", 0.35, "Gather", 0, 4,
+          help="Field: how strongly the lines bunch into the bright subject (they curve in from the dark sides)."),
+        P("ancho", "float", 0.85, "Width", 0, 1,
+          help="Field: how fat the lines get on bright parts (1 = they almost touch their neighbours)."),
         P("orientacion", "menu", "vertical", "Direction", options=["vertical", "horizontal"],
           option_labels=["Vertical", "Horizontal"],
           help="Vertical beams bend left and right; horizontal beams bend up and down (the classic Rutt/Etra)."),
@@ -282,7 +403,7 @@ class Modular(FXBase):
         P("atraer", "float", 10.0, "Pull", -20, 20,
           help="Beams are drawn towards the subject from both sides: the lines curve in around it and bunch "
                "along its silhouette (negative pushes them away)."),
-        P("fondo_lineas", "float", 0.4, "Backdrop", 0, 1,
+        P("fondo_lineas", "float", 0.3, "Backdrop", 0, 1,
           help="Brightness of the beams where there is no subject, so the lines run through the dark and visibly "
                "come in to take the shape (0 = only the subject)."),
         P("puntos", "float", 0.25, "Dither", 0, 1,
@@ -327,6 +448,13 @@ class Modular(FXBase):
         P("imagen", "float", 0.0, "Image", 0, 1, help="The original picture under the beams."),
         P("pulso", "float", 0.0, "Beat Pulse", 0, 3, help="Extrude jumps on every beat and settles."),
     ]
+
+    SOLO_HACES = ("atraer", "doblar", "desplazar", "girar", "inclinar", "orbita", "balanceo", "zoom", "pulso")
+    SOLO_CAMPO = ("juntar", "ancho")
+
+    def perillas(self):
+        fuera = self.SOLO_HACES if self.p("dibujo") == "campo" else self.SOLO_CAMPO
+        return [q for q in super().perillas() if q.name not in fuera]
 
     def __init__(self, *a):
         super().__init__(*a)
@@ -417,16 +545,52 @@ class Modular(FXBase):
         gpu.run(gpu.program(MOD_SRC), mod_fbo, [src, masc if masc is not None else src,
                                                 prof if prof is not None else src],
                 {"uSuave": float(self.p("suave")), "uMasc": 1 if masc is not None else 0,
-                 "uProf": 1 if prof is not None else 0, "uRelleno": float(self.p("relleno"))})
+                 "uProf": 1 if prof is not None else 0, "uRelleno": float(self.p("relleno")),
+                 "uCampo": 1 if self.p("dibujo") == "campo" else 0})
         mod.build_mipmaps()
         mod.filter = (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR)
-        # 2. the beams: quads from gl_VertexID, added in a float buffer
+        mod.repeat_x = mod.repeat_y = False
+        vertical = self.p("orientacion") == "vertical"
+        filas = max(2, int(self.p("lineas")))
+        if self.p("dibujo") == "campo":
+            haz = self._campo(src, mod, prof, w, h, mw, mh, vertical, filas)
+        else:
+            haz = self._haces(src, mod, prof, w, h, vertical, filas)
+        self._terminar(src, haz, w, h, vertical)
+
+    def _campo(self, src, mod, prof, w, h, mw, mh, vertical, filas):
+        """Field: the lines are the level lines of the phase field (see CAMPO_SRC)."""
+        gpu = self.gpu
+        # soft density of the subject, blurred to about the line spacing (x across the lines, y along them)
+        across = mw if vertical else mh
+        lod = max(0.0, math.log2(max(1.0, across / float(filas) * 0.75)))
+        dens, dfbo = self._buf("_dens", (256, 256))
+        gpu.run(gpu.program(DENS_SRC), dfbo, [mod], {"uVertical": 1 if vertical else 0, "uLod": lod,
+                                                   "uAuto": 1.0 if self.p("auto") else 0.0})
+        suma, sfbo = self._buf("_suma", (256, 256))
+        dens.repeat_x = dens.repeat_y = False
+        gpu.run(gpu.program(SUMA_SRC), sfbo, [dens], {"uJuntar": float(self.p("juntar"))})
+        suma.repeat_x = suma.repeat_y = False
+        suma.filter = (moderngl.LINEAR, moderngl.LINEAR)
+        haz, hfbo = self._buf("_haz", (w, h))
+        gpu.run(gpu.program(CAMPO_SRC), hfbo, [mod, suma, src], {
+            "uVertical": 1 if vertical else 0, "uFilas": filas, "uColor": 1 if self.p("color") == "imagen" else 0,
+            "uProf": 1 if prof is not None else 0, "uFlujo": self._flujo(), "uFM": float(self.p("fm")),
+            "uFMRate": float(self.p("fm_rate")), "uFMProf": float(self.p("fm_prof")), "uFase": self._avanzar(),
+            "uCorr": float(self.p("corriente")), "uT": float(self.graph.t), "uMedio": float(self.p("grosor")),
+            "uAncho": float(self.p("ancho")), "uCorte": float(self.p("corte")), "uInt": float(self.p("intensidad")),
+            "uAuto": 1.0 if self.p("auto") else 0.0, "uFondoL": float(self.p("fondo_lineas")),
+            "uPuntos": float(self.p("puntos")), "uRelleno": float(self.p("relleno")),
+            "uTinte": tuple(self.p("tinte"))[:3]})
+        return haz
+
+    def _haces(self, src, mod, prof, w, h, vertical, filas):
+        """Beams: the older geometry path (quads from gl_VertexID, added in a float buffer)."""
+        g, ctx = self.graph, self.ctx
         if self._haz_prog is None:
             self._haz_prog = ctx.program(vertex_shader=HAZ_VS, fragment_shader=HAZ_FS)
             self._haz_vao = ctx.vertex_array(self._haz_prog, [])
         pr = self._haz_prog
-        vertical = self.p("orientacion") == "vertical"
-        filas = max(2, int(self.p("lineas")))
         largo = h if vertical else w
         seg = max(16, min(2000, int(largo / 2)))           # a sample every 2 pixels along each beam
         desp = float(self.p("desplazar"))
@@ -464,6 +628,11 @@ class Modular(FXBase):
         self._haz_vao.render(moderngl.TRIANGLES, vertices=6 * seg * (filas + 1))
         ctx.disable(moderngl.BLEND)
         ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
+        return haz
+
+    def _terminar(self, src, haz, w, h, vertical):
+        """Trails, bloom and the final pass (both draw modes)."""
+        g, gpu = self.graph, self.gpu
         # Trails
         estela = float(self.p("estela"))
         if estela > 0:

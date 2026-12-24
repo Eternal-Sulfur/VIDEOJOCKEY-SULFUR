@@ -163,7 +163,14 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   beam takes its brightness and shape from where it IS after Pull/Bend (not where it started), so the lines pulled
   into the subject light up and draw it; the FM zig-zag and most of the jitter live only on the subject (background
   lines stay straight and calm, like the reference); Bend defaults to 0 (it made bright jumps on the silhouette);
-  Backdrop 0.4. Use Background = Keep for
+  Backdrop 0.4. After "with few lines the face already read" (the references): **Draw = Field** (default; the beams
+  above are Draw = Beams) is line engraving with a density warp, one pixel pass whatever the line count: the lines are
+  the whole numbers of a phase field phi = Lines x C(x)/C(1), C = running sum along the row of 1 + Gather x the
+  subject's soft brightness (DENS_SRC at 256x256, blurred ~3x longer along the lines so they curve but never wiggle;
+  SUMA_SRC loops the row), so lines bunch into the bright subject; each line's half width = Beam + Width x 0.42 x local
+  spacing x brightness at the line's CENTER (read back along phi's gradient), always leaving a dark gap: tone is width,
+  like SquiggleDraw / line halftones, and 40-60 lines draw a face. In Field mode MOD_SRC packs raw brightness and the
+  subject (Fill only adds thin dim lines, it no longer brightens hair). Use Background = Keep for
   visuals without a person (Hide with nobody in frame is black).
   Second effect: **Portal** (`fx.portal`), the owner's M4GICO rig (thunder video -> soft inverted Threshold ->
   luminance-difference Composite -> Displace of a Feedback with offset (0,1) and Extend stretch -> inverted
