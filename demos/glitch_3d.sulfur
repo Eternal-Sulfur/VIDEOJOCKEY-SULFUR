@@ -10,51 +10,6 @@
  "nodes": [
   {
    "id": 1,
-   "type": "geo.geometria",
-   "name": "geo1",
-   "pos": [
-    -250.0,
-    144.0
-   ],
-   "params": {
-    "fuente": "maniquí de pie",
-    "archivo": "",
-    "normalizar": true,
-    "tamano": 2.0,
-    "trasladar": [
-     0,
-     0,
-     0
-    ],
-    "rotar": [
-     0,
-     0,
-     0
-    ],
-    "escala": 1.0,
-    "girar": [
-     0,
-     0,
-     0
-    ],
-    "modo": "sólido",
-    "color": [
-     0.78,
-     0.76,
-     0.74,
-     1.0
-    ],
-    "emisivo": 0.0,
-    "especular": 0.15,
-    "brillo": 32.0,
-    "tam_punto": 2.0
-   },
-   "exprs": {},
-   "anims": {},
-   "inputs": []
-  },
-  {
-   "id": 2,
    "type": "geo.modelo",
    "name": "model1",
    "pos": [
@@ -97,6 +52,51 @@
     "brillo": 32.0,
     "borde": 0.5,
     "tam_punto": 1.0
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 2,
+   "type": "geo.geometria",
+   "name": "geo1",
+   "pos": [
+    -250.0,
+    144.0
+   ],
+   "params": {
+    "fuente": "maniquí de pie",
+    "archivo": "",
+    "normalizar": true,
+    "tamano": 2.0,
+    "trasladar": [
+     0,
+     0,
+     0
+    ],
+    "rotar": [
+     0,
+     0,
+     0
+    ],
+    "escala": 1.0,
+    "girar": [
+     0,
+     0,
+     0
+    ],
+    "modo": "sólido",
+    "color": [
+     0.78,
+     0.76,
+     0.74,
+     1.0
+    ],
+    "emisivo": 0.0,
+    "especular": 0.15,
+    "brillo": 32.0,
+    "tam_punto": 2.0
    },
    "exprs": {},
    "anims": {},
@@ -148,7 +148,7 @@
     "cantidad": 1.0,
     "goteo": 0.8,
     "largo": 0.4,
-    "densidad": 0.45,
+    "densidad": 0.5,
     "celda": 0.008,
     "estira": 0.55,
     "vel_goteo": 0.35,
@@ -177,7 +177,7 @@
    },
    "anims": {},
    "inputs": [
-    1
+    2
    ]
   },
   {
@@ -205,12 +205,12 @@
    ],
    "params": {
     "modo": "orbita",
-    "distancia": 3.6,
+    "distancia": 3.9,
     "azimut": -20.0,
     "elevacion": 6.0,
     "objetivo": [
      0.0,
-     0.15,
+     0.05,
      0.0
     ],
     "girar": 5.0,
@@ -253,7 +253,7 @@
      0.84,
      0.68
     ],
-    "intensidad": 0.7,
+    "intensidad": 0.55,
     "azimut": -45.0,
     "elevacion": 25.0,
     "posicion": [
@@ -346,9 +346,9 @@
     240.0
    ],
    "params": {
-    "umbral": 0.35,
+    "umbral": 0.5,
     "suavidad": 0.2,
-    "intensidad": 1.2,
+    "intensidad": 0.9,
     "tamano": 7,
     "difusion": 1.4,
     "tinte": [
@@ -382,9 +382,9 @@
     240.0
    ],
    "params": {
-    "brillo": 0.85,
+    "brillo": 0.8,
     "contraste": 1.1,
-    "gamma": 0.95,
+    "gamma": 1.0,
     "saturacion": 0.35,
     "tono": 0.0,
     "negro": 0.0,
