@@ -44,8 +44,11 @@ class EditorMixin:
     # --- arrastrar archivos a la ventana -------------------------------------------------------
     def soltar_archivos(self):
         """Archivos soltados en la ventana: un .sulfur agrega su red de nodos (ya conectada) donde se
-        soltó; un video o imagen crea un Movie File In, o se carga en el Movie File In de debajo."""
+        soltó; un video o imagen crea un Movie File In, o se carga en el Movie File In de debajo; un modelo 3D
+        crea un Model, o se carga en el Model de debajo."""
         from ..nodes.tops.video import IMAGENES, VIDEOS
+        from ..nodes.scene3d.malla3d import FORMATOS
+        MODELOS_3D = {f[1:] for f in FORMATOS}
         medios = set(IMAGENES) | {v[1:] for v in VIDEOS}
         soltados, self._soltados = self._soltados, []
         g = self.graph
@@ -67,8 +70,20 @@ class EditorMixin:
                     self.pend_pos[n.id] = n.pos
                     self._seleccionar = [n.id]
                     self.aviso(f"New Movie File In: {os.path.basename(ruta)}")
+            elif ext in MODELOS_3D:
+                debajo = self._nodo_en(pos) if len(soltados) == 1 else None
+                if debajo is not None and debajo.TYPE == "geo.modelo":
+                    debajo.vals["archivo"] = ruta
+                    debajo.on_param_change("archivo")
+                    self.aviso(f"{debajo.name}: {os.path.basename(ruta)}")
+                else:
+                    n = g.add("geo.modelo", pos=pos)
+                    n.vals["archivo"] = ruta
+                    self.pend_pos[n.id] = n.pos
+                    self._seleccionar = [n.id]
+                    self.aviso(f"New Model: {os.path.basename(ruta)}")
             else:
-                self.aviso(f"Can't use {os.path.basename(ruta)} (drop a .sulfur, a video or an image)")
+                self.aviso(f"Can't use {os.path.basename(ruta)} (drop a .sulfur, a video, an image or a 3D model)")
             g.dirty = True
 
     def _nodo_en(self, pos):

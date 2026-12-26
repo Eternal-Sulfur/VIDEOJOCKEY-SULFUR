@@ -78,7 +78,7 @@ expanded with `toeexpand`. Findings that drive the roadmap:
   - Projector window: borderless fullscreen per monitor, shared GL context.
   - Offline frame-exact export through ffmpeg (imageio-ffmpeg): H.264, NVENC, H.265,
     ProRes 422/4444, HAP, PNG; any resolution incl. 4K/portrait.
-- 60 nodes:
+- 62 nodes:
   - Generators: Visualizer, Constant, Ramp, Noise, Rectangle, Text, Movie File In (video or image), Webcam (with a
     one-click Remove Background toggle),
     Video Bank (up to 8 clips or a folder, all kept open; cuts on the beat / by number keys / by index,
@@ -94,7 +94,8 @@ expanded with `toeexpand`. Findings that drive the roadmap:
     number of wires, like TD: first wire = background, the rest go on top),
     Feedback (zoom/rot/decay built in; "Reset while on" for `key('1')`), Switch (also one multi-wire input;
     the index wraps, so `floor(beat) % 5` cycles 5 clips).
-  - 3D: Geometry (primitives, DNA helix, mannequin, .obj/.glb/.gltf/.stl/.ply via trimesh),
+  - 3D: Geometry (primitives, DNA helix, mannequin, .obj/.glb/.gltf/.stl/.ply via trimesh), Model (any 3D file with its
+    textures, FBX too; see conventions), Vertex Glitch (a filter for 3D only: drips, slices, blocks, shatter),
     Camera (orbit, or Free (TD): translate/rotate/pivot and horizontal FOV, to copy a .toe camera),
     Light, Render (MSAA), Point Cloud (one point per pixel of a positions TOP, RGB = XYZ: TD's instancing of a
     point sprite from a TOP; 1280x1280 = 1.6M points), Particle Sheet (folding smoke sphere with fire, see below), Dust Entity (living dust: magnetism, inner swirls, explode, a flapping six-winged angel, shapes from a mesh or an image, see below), Particles GPU (TD's particlesGpu Palette COMP as one
@@ -232,6 +233,7 @@ python herramientas/crear_cosmic.py         # regenerate demos/cosmic_particles.
 python herramientas/crear_esfera_pop.py     # regenerate demos/esfera_pop.sulfur (dust sphere moved by a lookup texture, like zoon_works' "POP Test"; 2M particles)
 python herramientas/crear_lamina.py         # regenerate demos/lamina_fuego.sulfur (Particle Sheet: smoke sphere with fire, like incrprl.dsgn's "primary fear"; 1080x1920; audio-reactive through audio1)
 python herramientas/crear_entidad.py        # regenerate demos/entidad_polvo.sulfur (Dust Entity live rig: keys 1-6 shapes, E/R/M/S/T/G/C/W)
+python herramientas/crear_glitch3d.py       # regenerate demos/glitch_3d.sulfur (Model -> Vertex Glitch melting rig, film look; keys M/G/S)
 ```
 
 - **Render fingerprint** (use it to prove a refactor changes nothing):
@@ -480,6 +482,34 @@ class Pixelado(ShaderTOP):
   restarts the simulation (birth from the center). Shape Keys (default 1-6) set Shape from `graph.keys_pressed`.
   Movie File In resolves a relative path that doesn't exist under the current folder against SULFUR's own
   folder (the demo's logo1 uses `sulfur/assets/logo.png`).
+- **Model** (`geo.modelo`, `scene3d/modelo.py`) + shared loader/drawer `scene3d/malla3d.py`: glb/gltf/obj/stl/off/plain
+  ply through trimesh (Scene graph transforms applied; trimesh's 2x2 "no texture" stand-in is ignored), FBX/DAE/3DS/...
+  through assimp-py (requirements.txt; `_asegurar_assimp` pip-installs it once like onnxruntime; PreTransformVertices,
+  so FBX animation is not played: the bind/first pose), Gaussian-splat .ply (f_dc_*, opacity, scale_*) parsed by hand
+  -> soft points sized by the splat. Textures pointing at the author's disk are found by file name, then by material
+  name + basecolor/albedo/diffuse, in the model's folder and its parent (Sketchfab source/ + textures/); > 4096 px is
+  scaled down. Loaded in a thread (keeps drawing the old model; offline cooks join). Up Axis Auto = Z up when Z is
+  1.3x taller than Y (not for glb/fbx). Normalization (center + fit to Size + up axis) lives in `matrix()`, so `mesh`
+  (concatenated triangles, for Particles / Dust Entity) stays in file coordinates. Dropping a 3D file on the canvas
+  makes a Model (or loads it into the Model under the mouse). Drawing: one interleaved VBO per part (pos, normal, uv,
+  color) and one program per primitive kind, VS + GS + FS: the GS is what makes points camera-facing discs (Draw As
+  points too) and what the glitch uses per triangle. Lighting: wrap diffuse + Blinn spec + Rim, normal flipped toward
+  the viewer (two-sided, survives files wound backwards), Saturation, alpha cut-out < 0.4.
+- **Vertex Glitch** (`geo.glitch_vertices`, `scene3d/glitch_vertices.py`): GEO in, GEO out, between a Model/Geometry and
+  the Render; it draws the source's parts (shares its buffers; a source under 100k faces with Detail = Auto is
+  subdivided 1->4 to ~400k by `malla3d.subdividir`, interpolating every attribute) with the glitch uniforms on. One
+  Vertex Glitch per model (a second one in a chain would redraw the source, not the first one's result). The owner's
+  reference: a scanned figure melting into hanging streaks, warm light, film grain. World space, S = model size:
+  Drip = columns on a noise-warped XZ grid; a dripping column (Density) has a cut height and a length that grows and
+  pulls back (1D value noise x Drip Speed); everything under the cut moves down by D x u^p (u = 0 at the cut, 1 at
+  the model's foot; Smear sets p), and the column's middle hangs lowest (pointed tips). So streak walls between
+  columns are thin at the cut and long at the bottom (icicles) and the texture smears along them. Slices (bands
+  slip in XZ), Blocks (coarse boxes snapped to a voxel grid and knocked out) and Jitter (per vertex) change on the
+  glitch step (Glitch Rate, per second or per beat x 0.5). GS: Heat = how much the triangle got stretched (max edge
+  after / before) + drips + slices/blocks, which brightens the smeared texture toward Heat Color (multiplied, so it
+  keeps its detail) plus a little light of its own; Shatter = a slow 3D-noise wave pops faces off along their
+  normal and shrinks them. Points drip as vertical streaks (the GS stretches the disc from where it was to where it
+  hangs). Demo `glitch_3d.sulfur`: Render -> Bloom -> Level (saturation 0.35) -> Grain, warm key + cool fill.
 - **Audio File In** (`val.audio_archivo`, `values/audio_archivo.py`): decodes the whole file (any audio, or a
   video's sound) with imageio-ffmpeg to 44.1 kHz stereo float in a background thread (`esperar_carga()` blocks,
   for tests), analyses it once at 100 fps (Hann 2048 FFT: level = RMS, bass 20-150 Hz, mid 150-2000, treble 2-12k,

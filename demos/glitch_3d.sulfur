@@ -1,0 +1,479 @@
+{
+ "app": "SULFUR",
+ "version": 1,
+ "res": [
+  1080,
+  1920
+ ],
+ "fps": 30,
+ "bpm": 90.0,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "geo.geometria",
+   "name": "geo1",
+   "pos": [
+    -250.0,
+    144.0
+   ],
+   "params": {
+    "fuente": "maniquí de pie",
+    "archivo": "",
+    "normalizar": true,
+    "tamano": 2.0,
+    "trasladar": [
+     0,
+     0,
+     0
+    ],
+    "rotar": [
+     0,
+     0,
+     0
+    ],
+    "escala": 1.0,
+    "girar": [
+     0,
+     0,
+     0
+    ],
+    "modo": "sólido",
+    "color": [
+     0.78,
+     0.76,
+     0.74,
+     1.0
+    ],
+    "emisivo": 0.0,
+    "especular": 0.15,
+    "brillo": 32.0,
+    "tam_punto": 2.0
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 2,
+   "type": "geo.modelo",
+   "name": "model1",
+   "pos": [
+    -250.0,
+    432.0
+   ],
+   "params": {
+    "archivo": "",
+    "eje": "auto",
+    "normalizar": true,
+    "tamano": 2.0,
+    "trasladar": [
+     0,
+     0,
+     0
+    ],
+    "rotar": [
+     0,
+     0,
+     0
+    ],
+    "escala": 1.0,
+    "girar": [
+     0.0,
+     6.0,
+     0.0
+    ],
+    "modo": "sólido",
+    "luz": true,
+    "textura": true,
+    "color": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "saturacion": 0.6,
+    "emisivo": 0.0,
+    "especular": 0.25,
+    "brillo": 32.0,
+    "borde": 0.5,
+    "tam_punto": 1.0
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 3,
+   "type": "val.teclado",
+   "name": "keys1",
+   "pos": [
+    -250.0,
+    -192.0
+   ],
+   "params": {
+    "teclas": "m g s",
+    "modo": "mantener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 4,
+   "type": "val.lag",
+   "name": "lag1",
+   "pos": [
+    0.0,
+    -192.0
+   ],
+   "params": {
+    "subida": 0.4,
+    "bajada": 1.5
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    3
+   ]
+  },
+  {
+   "id": 5,
+   "type": "geo.glitch_vertices",
+   "name": "vglitch1",
+   "pos": [
+    0.0,
+    240.0
+   ],
+   "params": {
+    "cantidad": 1.0,
+    "goteo": 0.8,
+    "largo": 0.4,
+    "densidad": 0.45,
+    "celda": 0.008,
+    "estira": 0.55,
+    "vel_goteo": 0.35,
+    "cortes": 0.12,
+    "corte_dist": 0.05,
+    "bloques": 0.08,
+    "bloque_tam": 0.12,
+    "astillas": 0.0,
+    "temblor": 0.08,
+    "calor": 0.8,
+    "color_calor": [
+     1.0,
+     0.66,
+     0.36
+    ],
+    "vel_glitch": 4.0,
+    "ritmo": "bpm",
+    "semilla": 1,
+    "detalle": "auto"
+   },
+   "exprs": {
+    "largo": "0.4 + 0.9*op('lag1')[0]",
+    "cortes": "0.12 + 0.7*op('lag1')[1]",
+    "bloques": "0.08 + 0.5*op('lag1')[1]",
+    "astillas": "0.9*op('lag1')[2]"
+   },
+   "anims": {},
+   "inputs": [
+    1
+   ]
+  },
+  {
+   "id": 6,
+   "type": "dat.texto",
+   "name": "controls",
+   "pos": [
+    0.0,
+    -432.0
+   ],
+   "params": {
+    "texto": "MODEL: load your .glb / .fbx / .obj in model1 (3D File) and wire it into vglitch1\n(instead of geo1). Big scans look best (they have many vertices to melt).\nKEYS (hold):\nM  melt (longer drips)\nG  glitch hit (slices + blocks)\nS  shatter\nSlices / blocks change on the beat (status bar BPM)."
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 7,
+   "type": "geo.camara",
+   "name": "cam1",
+   "pos": [
+    250.0,
+    504.0
+   ],
+   "params": {
+    "modo": "orbita",
+    "distancia": 3.6,
+    "azimut": -20.0,
+    "elevacion": 6.0,
+    "objetivo": [
+     0.0,
+     0.15,
+     0.0
+    ],
+    "girar": 5.0,
+    "fov": 38.0,
+    "cerca": 0.05,
+    "lejos": 200.0,
+    "fov_eje": "vertical",
+    "t": [
+     0.0,
+     0.0,
+     5.0
+    ],
+    "r": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "pivote": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 8,
+   "type": "geo.luz",
+   "name": "key1",
+   "pos": [
+    250.0,
+    720.0
+   ],
+   "params": {
+    "tipo": "direccional",
+    "color": [
+     1.0,
+     0.84,
+     0.68
+    ],
+    "intensidad": 0.7,
+    "azimut": -45.0,
+    "elevacion": 25.0,
+    "posicion": [
+     2,
+     2,
+     2
+    ]
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 9,
+   "type": "geo.luz",
+   "name": "fill1",
+   "pos": [
+    500.0,
+    720.0
+   ],
+   "params": {
+    "tipo": "direccional",
+    "color": [
+     0.55,
+     0.66,
+     0.9
+    ],
+    "intensidad": 0.3,
+    "azimut": 150.0,
+    "elevacion": 8.0,
+    "posicion": [
+     2,
+     2,
+     2
+    ]
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 10,
+   "type": "top.render",
+   "name": "render1",
+   "pos": [
+    250.0,
+    240.0
+   ],
+   "params": {
+    "fondo": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "ambiente": [
+     0.04,
+     0.04,
+     0.05
+    ],
+    "antialias": true,
+    "res_modo": "proyecto",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    5,
+    null,
+    null,
+    null,
+    7,
+    8,
+    9
+   ]
+  },
+  {
+   "id": 11,
+   "type": "top.bloom",
+   "name": "bloom1",
+   "pos": [
+    500.0,
+    240.0
+   ],
+   "params": {
+    "umbral": 0.35,
+    "suavidad": 0.2,
+    "intensidad": 1.2,
+    "tamano": 7,
+    "difusion": 1.4,
+    "tinte": [
+     1,
+     1,
+     1
+    ],
+    "solo_bloom": false,
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    10
+   ]
+  },
+  {
+   "id": 12,
+   "type": "top.nivel",
+   "name": "level1",
+   "pos": [
+    750.0,
+    240.0
+   ],
+   "params": {
+    "brillo": 0.85,
+    "contraste": 1.1,
+    "gamma": 0.95,
+    "saturacion": 0.35,
+    "tono": 0.0,
+    "negro": 0.0,
+    "blanco": 1.0,
+    "invertir": false,
+    "opacidad": 1.0,
+    "orden": "sulfur",
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    11
+   ]
+  },
+  {
+   "id": 13,
+   "type": "top.grano",
+   "name": "grain1",
+   "pos": [
+    1000.0,
+    240.0
+   ],
+   "params": {
+    "cantidad": 0.14,
+    "tamano": 1.4,
+    "color": false,
+    "velocidad": 24.0,
+    "respuesta": 0.7,
+    "polvo": 0.0,
+    "parpadeo": 0.0,
+    "semilla": 0.0,
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    12
+   ]
+  },
+  {
+   "id": 14,
+   "type": "top.null",
+   "name": "null1",
+   "pos": [
+    1250.0,
+    240.0
+   ],
+   "params": {},
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    13
+   ]
+  },
+  {
+   "id": 15,
+   "type": "top.salida",
+   "name": "out1",
+   "pos": [
+    1500.0,
+    240.0
+   ],
+   "params": {
+    "pantalla": 1
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    14
+   ]
+  }
+ ],
+ "fx": [],
+ "fx_fuente": null
+}
