@@ -483,7 +483,9 @@ class Pixelado(ShaderTOP):
   Movie File In resolves a relative path that doesn't exist under the current folder against SULFUR's own
   folder (the demo's logo1 uses `sulfur/assets/logo.png`).
 - **Model** (`geo.modelo`, `scene3d/modelo.py`) + shared loader/drawer `scene3d/malla3d.py`: glb/gltf/obj/stl/off/plain
-  ply through trimesh (Scene graph transforms applied; trimesh's 2x2 "no texture" stand-in is ignored), FBX/DAE/3DS/...
+  ply through trimesh (Scene graph transforms applied by hand and normals taken from the file or computed with numpy
+  `malla3d.normales`: trimesh's own normals fall back to a ~30 s loop without scipy, which SULFUR doesn't install;
+  trimesh's 2x2 "no texture" stand-in is ignored), FBX/DAE/3DS/...
   through assimp-py (requirements.txt; `_asegurar_assimp` pip-installs it once like onnxruntime; PreTransformVertices,
   so FBX animation is not played: the bind/first pose), Gaussian-splat .ply (f_dc_*, opacity, scale_*) parsed by hand
   -> soft points sized by the splat. Textures pointing at the author's disk are found by file name, then by material

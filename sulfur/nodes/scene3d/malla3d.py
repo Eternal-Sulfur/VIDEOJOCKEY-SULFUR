@@ -122,6 +122,15 @@ def imagen_rgba(origen):
     return img
 
 
+def normales(v, f):
+    """Smooth vertex normals (area-weighted face normals summed per vertex), numpy only."""
+    fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    n = np.zeros_like(v)
+    for k in range(3):
+        np.add.at(n, f[:, k], fn)
+    return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+
+
 def _ply_splat(ruta):
     """3D Gaussian Splatting .ply (binary): positions, color from the DC spherical harmonic, opacity, size.
     Returns None if the file is not a splat."""
@@ -176,18 +185,19 @@ def _trimesh_partes(ruta, tex):
     if isinstance(s, trimesh.Scene):
         for nodo in s.graph.nodes_geometry:
             T, gname = s.graph[nodo]
-            g = s.geometry[gname].copy()
-            g.apply_transform(T)
-            geoms.append((gname, g))
+            geoms.append((gname, s.geometry[gname], np.asarray(T, "f8")))
     else:
-        geoms = [(os.path.basename(ruta), s)]
+        geoms = [(os.path.basename(ruta), s, np.eye(4))]
     partes = []
-    for nombre, g in geoms:
+    for nombre, g, T in geoms:
+        # the scene transform is applied here by hand: trimesh's apply_transform (and asking it for vertex normals)
+        # recomputes the normals with a loop that takes ~30 s on a 100k-vertex scan when scipy is missing
+        v = np.asarray(g.vertices, "f8") @ T[:3, :3].T + T[:3, 3]
         if isinstance(g, trimesh.PointCloud):
             col = None
             if g.colors is not None and len(g.colors) == len(g.vertices):
                 col = np.asarray(g.colors, "f4") / 255.0
-            partes.append(Parte(g.vertices, col=col, nombre=nombre))
+            partes.append(Parte(v, col=col, nombre=nombre))
             continue
         if not isinstance(g, trimesh.Trimesh) or len(g.faces) == 0:
             continue
@@ -213,7 +223,17 @@ def _trimesh_partes(ruta, tex):
                 img = tex.cargar("", getattr(mat, "name", "") or nombre)
         elif vis.kind in ("vertex", "face"):
             col = np.asarray(vis.vertex_colors, "f4") / 255.0
-        partes.append(Parte(g.vertices, g.vertex_normals, uv, col, g.faces, img, color, nombre=nombre))
+        f = np.asarray(g.faces, np.int64)
+        try:
+            dado = g._cache["vertex_normals"] if "vertex_normals" in g._cache else None
+        except Exception:
+            dado = None
+        if dado is not None and len(dado) == len(v):
+            nrm = np.asarray(dado, "f8") @ np.linalg.inv(T[:3, :3])     # normals: inverse transpose
+            nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-12)
+        else:
+            nrm = normales(v, f)
+        partes.append(Parte(v, nrm, uv, col, f, img, color, nombre=nombre))
     return partes
 
 
@@ -303,7 +323,8 @@ def cargar_modelo(ruta):
 
 def partes_de_malla(mesh, color=(1, 1, 1, 1)):
     """A trimesh (the Geometry node's) as one part."""
-    return [Parte(mesh.vertices, mesh.vertex_normals, None, None, mesh.faces, None, color)]
+    v, f = np.asarray(mesh.vertices, "f8"), np.asarray(mesh.faces, np.int64)
+    return [Parte(v, normales(v, f), None, None, f, None, color)]
 
 
 def limites(partes):
