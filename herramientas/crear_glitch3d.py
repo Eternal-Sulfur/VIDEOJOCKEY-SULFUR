@@ -57,23 +57,26 @@ def crear(gpu=None, modelo=""):
     # for the glitch hits. The Export window puts the song into the video.
     audio = nodo("val.audio_archivo", "audio1", -1, -2.0)
     nodo("val.lag", "lag2", 0, -2.0, [audio], subida=0.35, bajada=1.4)
+    # the kick: the beat channel with an instant rise and a short tail, so every kick is a punch you see
+    nodo("val.lag", "lag3", 0, -2.8, [audio], subida=0.0, bajada=0.3)
     vg = nodo("geo.glitch_vertices", "vglitch1", 0, 1, [geo], vel_glitch=8.0, densidad=0.5)
     L, A, S = "op('lag1')", "op('audio1')", "op('lag2')"     # S: 0 level, 1 bass, 2 mid, 3 treble, 4 beat
+    K = "op('lag3')[4]"                                       # the kick (0..1, falls in ~0.3 s)
     # melting follows the smoothed loudness (louder = longer drips, more columns, faster, hotter); M melts more
-    vg.exprs["largo"] = f"0.15 + 0.5*{S}[0] + 0.9*{L}[0]"
+    vg.exprs["largo"] = f"0.15 + 0.45*{S}[0] + 0.35*{K} + 0.9*{L}[0]"
     vg.exprs["densidad"] = f"0.3 + 0.3*{S}[1]"
     vg.exprs["vel_goteo"] = f"0.15 + 1.1*{S}[0]"
-    vg.exprs["calor"] = f"0.35 + 0.9*{S}[0]"
+    vg.exprs["calor"] = f"0.3 + 0.6*{S}[0] + 0.9*{K}"
     # glitch hits on the beat: slices and blocks flash on every kick (G forces them), jitter rides the treble
-    vg.exprs["cortes"] = f"0.03 + 0.55*{A}['beat'] + 0.7*{L}[1]"
-    vg.exprs["bloques"] = f"0.02 + 0.3*{A}['beat']*{A}['bass'] + 0.5*{L}[1]"
-    vg.exprs["temblor"] = f"0.02 + 0.3*{S}[3]"
-    vg.exprs["astillas"] = f"0.3*{S}[1]**2 + 0.9*{L}[2]"     # big bass sheds faces; S shatters
+    vg.exprs["cortes"] = f"0.02 + 0.9*{K} + 0.7*{L}[1]"
+    vg.exprs["bloques"] = f"0.01 + 0.55*{K}*(0.4 + 0.6*{A}['bass']) + 0.5*{L}[1]"
+    vg.exprs["temblor"] = f"0.02 + 0.2*{S}[3] + 0.35*{K}"
+    vg.exprs["astillas"] = f"0.15*{S}[1]**2 + 0.55*{K} + 0.9*{L}[2]"     # big bass sheds faces; S shatters
     nota = nodo("dat.texto", "controls", 0, -1.8)
     nota.vals["texto"] = ("MODEL: load your .glb / .fbx / .obj in model1 (3D File) and wire it into vglitch1\n"
                           "(instead of geo1). Big scans look best (they have many vertices to melt).\n"
                           "MUSIC: load your song in audio1 (File). Song Start = second of the song it begins at.\n"
-                          "Loudness melts the model, kicks fire the glitch. File > Export puts the song in the video.\n"
+                          "Loudness melts the model; every KICK punches: glitch, glow, camera, light. File > Export puts the song in the video.\n"
                           "KEYS (hold):\n"
                           "M  melt (longer drips)\n"
                           "G  glitch hit (slices + blocks)\n"
@@ -81,9 +84,9 @@ def crear(gpu=None, modelo=""):
                           "Edit the expressions on vglitch1 to change the amounts.")
     cam = nodo("geo.camara", "cam1", 1, 2.1, modo="orbita", distancia=3.9, elevacion=6.0, azimut=-20.0,
                objetivo=[0.0, 0.05, 0.0], fov=38.0, girar=5.0)
-    cam.exprs["distancia"] = f"4.1 - 0.5*{S}[0]"                   # pushes in with the music
+    cam.exprs["distancia"] = f"4.1 - 0.45*{S}[0] - 0.3*{K}"        # pushes in with the music, punches on the kick
     key = nodo("geo.luz", "key1", 1, 3.0, color=[1.0, 0.84, 0.68], intensidad=0.55, azimut=-45.0, elevacion=25.0)
-    key.exprs["intensidad"] = f"0.45 + 0.3*{S}[0]"                 # the light breathes, never strobes
+    key.exprs["intensidad"] = f"0.42 + 0.22*{S}[0] + 0.22*{K}"     # breathes with the song, a warm hit on the kick
     fill = nodo("geo.luz", "fill1", 2, 3.0, color=[0.55, 0.66, 0.9], intensidad=0.3, azimut=150.0, elevacion=8.0)
     render = nodo("top.render", "render1", 1, 1, [vg], fondo=[0.0, 0.0, 0.0, 1.0], ambiente=[0.04, 0.04, 0.05],
                   res_modo="proyecto")
@@ -91,6 +94,7 @@ def crear(gpu=None, modelo=""):
     g.connect(key, render, 5)
     g.connect(fill, render, 6)
     bloom = nodo("top.bloom", "bloom1", 2, 1, [render], umbral=0.5, intensidad=0.9, tamano=7, difusion=1.4)
+    bloom.exprs["intensidad"] = f"0.8 + 0.55*{K}"                    # the glow blooms on the kick
     level = nodo("top.nivel", "level1", 3, 1, [bloom], saturacion=0.35, contraste=1.1, gamma=1.0, brillo=0.8)
     grain = nodo("top.grano", "grain1", 4, 1, [level], cantidad=0.14, tamano=1.4)
     null = nodo("top.null", "null1", 5, 1, [grain])

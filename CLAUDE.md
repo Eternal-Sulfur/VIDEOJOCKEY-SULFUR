@@ -513,8 +513,8 @@ class Pixelado(ShaderTOP):
   normal and shrinks them. Points drip as vertical streaks (the GS stretches the disc from where it was to where it
   hangs). Demo `glitch_3d.sulfur`: Render -> Bloom -> Level (saturation 0.35) -> Grain, warm key + cool fill;
   audio-reactive through audio1 + lag2 (same rule as Particle Sheet: the smoothed level drives the melting: Drip
-  Length, Density, Drip Speed, Heat, camera push and key light; the raw beat fires Slices/Blocks, treble Jitter,
-  bass² Shatter). `crear_glitch3d.py <model> <out.sulfur>` writes it with a model already wired in.
+  Length, Density, Drip Speed, camera push; the owner wanted the KICK to lead: lag3 = beat with instant rise and 0.3 s
+  fall punches Slices, Blocks, Shatter, Jitter, Drip Length, Heat, Bloom, camera and key light on every kick). `crear_glitch3d.py <model> <out.sulfur>` writes it with a model already wired in.
 - **Audio File In** (`val.audio_archivo`, `values/audio_archivo.py`): decodes the whole file (any audio, or a
   video's sound) with imageio-ffmpeg to 44.1 kHz stereo float in a background thread (`esperar_carga()` blocks,
   for tests), analyses it once at 100 fps (Hann 2048 FFT: level = RMS, bass 20-150 Hz, mid 150-2000, treble 2-12k,
