@@ -275,9 +275,10 @@ class Vision(FXBase):
           help="Night vision tube: classic green (P43) or white phosphor (P45)."),
         P("tubo", "menu", "ninguno", "Tube", options=["mono", "binocular", "ninguno"],
           option_labels=["Mono", "Binocular", "None"], help="Night vision eyepiece mask (None = full frame, soft vignette)."),
-        P("modelo", "menu", "auto", "Depth Model", options=["auto", "rapido", "calidad", "ninguno"],
+        P("modelo", "menu", "ninguno", "Depth Model", options=["auto", "rapido", "calidad", "ninguno"],
           option_labels=["Auto", "Fast", "Quality", "Off"],
-          help="Auto = Quality, or Fast live if this computer takes over ~220 ms for it (exports always Quality, "
+          help="Off (default): a rough depth from the picture, no neural network. Turn a model on when the project "
+               "needs real depth: Auto = Quality, or Fast live if this computer takes over ~220 ms for it (exports always Quality, "
                "frame by frame). Fast: MiDaS small (light, blurry). Quality: Depth Anything V2 Small (sharp; live "
                "it updates as often as the computer allows). Off: a rough depth from the picture, no network."),
         P("invertir", "bool", False, "Invert",

@@ -141,8 +141,8 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   as a relief). Built like vade's v002 Rutt/Etra and its three.js port (readymade-ui/rutt-etra, read on GitHub): a
   grid of scan lines lifted in Z by brightness ("extrude"), seen in perspective and rotated, drawn additively,
   plus bloom. Here every beam is a strip of quads from gl_VertexID (a sample every 2 px, no vertex buffers): each
-  sample is lifted in Z by the shape (Shape From = Depth, default: neural nearness + 1.5 x its relief against a
-  28-texel blur, on the person's box with Background = Hide, default; or Brightness) x Extrude, gets the FM zig-zag
+  sample is lifted in Z by the shape (Shape From = Brightness, default, or Depth: neural nearness + 1.5 x its relief
+  against a 28-texel blur, on the person's box when Background = Hide) x Extrude, gets the FM zig-zag
   (phase pushed by the shape; Speed integrated, Sync = BPM) and Current sideways in the picture's plane, is
   projected with the camera (Turn / Tilt / Orbit integrated / Sway / Zoom; zoom 1 fills the frame like Particle
   Image), and widened on screen along its normal with a gaussian profile, added in a float buffer. Brightness ~
@@ -191,7 +191,10 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   default (Color = 1) the output keeps the video's own colors (the owner asked for no black and white): a
   second 8-bit color trail is dragged along the same displaced path (so stretched pixels carry the colors
   they came from), and the portal's brightness is applied as HSV value on that color, so bright portal
-  areas stay in the video's pure color instead of turning white (a Luminosity blend made them white).
+  areas stay in the video's pure color instead of turning white (a Luminosity blend made them white). Colors menu
+  ("solo sale blanco y negro" with grey inputs): Video colors (that), Palette (the portal's light through a
+  `paletas` ramp, gradient map; default Neon) or Rainbow (hue = light + a phase sliding at Color Speed); then Hue
+  (YIQ rotation) and Saturation. The color trail pass only runs in Video colors.
   Third effect: **Vision** (`fx.vision`, see conventions): thermal camera / night vision / X-ray / depth map,
   driven by a neural depth map. Fourth: **Particles** (`fx.particulas`): Particle Image on the whole output.
   See "Master FX" under conventions.
@@ -615,8 +618,8 @@ class Pixelado(ShaderTOP):
   Tint. White = bright plaster: the picture's own luminance, auto-exposed by the subject's mean (mask-weighted, averaged by the
   mipmaps of a 64x32 texture, no read back), x a key light on normals from the depth (compressed gradient, so
   silhouettes don't emboss) x the luma detail (eyes, brows, lips stay readable). Relief = luma detail pushed into depth (a face is not a smooth "balloon/bag"); Edge Spray = grains on depth
-  jumps scatter in depth (noisy depth-camera silhouette); Background defaults to Hide (person mask: a crisp
-  Kinect-like silhouette); Shape adds (depth - its wide blur) x 2 x Shape (FORMA_SRC, blur at 1/8 res), so the
+  jumps scatter in depth (noisy depth-camera silhouette); Background = Hide (person mask: a crisp Kinect-like
+  silhouette; default Keep); Shape adds (depth - its wide blur) x 2 x Shape (FORMA_SRC, blur at 1/8 res), so the
   subject's own relief survives the frame-wide depth normalization; Far Cut fades what is far by nearness; Jitter 0 = scan rows; Edge Cut drops grains on depth jumps; point sizes vary
   0.7-1.3 per grain. Look (key `estilo`, default Depth Camera, so older projects get it too; the owner's Kinect
   reference): stratified grid, one size, every grain drawn exactly at this frame's home (no spring lag; the sim pass
@@ -652,6 +655,11 @@ class Pixelado(ShaderTOP):
   sample, gated by the blurred subject mask (beige walls and wood are skin-colored too). The rack shows only the current mode's knobs and menus
   (`perillas()` / `controles()` overrides). Without onnxruntime/model/internet it falls back to a rough depth
   (`FALSA_SRC`). `huella.py` sets its Depth Model to Off (the worker's timing is not deterministic).
+- **Neural models are opt-in** (the owner: "not every project needs them"): every effect and node that can use a
+  depth model or the person mask defaults to Off/Keep (Modular FM Shape From = Brightness and Background = Keep;
+  Vision and Particle Image/Particles Depth Model = Off, which uses the rough depth from the picture; Particle
+  Image Background = Keep). No worker process starts and nothing is downloaded until the user picks a model.
+  Saved projects keep their own values.
 - Undo snapshots are taken automatically when no widget is active and no mouse button is down
   (`App.registrar_historial`). Anything stored in `node.vals`, `exprs`, `inputs` or `pos` is
   undoable.
