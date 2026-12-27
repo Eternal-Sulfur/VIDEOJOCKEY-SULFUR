@@ -138,6 +138,48 @@
   },
   {
    "id": 5,
+   "type": "val.audio_archivo",
+   "name": "audio1",
+   "pos": [
+    -250.0,
+    -480.0
+   ],
+   "params": {
+    "archivo": "",
+    "sonar": true,
+    "volumen": 1.0,
+    "inicio": 0.0,
+    "desde": 0.0,
+    "bucle": true,
+    "ganancia": 1.0,
+    "ataque": 0.02,
+    "caida": 0.18,
+    "umbral_beat": 1.6
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 6,
+   "type": "val.lag",
+   "name": "lag2",
+   "pos": [
+    0.0,
+    -480.0
+   ],
+   "params": {
+    "subida": 0.35,
+    "bajada": 1.4
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    5
+   ]
+  },
+  {
+   "id": 7,
    "type": "geo.glitch_vertices",
    "name": "vglitch1",
    "pos": [
@@ -164,16 +206,20 @@
      0.66,
      0.36
     ],
-    "vel_glitch": 4.0,
-    "ritmo": "bpm",
+    "vel_glitch": 8.0,
+    "ritmo": "libre",
     "semilla": 1,
     "detalle": "auto"
    },
    "exprs": {
-    "largo": "0.4 + 0.9*op('lag1')[0]",
-    "cortes": "0.12 + 0.7*op('lag1')[1]",
-    "bloques": "0.08 + 0.5*op('lag1')[1]",
-    "astillas": "0.9*op('lag1')[2]"
+    "largo": "0.15 + 0.5*op('lag2')[0] + 0.9*op('lag1')[0]",
+    "densidad": "0.3 + 0.3*op('lag2')[1]",
+    "vel_goteo": "0.15 + 1.1*op('lag2')[0]",
+    "calor": "0.35 + 0.9*op('lag2')[0]",
+    "cortes": "0.03 + 0.55*op('audio1')['beat'] + 0.7*op('lag1')[1]",
+    "bloques": "0.02 + 0.3*op('audio1')['beat']*op('audio1')['bass'] + 0.5*op('lag1')[1]",
+    "temblor": "0.02 + 0.3*op('lag2')[3]",
+    "astillas": "0.3*op('lag2')[1]**2 + 0.9*op('lag1')[2]"
    },
    "anims": {},
    "inputs": [
@@ -181,7 +227,7 @@
    ]
   },
   {
-   "id": 6,
+   "id": 8,
    "type": "dat.texto",
    "name": "controls",
    "pos": [
@@ -189,14 +235,14 @@
     -432.0
    ],
    "params": {
-    "texto": "MODEL: load your .glb / .fbx / .obj in model1 (3D File) and wire it into vglitch1\n(instead of geo1). Big scans look best (they have many vertices to melt).\nKEYS (hold):\nM  melt (longer drips)\nG  glitch hit (slices + blocks)\nS  shatter\nSlices / blocks change on the beat (status bar BPM)."
+    "texto": "MODEL: load your .glb / .fbx / .obj in model1 (3D File) and wire it into vglitch1\n(instead of geo1). Big scans look best (they have many vertices to melt).\nMUSIC: load your song in audio1 (File). Song Start = second of the song it begins at.\nLoudness melts the model, kicks fire the glitch. File > Export puts the song in the video.\nKEYS (hold):\nM  melt (longer drips)\nG  glitch hit (slices + blocks)\nS  shatter\nEdit the expressions on vglitch1 to change the amounts."
    },
    "exprs": {},
    "anims": {},
    "inputs": []
   },
   {
-   "id": 7,
+   "id": 9,
    "type": "geo.camara",
    "name": "cam1",
    "pos": [
@@ -234,12 +280,14 @@
      0.0
     ]
    },
-   "exprs": {},
+   "exprs": {
+    "distancia": "4.1 - 0.5*op('lag2')[0]"
+   },
    "anims": {},
    "inputs": []
   },
   {
-   "id": 8,
+   "id": 10,
    "type": "geo.luz",
    "name": "key1",
    "pos": [
@@ -262,12 +310,14 @@
      2
     ]
    },
-   "exprs": {},
+   "exprs": {
+    "intensidad": "0.45 + 0.3*op('lag2')[0]"
+   },
    "anims": {},
    "inputs": []
   },
   {
-   "id": 9,
+   "id": 11,
    "type": "geo.luz",
    "name": "fill1",
    "pos": [
@@ -295,7 +345,7 @@
    "inputs": []
   },
   {
-   "id": 10,
+   "id": 12,
    "type": "top.render",
    "name": "render1",
    "pos": [
@@ -328,17 +378,17 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    5,
-    null,
-    null,
-    null,
     7,
-    8,
-    9
+    null,
+    null,
+    null,
+    9,
+    10,
+    11
    ]
   },
   {
-   "id": 11,
+   "id": 13,
    "type": "top.bloom",
    "name": "bloom1",
    "pos": [
@@ -370,11 +420,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    10
+    12
    ]
   },
   {
-   "id": 12,
+   "id": 14,
    "type": "top.nivel",
    "name": "level1",
    "pos": [
@@ -405,11 +455,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    11
+    13
    ]
   },
   {
-   "id": 13,
+   "id": 15,
    "type": "top.grano",
    "name": "grain1",
    "pos": [
@@ -438,11 +488,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    12
+    14
    ]
   },
   {
-   "id": 14,
+   "id": 16,
    "type": "top.null",
    "name": "null1",
    "pos": [
@@ -453,11 +503,11 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    13
+    15
    ]
   },
   {
-   "id": 15,
+   "id": 17,
    "type": "top.salida",
    "name": "out1",
    "pos": [
@@ -470,7 +520,7 @@
    "exprs": {},
    "anims": {},
    "inputs": [
-    14
+    16
    ]
   }
  ],

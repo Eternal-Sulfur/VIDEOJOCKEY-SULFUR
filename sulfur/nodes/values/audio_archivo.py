@@ -123,6 +123,8 @@ class AudioArchivo(ValBase):
         P("volumen", "float", 1.0, "Volume", 0, 2),
         P("inicio", "float", 0.0, "Start At (s)", -600, 3600,
           help="Timeline second where the song starts (negative = it is already playing at 0)."),
+        P("desde", "float", 0.0, "Song Start (s)", 0, 3600,
+          help="Second of the song that plays at Start At: skip the intro and start where you want."),
         P("bucle", "bool", True, "Loop"),
         P("ganancia", "float", 1.0, "Gain", 0, 10, help="Multiplies every channel except beat."),
         P("ataque", "float", 0.02, "Attack (s)", 0, 2, help="How fast a channel rises."),
@@ -254,6 +256,8 @@ class AudioArchivo(ValBase):
         n = tabla.shape[1]
         dur = len(self._datos) / SR if self._datos is not None else n / FPS_ANALISIS
         t = float(g.t) - float(self.p("inicio"))
+        if t >= 0:
+            t += float(self.p("desde"))
         if self.p("bucle") and dur > 0:
             t %= dur
         x = t * FPS_ANALISIS
@@ -273,6 +277,23 @@ class AudioArchivo(ValBase):
         self._vol = float(self.p("volumen"))
         self._objetivo = int(t * SR)
         self._sonando = quiere
+
+    def pista(self, t0, dur, sr=SR):
+        """The exact sound this node plays from timeline second t0 for dur seconds (stereo float32, sr Hz), so an
+        export carries the song in sync with the picture (same Start At, Song Start, Loop and Volume)."""
+        n = max(0, int(round(dur * sr)))
+        out = np.zeros((n, 2), "f4")
+        d = self._datos
+        if d is None or n == 0 or len(d) == 0:
+            return out
+        t = t0 + np.arange(n) / sr - float(self.p("inicio"))
+        idx = np.floor((t + float(self.p("desde"))) * SR).astype(np.int64)
+        idx[t < 0] = -1                                 # before Start At: silence
+        if self.p("bucle"):
+            idx = np.where(idx >= 0, idx % len(d), idx)
+        ok = (idx >= 0) & (idx < len(d))
+        out[ok] = d[idx[ok]] * float(self.p("volumen"))
+        return out
 
     def texto_info(self):
         return self.aviso

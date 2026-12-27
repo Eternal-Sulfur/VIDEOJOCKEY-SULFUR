@@ -6,6 +6,9 @@ Red (vertical 1080x1920):
   -> vglitch1 (Vertex Glitch) -> render1 (cam1 en órbita lenta, key1 cálida, fill1 fría)
   -> bloom1 -> level1 (saturación baja) -> grain1 -> null1 -> out1
 
+Audio-reactivo: carga tu canción en audio1 (Song Start = segundo de la canción donde empieza). El volumen derrite
+el modelo (gotas más largas, más columnas, más calor), los golpes disparan cortes y bloques, los agudos el temblor,
+los bajos fuertes lo astillan. Exportar (File > Export) mete la canción en el video.
 En vivo (teclado): M derrite más (Drip Length), G golpe de glitch (cortes y bloques), S astillas (Shatter).
 
 Uso: python herramientas/crear_glitch3d.py [modelo] [salida.sulfur]
@@ -49,23 +52,38 @@ def crear(gpu=None, modelo=""):
                    color=[0.78, 0.76, 0.74, 1.0], especular=0.15)
     teclas = nodo("val.teclado", "keys1", -1, -0.8, teclas="m g s", modo="mantener")
     lag = nodo("val.lag", "lag1", 0, -0.8, [teclas], subida=0.4, bajada=1.5)
-    vg = nodo("geo.glitch_vertices", "vglitch1", 0, 1, [geo], ritmo="bpm", vel_glitch=4.0, densidad=0.5)
-    L = "op('lag1')"
-    vg.exprs["largo"] = f"0.4 + 0.9*{L}[0]"                 # M: melt
-    vg.exprs["cortes"] = f"0.12 + 0.7*{L}[1]"               # G: glitch hit
-    vg.exprs["bloques"] = f"0.08 + 0.5*{L}[1]"
-    vg.exprs["astillas"] = f"0.9*{L}[2]"                    # S: shatter
+    # ---- the music: load your song in audio1 (File; Song Start = the second of the song it begins at). lag2 =
+    # the same channels smoothed (slow fall) for the melting, which must never jump; the raw channels (fast) are
+    # for the glitch hits. The Export window puts the song into the video.
+    audio = nodo("val.audio_archivo", "audio1", -1, -2.0)
+    nodo("val.lag", "lag2", 0, -2.0, [audio], subida=0.35, bajada=1.4)
+    vg = nodo("geo.glitch_vertices", "vglitch1", 0, 1, [geo], vel_glitch=8.0, densidad=0.5)
+    L, A, S = "op('lag1')", "op('audio1')", "op('lag2')"     # S: 0 level, 1 bass, 2 mid, 3 treble, 4 beat
+    # melting follows the smoothed loudness (louder = longer drips, more columns, faster, hotter); M melts more
+    vg.exprs["largo"] = f"0.15 + 0.5*{S}[0] + 0.9*{L}[0]"
+    vg.exprs["densidad"] = f"0.3 + 0.3*{S}[1]"
+    vg.exprs["vel_goteo"] = f"0.15 + 1.1*{S}[0]"
+    vg.exprs["calor"] = f"0.35 + 0.9*{S}[0]"
+    # glitch hits on the beat: slices and blocks flash on every kick (G forces them), jitter rides the treble
+    vg.exprs["cortes"] = f"0.03 + 0.55*{A}['beat'] + 0.7*{L}[1]"
+    vg.exprs["bloques"] = f"0.02 + 0.3*{A}['beat']*{A}['bass'] + 0.5*{L}[1]"
+    vg.exprs["temblor"] = f"0.02 + 0.3*{S}[3]"
+    vg.exprs["astillas"] = f"0.3*{S}[1]**2 + 0.9*{L}[2]"     # big bass sheds faces; S shatters
     nota = nodo("dat.texto", "controls", 0, -1.8)
     nota.vals["texto"] = ("MODEL: load your .glb / .fbx / .obj in model1 (3D File) and wire it into vglitch1\n"
                           "(instead of geo1). Big scans look best (they have many vertices to melt).\n"
+                          "MUSIC: load your song in audio1 (File). Song Start = second of the song it begins at.\n"
+                          "Loudness melts the model, kicks fire the glitch. File > Export puts the song in the video.\n"
                           "KEYS (hold):\n"
                           "M  melt (longer drips)\n"
                           "G  glitch hit (slices + blocks)\n"
                           "S  shatter\n"
-                          "Slices / blocks change on the beat (status bar BPM).")
+                          "Edit the expressions on vglitch1 to change the amounts.")
     cam = nodo("geo.camara", "cam1", 1, 2.1, modo="orbita", distancia=3.9, elevacion=6.0, azimut=-20.0,
                objetivo=[0.0, 0.05, 0.0], fov=38.0, girar=5.0)
+    cam.exprs["distancia"] = f"4.1 - 0.5*{S}[0]"                   # pushes in with the music
     key = nodo("geo.luz", "key1", 1, 3.0, color=[1.0, 0.84, 0.68], intensidad=0.55, azimut=-45.0, elevacion=25.0)
+    key.exprs["intensidad"] = f"0.45 + 0.3*{S}[0]"                 # the light breathes, never strobes
     fill = nodo("geo.luz", "fill1", 2, 3.0, color=[0.55, 0.66, 0.9], intensidad=0.3, azimut=150.0, elevacion=8.0)
     render = nodo("top.render", "render1", 1, 1, [vg], fondo=[0.0, 0.0, 0.0, 1.0], ambiente=[0.04, 0.04, 0.05],
                   res_modo="proyecto")

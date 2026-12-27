@@ -200,8 +200,8 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
 - "Show" view (Resolume-like): layers with opacity and blend mode, clip grid per layer (videos,
   generators or saved node networks), transitions, per-layer and master effects.
 - Live control: MIDI learn on any parameter, OSC in, assignable keyboard shortcuts.
-- **Audio node:** started: **Audio File In** (`val.audio_archivo`, see conventions). Still to do: device in
-  (mic/line, Windows loopback), BPM detection, muxing the song into exports.
+- **Audio node:** started: **Audio File In** (`val.audio_archivo`, see conventions). Exports carry the song (see Audio File In under
+  conventions). Still to do: device in (mic/line, Windows loopback), BPM detection.
   Wire it into the Visualizer (replace `AudioFalso`; feed a real waveform texture).
 
 **Phase 3: tracking and heavy effects** (zone: Andrés; these go in the left arrow panel)
@@ -511,13 +511,21 @@ class Pixelado(ShaderTOP):
   after / before) + drips + slices/blocks, which brightens the smeared texture toward Heat Color (multiplied, so it
   keeps its detail) plus a little light of its own; Shatter = a slow 3D-noise wave pops faces off along their
   normal and shrinks them. Points drip as vertical streaks (the GS stretches the disc from where it was to where it
-  hangs). Demo `glitch_3d.sulfur`: Render -> Bloom -> Level (saturation 0.35) -> Grain, warm key + cool fill.
+  hangs). Demo `glitch_3d.sulfur`: Render -> Bloom -> Level (saturation 0.35) -> Grain, warm key + cool fill;
+  audio-reactive through audio1 + lag2 (same rule as Particle Sheet: the smoothed level drives the melting: Drip
+  Length, Density, Drip Speed, Heat, camera push and key light; the raw beat fires Slices/Blocks, treble Jitter,
+  bass² Shatter). `crear_glitch3d.py <model> <out.sulfur>` writes it with a model already wired in.
 - **Audio File In** (`val.audio_archivo`, `values/audio_archivo.py`): decodes the whole file (any audio, or a
   video's sound) with imageio-ffmpeg to 44.1 kHz stereo float in a background thread (`esperar_carga()` blocks,
   for tests), analyses it once at 100 fps (Hann 2048 FFT: level = RMS, bass 20-150 Hz, mid 150-2000, treble 2-12k,
   each normalized to its own 97th percentile; onsets = rise of 0.7 bass + 0.3 level) and keeps a table smoothed
   with Attack/Release plus a beat envelope (onset over Threshold x local mean, min 0.18 s apart, 80 ms decay).
-  `cook` reads the table at `graph.t - Start At` (Loop wraps), so offline exports react exactly like the preview.
+  `cook` reads the table at `graph.t - Start At + Song Start` (Song Start = the song's second that plays at Start At,
+  to skip an intro; Loop wraps), so offline exports react exactly like the preview. Exports mux the sound:
+  `Exportacion` (Export window and Movie File Out Render) asks every Audio File In for `pista(t0, dur)` (the exact
+  samples the timeline plays, from the timeline second of frame 0 = start + 1/fps, same Start At / Song Start / Loop /
+  Volume), mixes them, writes a temp WAV and remuxes with ffmpeg (video stream copied; AAC 320k in .mp4, PCM in
+  .mov; a PNG sequence gets the .wav next to it). The Export window's "Include the song" checkbox turns it off.
   Sound: a sounddevice OutputStream (requirements.txt) whose callback follows the timeline and resyncs when it
   drifts more than 0.12 s; silent while paused, exporting, or without sounddevice (the channels still work).
   Channels: level, bass, mid, treble, beat (Gain multiplies all but beat). The Particle Sheet demo maps them with

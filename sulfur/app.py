@@ -265,7 +265,8 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
                 e = self.export
                 self.export = None
                 self.export_msg = (f"Export failed:\n{e.error}" if e.error else
-                                   f"Done: {e.i} frames in {time.time() - e.t0:.1f} s\n{e.salida}")
+                                   f"Done: {e.i} frames in {time.time() - e.t0:.1f} s"
+                                   f"{', ' + e.audio_aviso if getattr(e, 'audio_aviso', '') else ''}\n{e.salida}")
         else:
             g.advance()
             g.cook_all()
