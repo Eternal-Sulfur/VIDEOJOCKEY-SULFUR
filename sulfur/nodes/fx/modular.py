@@ -448,11 +448,12 @@ class Modular(FXBase):
         P("orientacion", "menu", "vertical", "Direction", options=["vertical", "horizontal"],
           option_labels=["Vertical", "Horizontal"],
           help="Vertical beams bend left and right; horizontal beams bend up and down (the classic Rutt/Etra)."),
-        P("forma", "menu", "profundidad", "Shape From", options=["brillo", "profundidad"],
+        P("forma", "menu", "brillo", "Shape From", options=["brillo", "profundidad"],
           option_labels=["Brightness", "Depth"],
           help="What bends the beams: the picture's brightness (classic Rutt/Etra), or a neural depth map (the "
                "face's real volume: nose, cheeks and chin push the beams like a 3D scan). Brightness still sets "
-               "how bright each beam is."),
+               "how bright each beam is. Depth is off by default (it runs a neural model): turn it on when "
+               "the project needs it."),
         P("relleno", "float", 0.3, "Fill", 0, 1,
           help="With Depth or Background = Hide: dark parts of the subject (black hair, shadows) still get beams."),
         P("flujo", "float", 0.4, "Flow", -20, 20,
@@ -494,10 +495,10 @@ class Modular(FXBase):
         P("color", "menu", "tinte", "Color", options=["tinte", "imagen"], option_labels=["Tint", "Image"],
           help="Tint = one phosphor color with a white core. Image = each beam takes the picture's color."),
         P("tinte", "rgb", [0.2, 0.48, 1.0], "Tint Color", enable_if=("color", ["tinte"])),
-        P("fondo", "menu", "ocultar", "Background", options=["mantener", "ocultar"],
+        P("fondo", "menu", "mantener", "Background", options=["mantener", "ocultar"],
           option_labels=["Keep", "Hide (person)"],
-          help="Hide (default): only the person makes beams (neural person mask, like the Webcam's Remove "
-               "Background). Use Keep for visuals without a person."),
+          help="Keep (default): the whole picture makes beams. Hide (person): only the person does (neural "
+               "person mask, like the Webcam's Remove Background); turn it on when the project needs it."),
         P("brillo", "float", 0.7, "Glow", 0, 2, help="Bloom around the beams."),
         P("aberracion", "float", 0.15, "Aberration", 0, 3, help="Red and blue split along the bending axis."),
         P("estela", "float", 0.0, "Trails", 0, 0.97, help="Feedback: how much of the last frame survives."),

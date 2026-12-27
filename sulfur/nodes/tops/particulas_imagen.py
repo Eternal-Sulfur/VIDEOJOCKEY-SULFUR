@@ -240,12 +240,14 @@ PARAMS_PARTICULAS = [
       help="In grid cells: 1 = neighbors touch, less = visible gaps, more = soft overlapping splats (smooth, no "
            "noise: each pixel is the sum of several grains). Same look at any count."),
     P("profundidad", "float", 0.35, "Depth", 0, 2, help="How far the neural depth pushes near things forward."),
-    P("modelo", "menu", "auto", "Depth Model", options=["auto", "rapido", "calidad", "ninguno"],
+    P("modelo", "menu", "ninguno", "Depth Model", options=["auto", "rapido", "calidad", "ninguno"],
       option_labels=["Auto", "Fast", "Quality", "Off"],
-      help="Like Vision's: Auto = Quality (or Fast live on a slow computer); exports always Quality."),
-    P("fondo", "menu", "ocultar", "Background", options=["mantener", "ocultar", "dispersar"],
+      help="Off (default): depth comes from the picture's brightness, no neural network. Turn a model on when the "
+           "project needs real depth. Like Vision's: Auto = Quality (or Fast live on a slow computer); exports always Quality."),
+    P("fondo", "menu", "mantener", "Background", options=["mantener", "ocultar", "dispersar"],
       option_labels=["Keep", "Hide", "Disperse"],
-      help="Hide or blow away everything that is not a person (neural background removal)."),
+      help="Keep (default) shows the whole picture. Hide or Disperse blow away everything that is not a person "
+           "(neural background removal): turn it on when the project needs it."),
     P("disolver", "float", 0.0, "Dissolve", 0, 1,
       help="Share of particles that break free and drift away like smoke (lower it to bring them back)."),
     P("dispersar", "float", 0.0, "Scatter", 0, 1, help="Pushes every particle outward (drive it with the beat)."),

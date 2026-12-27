@@ -21,7 +21,10 @@ import os
 import moderngl
 
 from ...engine.core import P, register
+from ..tops import paletas
 from ._base import FXBase
+
+PALETA_GLSL = paletas.GLSL
 
 COMUN = """
 float q(float x){ return floor(clamp(x, 0.0, 1.0)*255.0 + 0.5)/255.0; }
@@ -74,7 +77,16 @@ void main(){
  fragColor = vec4(q3(abs(l2 - vec3(s1))), 1.0);                  // Composite: difference, alpha 1
 }"""
 
-SALIDA_SRC = COMUN + """uniform float uColor; out vec4 fragColor;
+SALIDA_SRC = COMUN + PALETA_GLSL + """uniform float uColor, uTono, uSat, uFaseColor; uniform int uModoColor;
+out vec4 fragColor;
+vec3 hsv2rgb(vec3 c){ vec3 p = abs(fract(c.xxx + vec3(0.0, 2.0/3.0, 1.0/3.0))*6.0 - 3.0);
+                      return c.z*mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y); }
+vec3 girar_tono(vec3 c, float h){          // hue rotation that keeps the brightness (YIQ)
+ float a = h*6.2831853, co = cos(a), si = sin(a);
+ vec3 yiq = mat3(0.299, 0.596, 0.211, 0.587, -0.274, -0.523, 0.114, -0.322, 0.312)*c;
+ yiq.yz = mat2(co, si, -si, co)*yiq.yz;
+ return max(mat3(1.0, 1.0, 1.0, 0.956, -0.272, -1.106, 0.621, -0.647, 1.703)*yiq, 0.0);
+}
 void main(){
  vec3 e = texture(sTD2DInputs[0], vUV.st).rgb;
  float g = q(pow(q(sf_luma(e)), 1.0/0.8));                        // Lookup by luma, Level gamma 0.8
@@ -86,7 +98,18 @@ void main(){
  // the portal sets the value (HSV V), the video its hue and saturation: bright parts stay in the video's
  // pure color instead of going white, dark parts go dark in that color
  vec3 tinte = mix(vec3(g), col/max(m, 1e-4)*g, smoothstep(0.02, 0.1, m));
- fragColor = TDOutputSwizzle(vec4(mix(vec3(g), tinte, uColor), 1.0));
+ vec3 c = mix(vec3(g), tinte, uColor);
+ if(uModoColor == 1){                  // Palette: the portal's light read through a color ramp (gradient map)
+   c = mix(vec3(g), rampa(g).rgb, uColor);
+ } else if(uModoColor == 2){           // Rainbow: the hue follows the light and slides over time
+   float e2 = sf_luma(texture(sTD2DInputs[0], vUV.st + vec2(0.003, 0.0)).rgb);
+   float h = fract(g*0.85 + e2*0.25 + uFaseColor);
+   c = mix(vec3(g), hsv2rgb(vec3(h, 0.85, g)), uColor);
+ }
+ if(uTono != 0.0) c = girar_tono(c, uTono);
+ float l = sf_luma(c);
+ c = max(mix(vec3(l), c, uSat), 0.0);
+ fragColor = TDOutputSwizzle(vec4(c, 1.0));
 }"""
 
 
@@ -108,10 +131,11 @@ class Portal(FXBase):
             "= how often the flashes change (Sync = BPM for beats), Stretch = how far pixels are dragged, Offset = the drag's direction (1 = down a whole screen like the rig, "
             "0 = only diagonal), "
             "Feedback = how long the trails live, Edge = where the cut lines fall, Glow and Contrast = the "
-            "inverted level, Image = picture brightness, Color = 1 keeps the video's own colors (the "
-            "portal only changes the light), 0 = black and white like the original rig. Built from the M4GICO rig.")
+            "inverted level, Image = picture brightness, Colors = Video colors (the picture's own hues), Palette (a "
+            "color ramp painted on the portal's light) or Rainbow; Color = how much (0 = black and white like the "
+            "original rig), Hue and Saturation on top. Built from the M4GICO rig.")
     KNOBS = ["portal", "vel_trueno", "tormenta", "nubes", "estirar", "desfase", "feedback", "borde", "brillo", "contraste", "imagen",
-             "color", "semilla", "mezcla"]
+             "color", "tono", "saturacion", "vel_color", "semilla", "mezcla"]
     PARAMS = [
         P("portal", "float", 0.621, "Portal", 0, 1.5,
           help="Threshold of the storm: lower = the flashes open more of the image."),
@@ -140,6 +164,16 @@ class Portal(FXBase):
         P("color", "float", 1.0, "Color", 0, 1,
           help="1 = the video's own colors (the portal gives the light, the video its hue and saturation, like a "
                "Luminosity blend); 0 = black and white like the original rig."),
+        P("modo_color", "menu", "video", "Colors", options=["video", "paleta", "arcoiris"],
+          option_labels=["Video colors", "Palette", "Rainbow"],
+          help="Video colors: the picture's own hues (a black and white input stays black and white). Palette: the "
+               "portal's light painted with a color ramp. Rainbow: the hue follows the light and slides over time. "
+               "Color sets how much of it (0 = black and white)."),
+        P("paleta", "menu", "neon", "Palette", options=paletas.IDS, option_labels=paletas.NOMBRES,
+          help="The color ramp of Colors = Palette (dark parts take the left of the ramp, bright ones the right)."),
+        P("tono", "float", 0.0, "Hue", -0.5, 0.5, help="Turns every color around the color wheel."),
+        P("saturacion", "float", 1.0, "Saturation", 0, 2),
+        P("vel_color", "float", 0.1, "Color Speed", 0, 2, help="Rainbow: how fast the colors slide (turns per second)."),
         P("semilla", "float", 0.0, "Seed", 0, 100, help="Another storm."),
         P("extremos", "menu", "estirar", "Edges", options=["estirar", "espejo"], option_labels=["Stretch", "Mirror"],
           help="What the drag picks up past the image's edges: stretched edge pixels (the rig) or a mirror."),
@@ -190,10 +224,13 @@ class Portal(FXBase):
     def perillas(self):
         # the rack shows only the knobs of the storm in use
         fuera = ("tormenta", "nubes", "semilla") if self._con_clip() else ("vel_trueno",)
+        if self.p("modo_color") != "arcoiris":
+            fuera += ("vel_color",)
         return [p for p in super().perillas() if p.name not in fuera]
 
     def controles(self):
-        return [p for p in super().controles() if not (p.name == "ritmo" and self._con_clip())]
+        return [p for p in super().controles() if not (p.name == "ritmo" and self._con_clip())
+                and not (p.name == "paleta" and self.p("modo_color") != "paleta")]
 
     def _ruta_trueno(self):
         ruta = self.p("trueno") or ""
@@ -286,7 +323,7 @@ class Portal(FXBase):
             trueno.use(location=7)
             prog["uTrueno"].value = 7
         gpu.run(prog, nuevo_fbo, [src, prev, ext if ext is not None else src], dict(u, uModo=0))
-        color = float(self.p("color")) > 0.0
+        color = float(self.p("color")) > 0.0 and self.p("modo_color") == "video"
         if color:                       # same drag for a color copy of the video (only when it is shown)
             cprev, _ = self._estado("_col_a", size)
             _, cfbo = self._estado("_col_b", size)
@@ -297,5 +334,13 @@ class Portal(FXBase):
         self._est_a, self._est_b = self._est_b, self._est_a
         self._est_a_fbo, self._est_b_fbo = self._est_b_fbo, self._est_a_fbo
         fbo = self.target()
-        gpu.run(gpu.program(SALIDA_SRC), fbo, [self._est_a, src, self._col_a if color else src],
-                {"uColor": self.p("color")})
+        psal = gpu.program(SALIDA_SRC)
+        rampa = paletas.uniforms(paletas.claves(self.p("paleta")))
+        for k in ("uRPos", "uRCol"):            # the compiler trims unused array tails
+            if k in psal:
+                rampa[k] = rampa[k][:psal[k].array_length]
+        gpu.run(psal, fbo, [self._est_a, src, self._col_a if color else src],
+                dict(rampa, uColor=self.p("color"),
+                     uModoColor=["video", "paleta", "arcoiris"].index(self.p("modo_color")),
+                     uTono=float(self.p("tono")), uSat=float(self.p("saturacion")),
+                     uFaseColor=float(g.t) * float(self.p("vel_color")) % 1.0))
