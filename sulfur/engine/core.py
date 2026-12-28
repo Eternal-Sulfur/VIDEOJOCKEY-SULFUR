@@ -290,6 +290,14 @@ class Graph:
         # to screen 1's Out. They are saved, undoable and recorded by Export, but not drawn in the editor.
         self.fx = []
         self.fx_fuente = None     # id of the node the Master FX rack sits after (None = screen 1 Out)
+        self.toma = None          # a take being recorded (Grabadora) or performed again (Reproductor): engine/toma.py
+        self.semilla_toma = None  # its random seed
+
+    def pulsar(self, node, name):
+        """Presses one of a node's buttons (the interface always does it here, so takes can record it)."""
+        if self.toma is not None:
+            self.toma.boton(node, name)
+        node.on_button(name)
 
     # --- nodos -----------------------------------------------------------
     def add(self, type_id, name=None, pos=(0, 0), nid=None):

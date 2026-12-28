@@ -111,7 +111,8 @@ expanded with `toeexpand`. Findings that drive the roadmap:
     TDSimplexNoise…; uTime auto; u1–u4 uniforms; code can come from a Text DAT).
   - Output: Null, Out (screen number), Movie File Out (TD's: Render = frame-exact offline export of its
     input at any resolution incl. 4K, through the same `Exportacion` as the Export window
-    (`graph.pedido_export` -> `App.revisar_pedidos`); Record = live capture to ffmpeg while on).
+    (`graph.pedido_export` -> `App.revisar_pedidos`); Record = live capture to ffmpeg while on; Perform a take = play live, then
+    render the same performance, see Takes under conventions).
     Point Cloud's size follows the resolution (1 px at 1080p = 2 px at 4K) so exports look the same.
 - The startup project (`demos/start.sulfur`) is the **Visualizer**: a MilkDrop-2-style pipeline
   ported from Butterchurn (MIT).
@@ -288,6 +289,8 @@ sulfur/ui/caja_nodos.py   Tab "OP create" box and palette
 sulfur/ui/editor.py       node canvas: nodes, pins, wires, selection, copy/paste, context menus
 sulfur/ui/parametros.py   right panel: viewer and parameter widgets
 sulfur/ui/exportar.py     ffmpeg export (Exportacion + export window)
+sulfur/ui/toma.py         takes: window, count-in, REC status (TomaMixin)
+sulfur/engine/toma.py     takes: Grabadora (records a performance), Reproductor (performs it again offline), Toma (.take file)
 sulfur/ui/rack.py         Master FX bar at the bottom: devices, knobs (RackMixin)
 sulfur/nodes/fx/          Master FX effects, one per file (_base.py: FXBase)
 ```
@@ -712,6 +715,24 @@ class Pixelado(ShaderTOP):
   = default, mouse wheel = step; the arc is bipolar when the range crosses 0, yellow when an expression or
   animation drives it (then dragging does nothing). imgui-bundle: `path_stroke(col, flags, thickness)` takes
   flags 2nd, so always pass `thickness=` by keyword.
+- **Takes** (play live, then render the same performance in 4K; the owner: "exportar en 4K pero moviendo cosas y jugando
+  con el sistema"). Export > Perform a take, TAKE in the status bar, F9 (start / stop), or Movie File Out's "Perform a take"
+  (`graph.pedido_toma`). `engine/toma.py`: `Grabadora` (= `graph.toma` while recording) rebuilds the live graph from its own
+  dict (so both runs start fresh, same `graph.semilla_toma`), then once per frame, after `advance()` and before cooking,
+  diffs every node's vals / exprs / anims against a shadow copy, plus keys, buttons, tempo, and a whole snapshot when the
+  structure changes (wires, nodes, rack). Undo history and autosave wait until it ends (a take = one undo step). The count-in
+  is recorded too and cooked but not written: timeline time is negative there when starting at second 0, and feedbacks and
+  particles are already grown at frame 0. `Reproductor` (`repite = True`) performs it on a SECOND `Graph` at the export's
+  size and exact fps, so the open project is never touched; `Exportacion(toma=...)` drives it. `_Pista` turns the live frame
+  rate's jumps back into lines and softens them (Smooth moves) but keeps lone changes (> 0.15 s apart) as cuts. Checked: at
+  equal size, fps and particle counts the re-performed frames equal the live ones (0.00000 mean difference).
+  Rules for nodes: press buttons through `graph.pulsar(node, name)`; anything read from outside (controller, camera, a
+  future MIDI/OSC/mic) must go through `graph.toma.dato(self, value)` / `cuadro()` like `gamepad.py` and `camara.py`, and a
+  seed taken from the clock must use `graph.semilla_toma` first. Known limits: the Feedback node works per frame, so its
+  trails change if the live fps was far from the export's; `random()` in expressions is not repeated.
+  Takes are saved in Videos/SULFUR/takes (.take = zip with the project, the moves and the webcam's JPEGs).
+  Exports write to ffmpeg from a thread (3 frames of queue); "fastest on this PC" (`formato_rapido`) tries NVENC, Quick Sync
+  and AMF with a real 4K frame, else x264 veryfast.
 - **Neural models** (`engine/neuronal.py`, shared): onnxruntime (`requirements.txt`: onnxruntime-directml on
   Windows = DirectML on the GPU, plain onnxruntime elsewhere). A node file calls `neuronal.registrar(key, file,
   name, url, sha256, correr)` (correr(session, rgb uint8 top-first) -> float32 map) and owns a `Motor` (one

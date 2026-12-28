@@ -1,5 +1,5 @@
 """SULFUR - Offline frame-exact export through ffmpeg."""
-import os, subprocess, sys, time
+import os, queue, subprocess, sys, threading, time
 from imgui_bundle import imgui
 from .comun import CONV_SRC, FORMATOS, ImVec2, RESOLUCIONES
 
@@ -40,31 +40,77 @@ def escribir_imagen(tex, ruta):
     return ruta
 
 
+def _ffmpeg():
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return "ffmpeg"
+
+
+SIN_VENTANA = 0x08000000 if sys.platform == "win32" else 0        # no console window
+_rapido = None
+
+
+def formato_rapido():
+    """The quickest good H.264 encoder that really works here (same tuple as FORMATOS): the NVIDIA, Intel or AMD chip,
+    else x264 with a fast preset. Tried once with a real 4K-sized frame, since a listed encoder may have no driver."""
+    global _rapido
+    if _rapido is None:
+        fin = ["-pix_fmt", "yuv420p", "-movflags", "+faststart"]
+        for nombre, args in (
+                ("NVIDIA", ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", "17", "-b:v", "0"]),
+                ("Intel", ["-c:v", "h264_qsv", "-preset", "medium", "-global_quality", "17"]),
+                ("AMD", ["-c:v", "h264_amf", "-quality", "balanced", "-rc", "cqp", "-qp_i", "17", "-qp_p", "19"])):
+            fin_n = ["-pix_fmt", "nv12", "-movflags", "+faststart"] if nombre != "NVIDIA" else fin
+            try:
+                r = subprocess.run([_ffmpeg(), "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
+                                    "color=c=gray:s=2160x3840:r=30", "-frames:v", "3"] + args + fin_n + ["-f", "null", "-"],
+                                   capture_output=True, timeout=25, creationflags=SIN_VENTANA)
+                if r.returncode == 0:
+                    _rapido = (f"MP4 H.264, fast ({nombre})", ".mp4", args + fin_n, False)
+                    break
+            except Exception:
+                pass
+        if _rapido is None:
+            _rapido = ("MP4 H.264, fast", ".mp4", ["-c:v", "libx264", "-preset", "veryfast", "-crf", "16"] + fin, False)
+    return _rapido
+
+
 class Exportacion:
-    def __init__(self, app, ruta, fmt_i, dur, fps, res, reiniciar, nodo=None, audio=True):
+    def __init__(self, app, ruta, fmt_i, dur, fps, res, reiniciar, nodo=None, audio=True, toma=None, suave=0.1):
         """nodo: a Movie File Out node; its input is recorded instead of the Out node. audio: mux the sound of
-        every Audio File In of the project into the file (exactly what the timeline plays during the export)."""
-        self.app, self.ruta, self.fmt, self.nodo = app, ruta, FORMATOS[fmt_i], nodo
+        every Audio File In of the project into the file (exactly what the timeline plays during the export).
+        fmt_i: position in FORMATOS, or a tuple like its items. toma: a take (engine/toma.py) to perform again: it is
+        rendered on its own copy of the project, so the open one is not touched."""
+        self.app, self.ruta, self.nodo = app, ruta, nodo
+        self.fmt = fmt_i if isinstance(fmt_i, tuple) else FORMATOS[fmt_i]
         self.total = max(1, int(round(dur * fps)))
         self.i, self.fps, self.res = 0, fps, res
-        g = app.graph
-        self.prev = (g.res, g.fps, g.t, g.playing)
-        g.set_res(*res)
-        g.fps = fps
-        if reiniciar:
-            g.t = 0.0
-        g.offline = True
+        self.rep = None
+        if toma is not None:
+            from ..engine.toma import Reproductor
+            self.rep = Reproductor(app.gpu, toma, res, fps, suave)
+            g = self.g = self.rep.g
+            if nodo is not None:
+                self.nodo = g.nodes.get(nodo.id)
+            self.t_primero = toma.t_ini + toma.pre
+        else:
+            g = self.g = app.graph
+            self.prev = (g.res, g.fps, g.t, g.playing)
+            g.set_res(*res)
+            g.fps = fps
+            if reiniciar:
+                g.t = 0.0
+            g.offline = True
+            self.t_primero = float(g.t)
         self.audio = audio
-        self.t_audio = float(g.t) + 1.0 / fps          # frame 0 shows the timeline after one advance()
+        self.t_audio = self.t_primero + 1.0 / fps          # frame 0 shows the timeline after one advance()
         self.audio_aviso = ""
         ctx = app.ctx
         self.tex = ctx.texture(res, 4, dtype="f1")
         self.fbo = ctx.framebuffer([self.tex])
-        try:
-            import imageio_ffmpeg
-            exe = imageio_ffmpeg.get_ffmpeg_exe()
-        except Exception:
-            exe = "ffmpeg"
+        exe = _ffmpeg()
         nombre, ext, args, alfa = self.fmt
         self.alfa = alfa
         out = ruta
@@ -76,25 +122,56 @@ class Exportacion:
         self.salida = out
         cmd = [exe, "-y", "-hide_banner", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba",
                "-s", f"{res[0]}x{res[1]}", "-r", str(fps), "-i", "-"] + args + [out]
-        flags = 0x08000000 if sys.platform == "win32" else 0  # sin ventana de consola
-        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=flags)
+        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=SIN_VENTANA)
         self.error = None
         self.t0 = time.time()
+        # frames go to ffmpeg from a thread: the next one is drawn while this one is being compressed
+        self._cola = queue.Queue(maxsize=3)
+        self._roto = False
+        self._hilo = threading.Thread(target=self._escribe, daemon=True)
+        self._hilo.start()
+
+    def _escribe(self):
+        while True:
+            b = self._cola.get()
+            if b is None:
+                return
+            if self._roto:
+                continue                      # keep emptying the queue so the main thread never waits forever
+            try:
+                self.proc.stdin.write(b)
+            except Exception:
+                self._roto = True
+
+    def progreso(self):
+        """(done 0..1, text) for the status bar, warm-up included."""
+        pre = self.rep.previos if self.rep is not None else 0
+        hechos = self.rep.k if self.rep is not None else self.i
+        seg = time.time() - self.t0
+        resta = f"  {int(seg / hechos * (pre + self.total - hechos)) + 1} s left" if hechos > 5 else ""
+        return hechos / (pre + self.total), (f"{self.i}/{self.total}" if self.i or not pre else "warming up") + resta
 
     def paso(self, presupuesto=0.05):
-        g = self.app.graph
+        g = self.g
         t_end = time.time() + presupuesto
+        while self.rep is not None and self.rep.k < self.rep.previos:       # the take's count-in: not in the video
+            self.rep.paso()
+            if time.time() >= t_end:
+                return False
         while self.i < self.total and time.time() < t_end:
-            g.advance()
-            g.cook_all()
+            if self.rep is not None:
+                self.rep.paso()
+            else:
+                g.advance()
+                g.cook_all()
             src = self.nodo.input_tex(0) if self.nodo is not None else g.out_tex()
             gpu = self.app.gpu
             gpu.run(gpu.program(CONV_SRC), self.fbo, [src or gpu.black], {"uAlfa": int(self.alfa)})
-            try:
-                self.proc.stdin.write(self.fbo.read(components=4))
-            except Exception:
+            if self._roto:
                 self.error = self._stderr() or "ffmpeg closed"
+                self.terminar(cancelar=True)
                 return True
+            self._cola.put(self.fbo.read(components=4))
             self.i += 1
         if self.i >= self.total:
             self.terminar()
@@ -108,11 +185,24 @@ class Exportacion:
             return ""
 
     def terminar(self, cancelar=False):
+        if cancelar:
+            self._roto = True
+            try:
+                self.proc.kill()              # don't wait for the frames still in line
+            except Exception:
+                pass
+        self._cola.put(None)
+        self._hilo.join(120.0)
         try:
             self.proc.stdin.close()
         except Exception:
             pass
         rc = self.proc.wait()
+        if cancelar and self.fmt[1] != ".png":
+            try:
+                os.remove(self.salida)        # half a video can't be opened
+            except OSError:
+                pass
         if rc != 0 and not cancelar and not self.error:
             self.error = self._stderr() or f"ffmpeg exited with code {rc}"
         if rc == 0 and not cancelar and not self.error and self.audio:
@@ -120,21 +210,25 @@ class Exportacion:
                 self._mezclar_audio()
             except Exception as ex:
                 self.error = f"The video is saved, but adding the song failed:\n{ex}"
-        g = self.app.graph
-        res, fps, t, playing = self.prev
-        g.offline = False
-        g.set_res(*res)
-        g.fps = fps
-        g.t = t
-        g._last_real = None
+        g = self.g
+        if self.rep is not None:
+            self.rep.cerrar()
+            self.app.graph._last_real = None
+        else:
+            res, fps, t, playing = self.prev
+            g.offline = False
+            g.set_res(*res)
+            g.fps = fps
+            g.t = t
+            g._last_real = None
+        self.app.gpu.idle()
         self.fbo.release()
         self.tex.release()
-
 
     def _pista(self):
         """The project's sound during the export: every Audio File In mixed (None if there is none)."""
         import numpy as np
-        nodos = [n for n in self.app.graph.nodes.values()
+        nodos = [n for n in self.g.nodes.values()
                  if n.TYPE == "val.audio_archivo" and str(n.vals.get("archivo") or "")]
         if not nodos:
             return None, 44100
