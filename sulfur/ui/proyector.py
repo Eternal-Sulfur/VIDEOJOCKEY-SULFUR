@@ -3,10 +3,78 @@ import glfw
 import moderngl
 import numpy as np
 import OpenGL.GL as gl
-from .comun import OUT_FS, OUT_VS
+from imgui_bundle import imgui
+from .comun import ImVec2, ImVec4, OUT_FS, OUT_VS
 
 
 class ProyectorMixin:
+    # ------------------------------------------------------------- which Out is on the screen
+    def poner_en_pantalla(self, n):
+        """Puts an Out on the screen. With the projector open it changes at once, without closing the window."""
+        g = self.graph
+        if g.out_pantalla() is not n or g.out_vivo is None:
+            g.out_vivo = n.id
+            g.dirty = True
+        self.aviso(f"{n.name} is on the screen" if self.out_win else
+                   f"{n.name} will go to the screen (open it in Output, or with F11)")
+
+    def monitores(self):
+        """[(monitor, "1: name (1920x1080)")]"""
+        r = []
+        for i, m in enumerate(glfw.get_monitors() or []):
+            modo, nm = glfw.get_video_mode(m), glfw.get_monitor_name(m)
+            nm = nm.decode(errors="ignore") if isinstance(nm, bytes) else str(nm)
+            r.append((m, f"{i + 1}: {nm} ({modo.size.width}x{modo.size.height})"))
+        return r
+
+    def selector_pantalla(self):
+        """Status bar: the Out on the screen, to switch while playing. Only with two or more."""
+        g = self.graph
+        outs, vivo = g.outs(), g.out_pantalla()
+        if len(outs) < 2:
+            return
+        imgui.text_disabled("Screen:")
+        imgui.same_line(0, 4 * self.scale)
+        imgui.set_next_item_width(110 * self.scale)
+        if imgui.begin_combo("##out_vivo", vivo.name):
+            for n in outs:
+                if imgui.selectable(f"{n.name}##v{n.id}", n is vivo)[0]:
+                    self.poner_en_pantalla(n)
+            imgui.end_combo()
+        if imgui.is_item_hovered():
+            imgui.set_tooltip("The Out the audience sees. Changing it switches the projector at once.")
+        imgui.same_line()
+
+    def panel_out(self, n):
+        """An Out's buttons in the right panel: put it on the screen, open it full screen, export it."""
+        g, s = self.graph, self.scale
+        if g.out_pantalla() is n:
+            imgui.text_colored(ImVec4(0.3, 0.9, 1.0, 1), "ON THE SCREEN" if self.out_win else "CHOSEN FOR THE SCREEN")
+        elif imgui.button("Put on the screen", ImVec2(-1, 0)):
+            self.poner_en_pantalla(n)
+        imgui.spacing()
+        for m, txt in self.monitores():
+            if imgui.button(f"Full screen on {txt}", ImVec2(-1, 0)):
+                self.poner_en_pantalla(n)
+                self.abrir_salida(m)
+        if self.out_win:
+            if imgui.button("Close the screen (Esc / F11)", ImVec2(-1, 0)):
+                self.cerrar_salida()
+        elif imgui.button("Floating window", ImVec2(-1, 0)):
+            self.poner_en_pantalla(n)
+            self.abrir_salida(None)
+        imgui.spacing()
+        libre = self.export is None and self.grab is None
+        imgui.begin_disabled(not libre)
+        ancho = (imgui.get_content_region_avail().x - 8 * s) * 0.5
+        if imgui.button("Export this Out...", ImVec2(ancho, 0)):
+            self.abrir_exportar(n)
+        imgui.same_line()
+        if imgui.button("Take of this Out...", ImVec2(ancho, 0)):
+            self.abrir_toma("grabar", n)
+        imgui.end_disabled()
+        imgui.separator()
+
     # ------------------------------------------------------------- salida a proyector
     def abrir_salida(self, monitor=None):
         self.cerrar_salida()

@@ -79,7 +79,7 @@ def formato_rapido():
 
 class Exportacion:
     def __init__(self, app, ruta, fmt_i, dur, fps, res, reiniciar, nodo=None, audio=True, toma=None, suave=0.1):
-        """nodo: a Movie File Out node; its input is recorded instead of the Out node. audio: mux the sound of
+        """nodo: what is recorded: an Out, or a Movie File Out (its input); None = the Out on the screen. audio: mux the sound of
         every Audio File In of the project into the file (exactly what the timeline plays during the export).
         fmt_i: position in FORMATOS, or a tuple like its items. toma: a take (engine/toma.py) to perform again: it is
         rendered on its own copy of the project, so the open one is not touched."""
@@ -92,8 +92,6 @@ class Exportacion:
             from ..engine.toma import Reproductor
             self.rep = Reproductor(app.gpu, toma, res, fps, suave)
             g = self.g = self.rep.g
-            if nodo is not None:
-                self.nodo = g.nodes.get(nodo.id)
             self.t_primero = toma.t_ini + toma.pre
         else:
             g = self.g = app.graph
@@ -151,6 +149,14 @@ class Exportacion:
         resta = f"  {int(seg / hechos * (pre + self.total - hechos)) + 1} s left" if hechos > 5 else ""
         return hechos / (pre + self.total), (f"{self.i}/{self.total}" if self.i or not pre else "warming up") + resta
 
+    def fuente(self):
+        """The image being exported. Looked up by id every frame: a take plays on its own copy of the project, where
+        a node can appear or go away halfway."""
+        n = self.g.nodes.get(self.nodo.id) if self.nodo is not None else None
+        if n is None:
+            return self.g.out_tex()
+        return self.g.tex_de(n) if n.TYPE == "top.salida" else n.input_tex(0)
+
     def paso(self, presupuesto=0.05):
         g = self.g
         t_end = time.time() + presupuesto
@@ -164,7 +170,7 @@ class Exportacion:
             else:
                 g.advance()
                 g.cook_all()
-            src = self.nodo.input_tex(0) if self.nodo is not None else g.out_tex()
+            src = self.fuente()
             gpu = self.app.gpu
             gpu.run(gpu.program(CONV_SRC), self.fbo, [src or gpu.black], {"uAlfa": int(self.alfa)})
             if self._roto:
@@ -326,6 +332,12 @@ class ExportarMixin:
             self.aviso(f"Could not save the image: {ex}")
 
     # ------------------------------------------------------------- exportar
+    def abrir_exportar(self, n=None):
+        """The Export window, for an Out (None = the one on the screen)."""
+        n = n or self.graph.out_pantalla()
+        self.exp_cfg["out"] = n.id if n is not None else None
+        self._abrir_export = True
+
     def ventana_exportar(self):
         if getattr(self, "_abrir_export", False):
             imgui.open_popup("Export video")
@@ -337,6 +349,13 @@ class ExportarMixin:
             imgui.text_wrapped("Renders frame by frame (no dropped frames) at the resolution you choose, "
                                "even if your PC cannot reach that fps live.")
             imgui.separator()
+            outs = g.outs()
+            elegido = next((n for n in outs if n.id == c.get("out")), g.out_pantalla())
+            if elegido is not None:
+                vivo = g.out_pantalla()
+                _, i = imgui.combo("Out", outs.index(elegido), [n.name + ("  (on the screen)" if n is vivo else "") for n in outs])
+                elegido = outs[i]
+                c["out"] = elegido.id
             _, c["dur"] = imgui.input_float("Duration (s)", c["dur"], 1, 10, "%.1f")
             c["dur"] = max(0.1, c["dur"])
             fps_ops = ["24", "25", "30", "60"]
@@ -365,7 +384,7 @@ class ExportarMixin:
                 try:
                     os.makedirs(os.path.dirname(os.path.abspath(c["ruta"])), exist_ok=True)
                     self.export = Exportacion(self, c["ruta"], c["fmt_i"], c["dur"], fps, res, c["reiniciar"],
-                                              audio=c.get("audio", True))
+                                              nodo=elegido, audio=c.get("audio", True))
                     self.aviso("Exporting...")
                 except Exception as ex:
                     self.export_msg = f"Could not start the export:\n{ex}"

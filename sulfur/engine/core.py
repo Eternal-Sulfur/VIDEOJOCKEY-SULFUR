@@ -290,6 +290,7 @@ class Graph:
         # to screen 1's Out. They are saved, undoable and recorded by Export, but not drawn in the editor.
         self.fx = []
         self.fx_fuente = None     # id of the node the Master FX rack sits after (None = screen 1 Out)
+        self.out_vivo = None      # id of the Out on the screen (projector, viewer); None = the lowest 'Order'
         self.toma = None          # a take being recorded (Grabadora) or performed again (Reproductor): engine/toma.py
         self.semilla_toma = None  # its random seed
 
@@ -575,14 +576,15 @@ class Graph:
         return sorted([n for n in self.nodes.values() if n.TYPE == "top.salida"],
                       key=lambda n: (n.p("pantalla"), n.id))
 
-    def out_tex(self, pantalla=1):
-        for n in self.outs():
-            if n.p("pantalla") == pantalla:
-                return self.tex_de(n)
-        outs = self.outs()
-        if outs:
-            return self.tex_de(outs[0])
-        return None
+    def out_pantalla(self):
+        """The Out on the screen: the chosen one (out_vivo), or the default one. The Master FX rack doesn't follow
+        this choice (see fuente_fx): changing what the audience sees must not move the effects."""
+        n = self.nodes.get(self.out_vivo) if self.out_vivo is not None else None
+        return n if n is not None and n.TYPE == "top.salida" else self._out_principal()
+
+    def out_tex(self):
+        n = self.out_pantalla()
+        return self.tex_de(n) if n is not None else None
 
     # --- guardar / abrir -------------------------------------------------
     def to_dict(self):
@@ -590,7 +592,7 @@ class Graph:
             "app": "SULFUR", "version": 1, "res": list(self.res), "fps": self.fps, "bpm": self.bpm,
             "nodes": [n.to_dict() for n in self.nodes.values()],
             "fx": [f.to_dict() for f in self.fx],
-            "fx_fuente": self.fx_fuente,
+            "fx_fuente": self.fx_fuente, "out_vivo": self.out_vivo,
         }
 
     def clear(self):
@@ -598,7 +600,7 @@ class Graph:
             n.destroy()
         self.nodes.clear()
         self.fx = []
-        self.fx_fuente = None
+        self.fx_fuente = self.out_vivo = None
         self.next_id = 1
         self.t = 0.0
         self.beat = 0.0
@@ -630,6 +632,7 @@ class Graph:
                 n.on_param_change(k)
         self._cargar_fx(d.get("fx", []))
         self.fx_fuente = d.get("fx_fuente")
+        self.out_vivo = d.get("out_vivo")
         self.version += 1
         self.dirty = False
 
@@ -669,6 +672,7 @@ class Graph:
             self.set_inputs(n, [self.nodes.get(i) if i is not None else None for i in nd.get("inputs", [])])
         self._cargar_fx(d.get("fx", []))
         self.fx_fuente = d.get("fx_fuente")
+        self.out_vivo = d.get("out_vivo")
         self.set_res(*d.get("res", self.res))
         self.fps = d.get("fps", self.fps)
         self.bpm = float(d.get("bpm", self.bpm))

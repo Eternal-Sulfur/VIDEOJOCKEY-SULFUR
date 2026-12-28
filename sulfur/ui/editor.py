@@ -449,19 +449,26 @@ class EditorMixin:
         iconos = [("?", "help")]
         if n.OUT == TOP:
             iconos.append(("fx", "fx"))
+        if n.TYPE == "top.salida":
+            iconos.append(("", "pantalla"))
         if n.error:
             iconos.append(("!", "error"))
         for glifo, clave in iconos:
             imgui.set_cursor_screen_pos(ImVec2(x, y))
             pulsado = imgui.invisible_button(f"##ic_{clave}", ImVec2(lado, lado))
             hov = imgui.is_item_hovered()
-            activo = clave == "fx" and self.graph.fx and self.graph.fuente_fx() is n
-            col = (1.0, 0.35, 0.3) if clave == "error" else ((1.0, 0.85, 0.15) if activo else c)
+            activo = (self.graph.out_pantalla() is n if clave == "pantalla" else
+                      clave == "fx" and self.graph.fx and self.graph.fuente_fx() is n)
+            col = (1.0, 0.35, 0.3) if clave == "error" else (0.3, 0.9, 1.0) if clave == "pantalla" and activo else ((1.0, 0.85, 0.15) if activo else c)
             dl.add_rect_filled(ImVec2(x, y), ImVec2(x + lado, y + lado), u32(col, 0.85 if (hov or activo) else 0.22))
             dl.add_rect(ImVec2(x, y), ImVec2(x + lado, y + lado), u32(col, 0.9), 0.0, 1.0 * s)
             tz = imgui.calc_text_size(glifo).x * 0.72
             dl.add_text(f, chico, ImVec2(x + (lado - tz) * 0.5, y + (lado - chico) * 0.5),
                         u32((0, 0, 0), 1.0) if (hov or activo) else u32(col, 1.0), glifo)
+            if clave == "pantalla":                            # a little screen on its stand
+                tinta = u32((0, 0, 0), 1.0) if (hov or activo) else u32(col, 1.0)
+                dl.add_rect(ImVec2(x + lado * 0.18, y + lado * 0.22), ImVec2(x + lado * 0.82, y + lado * 0.64), tinta, 0.0, 1.0 * s)
+                dl.add_line(ImVec2(x + lado * 0.32, y + lado * 0.80), ImVec2(x + lado * 0.68, y + lado * 0.80), tinta, 1.0 * s)
             if hov:
                 ed.suspend()
                 if clave == "help":
@@ -469,11 +476,15 @@ class EditorMixin:
                 elif clave == "fx":
                     imgui.set_tooltip("Master FX processes this node's output" if activo else
                                       "Send to Master FX (the effects bar processes this node)")
+                elif clave == "pantalla":
+                    imgui.set_tooltip("This Out is the one on the screen" if activo else "Put this Out on the screen")
                 else:
                     imgui.set_tooltip(n.error)
                 ed.resume()
             if pulsado and clave == "fx":
                 self.fuente_fx_a(None if activo else n)
+            elif pulsado and clave == "pantalla":
+                self.poner_en_pantalla(n)
             y += lado + 2 * s
 
     @staticmethod
@@ -779,6 +790,12 @@ class EditorMixin:
             n = getattr(self, "_menu_nodo", None)
             if n is not None:
                 imgui.text_disabled(n.name)
+                if n.TYPE == "top.salida":
+                    if imgui.menu_item_simple("Put on the screen", "", self.graph.out_pantalla() is n):
+                        self.poner_en_pantalla(n)
+                    if imgui.menu_item_simple("Export this Out...", "", False, self.export is None and self.grab is None):
+                        self.abrir_exportar(n)
+                    imgui.separator()
                 if n.OUT == TOP and imgui.menu_item_simple("Save image..."):
                     self.guardar_imagen(n)
                 if imgui.menu_item_simple("Pin to viewer"):
