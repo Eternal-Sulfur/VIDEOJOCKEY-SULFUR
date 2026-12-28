@@ -201,6 +201,7 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   Fifth: **Sand** (`fx.arena`, see conventions): the image as lit 3D sand that blows apart and flies home, after
   be.of.dao's Substance 1.0 (first written as a node; the owner wanted it as an effect, with the node's pages).
   Sixth: **Analog Feedback** (`fx.feedback_analogo`, same engine as the node, Source = Noise / Input / Both).
+  Seventh: **Video Synth** (`fx.video_synth`, see conventions): a glitching analog video synthesizer / colorizer.
   See "Master FX" under conventions.
 - Ready-made effects with knobs: analog glitch, VHS, strobe synced to BPM, film grain, chromatic
   aberration, lens distortion, pixelate/posterize, Rutt-Etra scanlines.
@@ -242,6 +243,7 @@ python herramientas/crear_lamina.py         # regenerate demos/lamina_fuego.sulf
 python herramientas/crear_entidad.py        # regenerate demos/entidad_polvo.sulfur (Dust Entity live rig: keys 1-6 shapes, E/R/M/S/T/G/C/W)
 python herramientas/crear_glitch3d.py       # regenerate demos/glitch_3d.sulfur (Model -> Vertex Glitch melting rig, film look; keys M/G/S)
 python herramientas/crear_feedback.py       # regenerate demos/feedback_analogo.sulfur (Analog Feedback 1440x1080, Movie File Out 2880x2160; audio1 -> Kick Zoom)
+python herramientas/crear_sinte.py          # regenerate demos/video_synth.sulfur (Video Synth FX on a raymarched bust, 1080x1920; keys S/L/R; movie1 = second video)
 python herramientas/crear_arena.py          # regenerate demos/arena.sulfur (Sand FX on null1: the gold logo as 3D sand; keys B/W/X, A..L colored light; audio1 -> Resonance)
 ```
 
@@ -646,6 +648,28 @@ class Pixelado(ShaderTOP):
   ramp (Palette menu, default Neon; the rack shows it only in Palette mode), Palette Mix, Palette Shift (slides along
   the ramp and bounces at its ends, so animating it cycles colours without jumps), Keep Colour (the loop's own chroma
   added on top), light over 1 keeps burning past the ramp's end; then Tint.
+- **Video Synth** (`fx.video_synth`, `nodes/fx/video_synth.py`): the owner's reference is toadsignal's "NEXUS" reel (3D busts
+  and skulls through video hardware on a CRT lying on its side; read frame by frame). It looks like a Rutt/Etra but it
+  isn't: over a threshold the light holds, under it the line's circuit rings, and every edge restarts it, so the stripes
+  are echoes of the outline above them; colour guns ring at different moments (RGB weave), highlights leak along the line
+  (drips), and vertical slabs of the frame jump to another patch every few frames (knobs turned while the frame scans).
+  Works in "scan space" (x = time along the line, y = line; `MAPA`, Scan = Down by default) at Lines (480) across the short
+  side x 1.5 samples per line-width (max 2048), whatever the output size. A 1D recursive signal can't run in a pixel shader,
+  but its parts are associative, so they are exact prefix scans, 4 samples per pass (5 passes for 720 samples; `barre`):
+  phase = running sum of the frequency (R32F; frequency bends with the light = Bend), last edge = running max of the edge's
+  sample index per channel (RGBA16F: whole numbers are exact up to 2048), leak = running max of light - decay x distance
+  (skipped when nothing leaks). Cycles since the edge = phase(here) - Edge Lock x phase(edge). Order: ENTRA (4 taps) ->
+  MEDIDA (mean / spread, 1x1, eased: Auto Level) -> AMPLI (contrast, keyer) -> SUAVE x2 (r = light the oscillator reads,
+  g = light that bends it) -> LINEA (1 texel per line: frequency, ring (-1 = only highlights), leak decay, raggedness; the
+  slabs live here) -> COLOR (levels -> palette / RGB guns / video; edge-aware average + a little noise, so a compressed
+  clip's 8x8 blocks don't show in the cuts) -> scans -> PARCHE -> SALE (raster, fringe, colour bandwidth, peaking, glow).
+  Raggedness is a bounded phase error (accumulating it turned far echoes into noise).
+  Looks: `LOOKS` = 9 patches over `PATRON`; choosing one loads its values at the next cook (`aplica_look`,
+  `vals["look_puesto"]`), NOT in on_param_change: undo and loading set parameters in any order and a look in the middle
+  overwrote them. Auto Looks (per second / beat / kick) overrides the PATRON keys through `q()` without touching the values
+  (keys with an expression or animation keep theirs); Break / Melt / Squeeze are live macros on top of any look. Second Video
+  (Mix page): Video Node, or empty = the first Movie File In / Video Bank / Webcam that isn't upstream of the rack; it fills
+  the darks or the lights, is differenced, or its light bends the stripes. Everything repeats exactly in exports.
 - **God Rays** (`top.rayos`, `tops/rayos.py`): screen-space volumetric light scattering. Bright pass at half res
   (Threshold/Softness; Colored Only weights by saturation so gray highlights don't cast rays), two radial passes
   towards Light Position (32 steps over Length with Decay, then 32 over Length/16 to fill the gaps, random start
