@@ -7,6 +7,9 @@ The whole file is analysed once when it loads (in a background thread), at 100 f
   mid     150-2000 Hz (voice, snare body, synths)
   treble  2-12 kHz (hats, cymbals, air)
   beat    1 on each detected kick/onset, falling to 0 in about a quarter of a second
+  kick    the kick drum alone (onsets of 40-120 Hz), 1 on each hit, ~0.15 s fall
+  snare   snare/claps (onsets of 150-400 Hz body + 1.5-6 kHz rattle at once), ~0.15 s fall
+  hat     hi-hats and shakers (onsets of 7-16 kHz), ~0.07 s fall
 Each band is normalized to the song itself (its loud parts reach about 1), then smoothed with Attack/Release.
 Because the analysis is a table read at the timeline's time, an export (offline, frame by frame) reacts exactly
 like the live preview, and nothing needs to be heard while exporting.
@@ -26,7 +29,13 @@ from ._base import ValBase
 
 SR = 44100
 FPS_ANALISIS = 100
-BANDAS = {"bass": (20, 150), "mid": (150, 2000), "treble": (2000, 12000)}
+BANDAS = {"bass": (20, 150), "mid": (150, 2000), "treble": (2000, 12000),
+          "_k": (40, 120), "_sc": (150, 400), "_sr": (1500, 6000), "_h": (7000, 16000)}
+# drum envelopes: name -> (rise terms (band, weight; negative = that band's rise cancels it), threshold over the
+# local mean, min gap s, fall s). The cancelling keeps a snare (broadband noise) from firing the kick and the hats.
+GOLPES = {"kick": ((("_k", 1.0), ("_sr", -0.7)), 1.5, 0.15, 0.15),
+          "snare": ((("_sc", 0.45), ("_sr", 0.55), ("_k", -0.4), ("_h", -0.6)), 1.6, 0.12, 0.15),
+          "hat": ((("_h", 1.0), ("_sr", -0.8)), 1.6, 0.06, 0.07)}
 FORMATOS = ["*.mp3", "*.wav", "*.flac", "*.ogg", "*.m4a", "*.aac", "*.aif", "*.aiff", "*.mp4", "*.mov", "*.mkv",
             "*.webm", "*.*"]
 log = logging.getLogger("sulfur")
@@ -57,7 +66,7 @@ def _analizar(estereo):
     ventana = np.hanning(N).astype("f4")
     freqs = np.fft.rfftfreq(N, 1.0 / SR)
     idx = {k: (freqs >= a) & (freqs < b) for k, (a, b) in BANDAS.items()}
-    out = {k: np.zeros(n, "f4") for k in ("level", "bass", "mid", "treble")}
+    out = {k: np.zeros(n, "f4") for k in ["level"] + list(BANDAS)}
     for i0 in range(0, n, 2000):                        # in chunks, to keep memory low on long songs
         i1 = min(n, i0 + 2000)
         pos = np.arange(i0, i1) * hop
@@ -74,6 +83,23 @@ def _analizar(estereo):
     sube = np.maximum(0.0, np.diff(b, prepend=b[:1]))
     ref = float(np.percentile(sube, 99)) or 1.0
     out["onset"] = np.clip(sube / ref, 0.0, 2.0).astype("f4")
+    # one onset curve per drum: the rise of its bands (log-compressed, so quiet hats count too)
+    sube = {}
+    for b in BANDAS:
+        if b.startswith("_"):
+            x = np.log1p(out[b] * 10.0)
+            r = np.maximum(0.0, np.diff(x, prepend=x[:1]))
+            sube[b] = r / (float(np.percentile(r, 99)) or 1.0)
+    for nombre, (bandas, _, _, _) in GOLPES.items():
+        o = np.zeros(n, "f4")
+        for b, peso in bandas:
+            o += peso * sube[b]
+        o = np.maximum(o, 0.0)
+        ref = float(np.percentile(o, 99)) or 1.0
+        out["o_" + nombre] = np.clip(o / ref, 0.0, 2.0).astype("f4")
+    for b in BANDAS:
+        if b.startswith("_"):
+            del out[b]
     return out
 
 
@@ -90,16 +116,16 @@ def _suavizar(x, ataque, caida):
     return y
 
 
-def _beats(onset, umbral):
-    """Beat envelope: 1 on each onset above the threshold (at most one every 0.18 s), then it decays."""
+def _beats(onset, umbral, hueco=0.18, caida_s=0.08):
+    """Beat envelope: 1 on each onset above the threshold (at most one every `hueco` s), then it decays."""
     n = len(onset)
     env = np.zeros(n, "f4")
     media = np.convolve(onset, np.ones(50) / 50.0, mode="same")
     ultimo = -10_000
     v = 0.0
-    caida = np.exp(-1.0 / FPS_ANALISIS / 0.08)
+    caida = np.exp(-1.0 / FPS_ANALISIS / caida_s)
     for i in range(n):
-        if onset[i] > umbral * (media[i] + 0.15) and i - ultimo > 0.18 * FPS_ANALISIS:
+        if onset[i] > umbral * (media[i] + 0.15) and i - ultimo > hueco * FPS_ANALISIS:
             v = 1.0
             ultimo = i
         else:
@@ -114,9 +140,9 @@ class AudioArchivo(ValBase):
     BASE = "audio"
     ORDER = 345
     HELP = ("Plays an audio file (or a video's sound) in sync with the timeline and gives level, bass, mid, "
-            "treble and beat as channels, e.g. op('audio1')['bass'] in any parameter. Space pauses it with the "
+            "treble, beat and the drums (kick, snare, hat) as channels, e.g. op('audio1')['bass'] in any parameter. Space pauses it with the "
             "rest; an export reacts to the music exactly like the preview (it is analysed ahead of time).")
-    NAMES = ["level", "bass", "mid", "treble", "beat"]
+    NAMES = ["level", "bass", "mid", "treble", "beat", "kick", "snare", "hat"]
     PARAMS = [
         P("archivo", "file", "", "File", filetypes=FORMATOS),
         P("sonar", "bool", True, "Play Sound", help="Hear it while you work (never while exporting)."),
@@ -126,7 +152,7 @@ class AudioArchivo(ValBase):
         P("desde", "float", 0.0, "Song Start (s)", 0, 3600,
           help="Second of the song that plays at Start At: skip the intro and start where you want."),
         P("bucle", "bool", True, "Loop"),
-        P("ganancia", "float", 1.0, "Gain", 0, 10, help="Multiplies every channel except beat."),
+        P("ganancia", "float", 1.0, "Gain", 0, 10, help="Multiplies level, bass, mid and treble."),
         P("ataque", "float", 0.02, "Attack (s)", 0, 2, help="How fast a channel rises."),
         P("caida", "float", 0.18, "Release (s)", 0, 5, help="How slowly it falls back."),
         P("umbral_beat", "float", 1.6, "Beat Threshold", 0.5, 5, help="Higher = only the strongest hits."),
@@ -184,6 +210,8 @@ class AudioArchivo(ValBase):
             c = self._crudo
             filas = [_suavizar(c[k], clave[0], clave[1]) for k in ("level", "bass", "mid", "treble")]
             filas.append(_beats(c["onset"], clave[2]))
+            for nombre, (_, umbral, hueco, caida) in GOLPES.items():     # the Beat Threshold scales them too
+                filas.append(_beats(c["o_" + nombre], umbral * clave[2] / 1.6, hueco, caida))
             self._tabla = np.array(filas, "f4")
             self._clave_tabla = clave
         return self._tabla
@@ -269,7 +297,7 @@ class AudioArchivo(ValBase):
             j = min(i + 1, n - 1)
             vals = tabla[:, i] * (1 - f) + tabla[:, j] * f
         gan = float(self.p("ganancia"))
-        self.ch = [float(v) * gan for v in vals[:4]] + [float(vals[4])]
+        self.ch = [float(v) * gan for v in vals[:4]] + [float(v) for v in vals[4:]]
         # sound: follow the timeline, silent while paused or exporting
         quiere = bool(self.p("sonar")) and g.playing and not g.offline and self._datos is not None
         if quiere:

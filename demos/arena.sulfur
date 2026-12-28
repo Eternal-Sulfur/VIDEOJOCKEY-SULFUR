@@ -1,0 +1,311 @@
+{
+ "app": "SULFUR",
+ "version": 1,
+ "res": [
+  1080,
+  1350
+ ],
+ "fps": 60,
+ "bpm": 120.0,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "top.video",
+   "name": "picture1",
+   "pos": [
+    -250.0,
+    240.0
+   ],
+   "params": {
+    "archivo": "sulfur/assets/logo_fuente.png",
+    "modo_play": "secuencial",
+    "play": true,
+    "velocidad": 1.0,
+    "indice": 0.0,
+    "unidad": "cuadros",
+    "cue": false,
+    "punto_cue": 0.0,
+    "reiniciar": null,
+    "ajuste": "encajar",
+    "recortar": false,
+    "trim_in": 0.0,
+    "trim_out": 1.0,
+    "unidad_trim": "fraccion",
+    "ext_izq": "bucle",
+    "ext_der": "bucle",
+    "res_modo": "proyecto",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 2,
+   "type": "val.audio_archivo",
+   "name": "audio1",
+   "pos": [
+    -250.0,
+    528.0
+   ],
+   "params": {
+    "archivo": "",
+    "sonar": true,
+    "volumen": 1.0,
+    "inicio": 0.0,
+    "desde": 0.0,
+    "bucle": true,
+    "ganancia": 1.0,
+    "ataque": 0.02,
+    "caida": 0.18,
+    "umbral_beat": 1.6
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 3,
+   "type": "val.teclado",
+   "name": "keys1",
+   "pos": [
+    -500.0,
+    -48.0
+   ],
+   "params": {
+    "teclas": "b w x",
+    "modo": "mantener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 4,
+   "type": "val.lag",
+   "name": "lag1",
+   "pos": [
+    -250.0,
+    -48.0
+   ],
+   "params": {
+    "subida": 0.05,
+    "bajada": 0.6
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    3
+   ]
+  },
+  {
+   "id": 5,
+   "type": "top.null",
+   "name": "null1",
+   "pos": [
+    125.0,
+    240.0
+   ],
+   "params": {},
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    1
+   ]
+  },
+  {
+   "id": 6,
+   "type": "top.salida",
+   "name": "out1",
+   "pos": [
+    425.0,
+    168.0
+   ],
+   "params": {
+    "pantalla": 1
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    5
+   ]
+  },
+  {
+   "id": 7,
+   "type": "top.grabar",
+   "name": "moviefileout1",
+   "pos": [
+    425.0,
+    408.0
+   ],
+   "params": {
+    "archivo": "",
+    "formato": "h264",
+    "resolucion": "personalizada",
+    "res": [
+     2160,
+     2700
+    ],
+    "fps": 60.0,
+    "duracion": 20.0,
+    "desde_cero": true,
+    "renderizar": null,
+    "grabar": false
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    5
+   ]
+  },
+  {
+   "id": 9,
+   "type": "dat.texto",
+   "name": "controls",
+   "pos": [
+    -500.0,
+    216.0
+   ],
+   "params": {
+    "texto": "SAND (a Master FX on null1; click the canvas first)\nB        hold: a gust breaks the picture into grains (they fly home after Linger)\nW        hold: wind\nX        hold: the room closes and squeezes the sand\nA..L     hold: colored light (red to violet)\nDrop any photo or video on picture1. Put a song in audio1: the kick blows, the snare\nsmokes, the hats light the embers (sand1 > Resonance tab: route any band to any knob).\nYour body can push the sand: a Webcam with Remove Background, Mode = Mask Only, and\nits name in sand1 > Play > Push Node."
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  }
+ ],
+ "fx": [
+  {
+   "id": 8,
+   "type": "fx.arena",
+   "name": "sand1",
+   "pos": [
+    0.0,
+    0.0
+   ],
+   "params": {
+    "activo": true,
+    "mezcla": 1.0,
+    "soplo": 0.0,
+    "humo": 0.5,
+    "flujo": 0.3,
+    "viento": 0.0,
+    "viento_dir": 0.0,
+    "demora": 1.5,
+    "regreso": 0.6,
+    "ritmo": 1.0,
+    "gravedad": 0.0,
+    "profundidad": 0.45,
+    "fuente_prof": "brillo",
+    "prof_op": "",
+    "invertir": false,
+    "suave": 0.35,
+    "detalle": 0.5,
+    "tamano": 1.7,
+    "varia": 0.35,
+    "color": 1.0,
+    "solido": 0.8,
+    "corte": 0.03,
+    "cantidad": 700000,
+    "exportar": 2500000,
+    "brasas": 0.015,
+    "brasa_brillo": 1.2,
+    "brasa_tam": 2.5,
+    "brasa_parpadeo": 0.6,
+    "brasa_color": [
+     1.0,
+     0.62,
+     0.28
+    ],
+    "glow": 0.35,
+    "luz_angulo": -40.0,
+    "luz_altura": 35.0,
+    "luz": 1.2,
+    "luz_color": [
+     1.0,
+     0.95,
+     0.88
+    ],
+    "relleno": 0.35,
+    "relleno_color": [
+     0.72,
+     0.75,
+     0.85
+    ],
+    "contra": 0.5,
+    "contra_color": [
+     0.75,
+     0.85,
+     1.0
+    ],
+    "sombras": 0.75,
+    "destello": 0.25,
+    "teclas_color": true,
+    "orbita": 0.0,
+    "inclinar": 0.0,
+    "balanceo": 0.2,
+    "zoom": 1.0,
+    "sala": "cubo",
+    "sala_tam": 1.25,
+    "sala_ancho": 1.0,
+    "sala_alto": 1.0,
+    "sala_fondo": 0.7,
+    "rebote": 0.2,
+    "exposicion": 1.0,
+    "contraste": 1.05,
+    "saturacion": 1.0,
+    "vineta": 0.35,
+    "aberracion": 0.0,
+    "grano": 0.25,
+    "empuje": 0.0,
+    "empuje_x": 0.0,
+    "empuje_y": 0.0,
+    "empuje_radio": 0.3,
+    "mapa_empuje": 1.0,
+    "empuje_op": "",
+    "audio_op": "",
+    "deambular": 0.25,
+    "semilla": 0.0,
+    "r_kick": "soplo",
+    "r_kick_k": 0.2,
+    "r_snare": "humo",
+    "r_snare_k": 0.5,
+    "r_hat": "brasa_brillo",
+    "r_hat_k": 0.5,
+    "r_low": "profundidad",
+    "r_low_k": 0.12,
+    "r_mid": "flujo",
+    "r_mid_k": 0.3,
+    "r_high": "destello",
+    "r_high_k": 0.4,
+    "reiniciar": null,
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {
+    "soplo": "0.7*op('lag1')[0]",
+    "viento": "1.5*op('lag1')[1]",
+    "sala_tam": "1.25 - 0.6*op('lag1')[2]"
+   },
+   "anims": {},
+   "inputs": [
+    null
+   ]
+  }
+ ],
+ "fx_fuente": 5
+}

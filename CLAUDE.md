@@ -197,6 +197,8 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   (YIQ rotation) and Saturation. The color trail pass only runs in Video colors.
   Third effect: **Vision** (`fx.vision`, see conventions): thermal camera / night vision / X-ray / depth map,
   driven by a neural depth map. Fourth: **Particles** (`fx.particulas`): Particle Image on the whole output.
+  Fifth: **Sand** (`fx.arena`, see conventions): the image as lit 3D sand that blows apart and flies home, after
+  be.of.dao's Substance 1.0 (first written as a node; the owner wanted it as an effect, with the node's pages).
   See "Master FX" under conventions.
 - Ready-made effects with knobs: analog glitch, VHS, strobe synced to BPM, film grain, chromatic
   aberration, lens distortion, pixelate/posterize, Rutt-Etra scanlines.
@@ -237,6 +239,7 @@ python herramientas/crear_esfera_pop.py     # regenerate demos/esfera_pop.sulfur
 python herramientas/crear_lamina.py         # regenerate demos/lamina_fuego.sulfur (Particle Sheet: smoke sphere with fire, like incrprl.dsgn's "primary fear"; 1080x1920; audio-reactive through audio1)
 python herramientas/crear_entidad.py        # regenerate demos/entidad_polvo.sulfur (Dust Entity live rig: keys 1-6 shapes, E/R/M/S/T/G/C/W)
 python herramientas/crear_glitch3d.py       # regenerate demos/glitch_3d.sulfur (Model -> Vertex Glitch melting rig, film look; keys M/G/S)
+python herramientas/crear_arena.py          # regenerate demos/arena.sulfur (Sand FX on null1: the gold logo as 3D sand; keys B/W/X, A..L colored light; audio1 -> Resonance)
 ```
 
 - **Render fingerprint** (use it to prove a refactor changes nothing):
@@ -531,7 +534,12 @@ class Pixelado(ShaderTOP):
   .mov; a PNG sequence gets the .wav next to it). The Export window's "Include the song" checkbox turns it off.
   Sound: a sounddevice OutputStream (requirements.txt) whose callback follows the timeline and resyncs when it
   drifts more than 0.12 s; silent while paused, exporting, or without sounddevice (the channels still work).
-  Channels: level, bass, mid, treble, beat (Gain multiplies all but beat). The Particle Sheet demo maps them with
+  Channels: level, bass, mid, treble, beat, kick, snare, hat (Gain multiplies the first four). kick/snare/hat are drum
+  envelopes (`GOLPES`): the log-compressed rise of a few bands, each normalized to its 99th percentile, minus the rise
+  of the bands that would fool it (a snare's broadband noise must not fire the kick or the hats), then the same peak
+  picker as beat (threshold x Beat Threshold / 1.6, min gap, fall 0.15 / 0.15 / 0.07 s). Checked on a synthetic loop:
+  every kick, snare and hat found, no cross-firing. New channels go at the END of NAMES (expressions use indexes).
+  The Particle Sheet demo maps them with
   expressions; Particle Sheet's Vibration (Motion page) jitters every particle each frame in the draw shader.
   Demo rule for fluid audio-reactive motion (the owner's reference: marekmarekmarek1's "Unsteady core"): the
   music never moves the shape directly; it drives integrated rates (Speed, Spin) and Lag-smoothed channels
@@ -540,6 +548,42 @@ class Pixelado(ShaderTOP):
   (small and calm in soft parts, big on drops), Kick = 22 x beat x (0.25 + level), fire ~ level² (dark when
   quiet, white-hot on loud hits). Particle Sheet's Hot White (Fire page) mixes the hue-preserving tone map with a
   per-channel ACES so the hottest light burns towards white.
+- **Sand** (`fx.arena`, `nodes/fx/arena.py`, a Master FX): after be.of.dao's free web tool "Substance 1.0" (the owner's
+  reference, read from its Instagram carousel: Motion / Material / Stage / Room / Film panels, Murmuration / Chamber /
+  Resonance play modes, kick/snare/hat routing). It processes the rack's input; the other sources are node names
+  (`str` params, cooked through `graph.cook`): Depth Node (Depth From = Depth Node), Push Node (TOP), Audio Node (VAL;
+  empty = the project's first Audio File In). `PAGINAS_RACK = True`: the rack shows tabs with its pages and only that
+  page's knobs + menus/toggles/colors (`controles()` adds rgb; `rack.control` draws a color swatch), Dry/Wet first on
+  every page; the tab shown is `App._pagina_fx[fx.id]`. The picture is fitted inside the frame at its own aspect
+  (`escala`; as an effect it is the frame's). One grain per cell of a grid jittered 0.7 of a cell; home = pixel at z = (height - 0.5) x Depth x 2 +
+  luma detail x Detail x 0.6. Height = brightness by default (no neural network: opt-in rule), neural depth (Fast /
+  Quality through `Profundidad`) or the Depth input; Smooth mixes in a quarter-res blur (`_ar_bb`), which also gives
+  the normals and the shadow march (the raw height made speckles). Field (half the fitted size): r height, g coverage
+  (alpha x Black Cut), b luma, a luma high-pass. Sim (RGBA32F ping-pong, MRT, the push image bound by hand on unit 3:
+  the TD header has 3 samplers): pos.w = linger timer, vel.w = looseness. Blow = rank under Blow (60% soft simplex
+  noise over the picture + 40% hash, sliding with the sim clock x 0.025, so whole patches tear off and the loose set
+  keeps changing) -> timer = Linger; looseness eases in fast (12/s) and out slowly (1.4/s); a one-frame burst kick
+  when it breaks. Loose grains are dragged (2.5/s) toward Smoke (curl, rising) + Flow (big slow curl) + Wind (gusty)
+  - Gravity; implicit spring-damper home, k = mix(2, 90, Return²) x (1 - loose)². Room: SDF (cube / sphere / cylinder /
+  pyramid / diamond) sized on the fitted picture x Room Size and Width/Height/Depth; outside = projected back, normal
+  speed removed (Bounce gives some back), 12% tangential friction, so sand piles on walls and floor. Pace scales dt
+  and the sim clock (`_t_sim`). Quiet = nothing blown/pushed, the room doesn't cut the picture's box (`_sd_sala` on
+  its 8 corners in Python) and Linger/Pace + 6 s have passed: no sim, grains drawn at home (`uDirecto`). Draw: solid
+  (Solid >= 0.5: depth-tested discs of at least 2.2 px at 1080p, smaller ones left holes) or soft additive splats
+  (energy by coverage); lighting in world space: key (Angle around the picture, Height = elevation from its plane)
+  with a 12-step quadratic march through the smooth height toward the light (shadows), wrap for loose dust, fill,
+  rim + backscatter of loose dust from a back light, Blinn sparkle on each grain's random facet (mixed into the
+  normal 3-15% by Smooth, 85% when loose). Loose grains shrink 40% and their perspective size is capped at 1.5x.
+  Embers = a second pass of total x Embers points (vertex k -> grain k / share), flickering soft sprites, additive,
+  depth-tested without depth write. Glow (quarter + eighth res) and Film (exposure, contrast around 0.18,
+  saturation, hue-preserving shoulder, vignette, aberration, grain seeded by the frame). Colour Keys: graph.keys
+  A..L (held) -> hue i/9 x 0.85, eased in 0.08 s / out 0.6 s, tints the key and back lights. Resonance page: six
+  routes (kick, snare, hat, low = bass, mid, high = treble; from any VAL with those channel names, else beat / first
+  channel) each to a knob (`DESTINOS`) with an amount x the knob's range, added in `q()`; Wander adds deterministic
+  sine-noise gusts/wind/orbit/smoke the same way. A Push point (X/Y, Radius) and the Push image (bright = push:
+  a webcam with Remove Background, Mode = Mask Only = Murmuration with the body) loosen and shove grains.
+  Not ported (Substance's paid version): hand/head tracking (Andrés' MediaPipe zone), per-knob LFOs (SULFUR's
+  parameter animation already does that), 3D models as the source (Dust Entity / Particles do).
 - **God Rays** (`top.rayos`, `tops/rayos.py`): screen-space volumetric light scattering. Bright pass at half res
   (Threshold/Softness; Colored Only weights by saturation so gray highlights don't cast rays), two radial passes
   towards Light Position (32 steps over Length with Decay, then 32 over Length/16 to fill the gaps, random start
@@ -553,7 +597,7 @@ class Pixelado(ShaderTOP):
   SRC uses `uTDTime` or if any input is not a ShaderTOP (videos, feedback, render, Null/Switch...). So
   still Ramps and their Reorders cost nothing per frame. A ShaderTOP whose image depends on anything else
   (a texture bound by hand, a global) must use uTDTime or override `_clave_cache`.
-- **Master FX** (Ableton-like effect chain). Effects live in `graph.fx` (a list, NOT in
+- **Master FX** (Ableton-like effect chain). An effect with many knobs sets `PAGINAS_RACK = True` (see Sand). Effects live in `graph.fx` (a list, NOT in
   `graph.nodes`, so they never show in the canvas). The chain is inserted after `graph.fuente_fx()`:
   the node whose id is `graph.fx_fuente` (saved, undoable; None or a deleted node = screen 1's Out).
   `graph.cook()` runs `cook_fx()` right after cooking that node. **Read other nodes' images through
