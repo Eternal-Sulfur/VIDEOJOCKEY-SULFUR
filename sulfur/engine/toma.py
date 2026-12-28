@@ -143,7 +143,7 @@ class Grabadora:
 
     def _estructura(self):
         g = self.g
-        return (g.version, g.fx_fuente, tuple(f.id for f in g.fx), tuple(n.name for n in g.nodes.values()))
+        return (g.version, g.fx_fuente, g.out_vivo, tuple(f.id for f in g.fx), tuple(n.name for n in g.nodes.values()))
 
     @property
     def total(self):

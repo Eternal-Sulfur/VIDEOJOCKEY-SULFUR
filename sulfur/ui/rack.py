@@ -90,7 +90,7 @@ class RackMixin:
         txt = ("auto: " if auto else "") + (fuente.name if fuente is not None else "(no Out)")
         imgui.set_next_item_width(ancho)
         if imgui.begin_combo("##fuente_fx", txt, imgui.ComboFlags_.height_large):
-            if imgui.selectable("auto (screen 1 Out)", auto)[0]:
+            if imgui.selectable("auto (first Out)", auto)[0]:
                 self.fuente_fx_a(None)
             tops = sorted((n for n in g.nodes.values() if n.OUT == TOP), key=lambda n: n.name)
             finales = [n for n in tops if n.TYPE in ("top.null", "top.salida")]

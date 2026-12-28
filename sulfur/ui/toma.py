@@ -23,6 +23,9 @@ class TomaMixin:
     def abrir_toma(self, modo, nodo=None):
         self._toma_modo, self._abrir_toma = modo, True
         c, g = self.toma_cfg, self.graph
+        if nodo is not None and nodo.TYPE == "top.salida":
+            c["fuente"] = nodo.id
+            nodo = None
         if nodo is not None:                     # from a Movie File Out: its length, format and resolution
             from ..nodes.tops.grabar import FORMATOS_ID
             c["fuente"] = nodo.id
@@ -34,8 +37,18 @@ class TomaMixin:
             c["res_i"] = -1
         elif c.get("res_i") == -1:
             c["res_i"], c["fuente"] = 0, None
-        if c["fuente"] is not None and c["fuente"] not in g.nodes:
+        if c["fuente"] not in [i for i, _ in self._fuentes_toma()]:
             c["fuente"] = None
+
+    def _fuentes_toma(self):
+        """[(node id, label)] of what a take can film. None = whatever is on the screen: choosing another Out
+        while playing is part of the performance."""
+        if self._toma_modo == "exportar" and self.toma:
+            nodos = [(n["id"], n["type"], n["name"]) for n in self.toma.proyecto["nodes"]]
+        else:
+            nodos = [(n.id, n.TYPE, n.name) for n in self.graph.nodes.values()]
+        return ([(None, "What's on the screen")] + [(i, n) for i, t, n in nodos if t == "top.salida"]
+                + [(i, f"{n}'s input") for i, t, n in nodos if t == "top.grabar"])
 
     def _opciones_res(self):
         g, c = self.graph, self.toma_cfg
@@ -98,12 +111,15 @@ class TomaMixin:
         _, c["suave"] = imgui.slider_float("Smooth moves (s)", c["suave"], 0.0, 0.6, "%.2f")
         if imgui.is_item_hovered():
             imgui.set_tooltip("Softens the hand on the knobs, like a slow fader. Clicks and typed numbers stay as cuts.")
-        salidas = [n for n in g.nodes.values() if n.TYPE == "top.grabar"] if grabar else []
-        if salidas:
-            ids = [None] + [n.id for n in salidas]
+        fuentes = self._fuentes_toma()
+        if len(fuentes) > 2:
+            ids = [f[0] for f in fuentes]
             i = ids.index(c["fuente"]) if c["fuente"] in ids else 0
-            _, i = imgui.combo("Record", i, ["Out (screen 1)"] + [f"{n.name}'s input" for n in salidas])
+            _, i = imgui.combo("Record", i, [f[1] for f in fuentes])
             c["fuente"] = ids[i]
+            if imgui.is_item_hovered():
+                imgui.set_tooltip("What's on the screen: follows the Out you choose while you play.\n"
+                                  "Or always the same Out, whatever is on the screen.")
         imgui.pop_item_width()
         imgui.set_next_item_width(380 * s)
         _, c["ruta"] = imgui.input_text_with_hint("##ruta_toma", "Videos/SULFUR/take_<date>", c["ruta"])

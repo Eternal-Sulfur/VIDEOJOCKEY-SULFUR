@@ -23,15 +23,15 @@ class ParametrosMixin:
 
     def nombre_visor(self):
         node = self.nodo_visor()
-        return node.name if node is not None else "out"
+        return node.name if node is not None else getattr(self.graph.out_pantalla(), "name", "out")
 
     def panel(self):
         g = self.graph
         node = self.nodo_visor()
         tex = g.tex_de(node) if node is not None else g.out_tex()
-        nombre = node.name if node is not None else "out"
+        nombre = node.name if node is not None else getattr(g.out_pantalla(), "name", "out")
         if self.export is not None and self.export.rep is not None:       # a take being rendered: show it
-            tex, nombre = self.export.g.out_tex() or tex, "RENDERING THE TAKE"
+            tex, nombre = self.export.fuente() or tex, "RENDERING THE TAKE"
         w, h = tex.size if tex is not None else g.res
         fmt = {"f1": "8-bit", "f2": "16f", "f4": "32f"}.get(getattr(tex, "dtype", ""), "")
         imgui.text_colored(ImVec4(*ACENTO), "VIEWER")
@@ -93,6 +93,8 @@ class ParametrosMixin:
             imgui.push_style_color(imgui.Col_.text, ImVec4(1, 0.45, 0.35, 1))
             imgui.text_wrapped(n.error)
             imgui.pop_style_color()
+        if n.TYPE == "top.salida":
+            self.panel_out(n)
         if not n.PARAMS:
             return
         pages = []

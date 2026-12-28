@@ -101,12 +101,16 @@ class MenusMixin:
                 g.t = 0.0
             imgui.end_menu()
         if imgui.begin_menu("Output"):
-            mons = glfw.get_monitors() or []
-            for i, m in enumerate(mons):
-                mode = glfw.get_video_mode(m)
-                nm = glfw.get_monitor_name(m)
-                nm = nm.decode(errors="ignore") if isinstance(nm, bytes) else str(nm)
-                if imgui.menu_item_simple(f"Fullscreen on {i + 1}: {nm} ({mode.size.width}x{mode.size.height})"):
+            vivo = g.out_pantalla()
+            imgui.separator_text("What goes to the screen")
+            for n in g.outs():
+                if imgui.menu_item_simple(f"{n.name}##vivo{n.id}", "", n is vivo):
+                    self.poner_en_pantalla(n)
+            if vivo is None:
+                imgui.text_disabled("(add an Out node)")
+            imgui.separator_text("Where")
+            for m, txt in self.monitores():
+                if imgui.menu_item_simple(f"Fullscreen on {txt}"):
                     self.abrir_salida(m)
             if imgui.menu_item_simple("Floating window"):
                 self.abrir_salida(None)
@@ -118,7 +122,7 @@ class MenusMixin:
         if imgui.begin_menu("Export"):
             if imgui.menu_item_simple("Export video...", "", False, self.export is None):
                 imgui.close_current_popup()
-                self._abrir_export = True
+                self.abrir_exportar()
             libre = self.export is None and self.grab is None
             if imgui.menu_item_simple("Perform a take...", "F9", False, libre):
                 self.abrir_toma("grabar")
@@ -192,6 +196,7 @@ class MenusMixin:
             if imgui.is_item_hovered():
                 imgui.set_tooltip(f"ms per frame (last: {dts[-1]:.1f} ms)")
             imgui.same_line()
+        self.selector_pantalla()
         if self.out_win:
             imgui.text_colored(ImVec4(0.4, 1, 0.5, 1), "  OUTPUT LIVE")
             imgui.same_line()

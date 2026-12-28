@@ -109,7 +109,7 @@ expanded with `toeexpand`. Findings that drive the roadmap:
   - Data: Text DAT, Table DAT.
   - Code: GLSL (TD header: vUV, sTD2DInputs, uTD2DInfos, uTDOutputInfo, TDOutputSwizzle,
     TDSimplexNoise…; uTime auto; u1–u4 uniforms; code can come from a Text DAT).
-  - Output: Null, Out (screen number), Movie File Out (TD's: Render = frame-exact offline export of its
+  - Output: Null, Out (as many as needed; one is on the screen, see "Which Out" under conventions), Movie File Out (TD's: Render = frame-exact offline export of its
     input at any resolution incl. 4K, through the same `Exportacion` as the Export window
     (`graph.pedido_export` -> `App.revisar_pedidos`); Record = live capture to ffmpeg while on; Perform a take = play live, then
     render the same performance, see Takes under conventions).
@@ -734,6 +734,13 @@ class Pixelado(ShaderTOP):
   = default, mouse wheel = step; the arc is bipolar when the range crosses 0, yellow when an expression or
   animation drives it (then dragging does nothing). imgui-bundle: `path_stroke(col, flags, thickness)` takes
   flags 2nd, so always pass `thickness=` by keyword.
+- **Which Out** goes to the screen: `graph.out_vivo` (an Out's id; saved, undoable, recorded in takes; None = the lowest
+  Order, internal key `pantalla`). Read it with `graph.out_pantalla()` / `graph.out_tex()` (projector, viewer with nothing
+  selected). `App.poner_en_pantalla(n)` changes it, live and without reopening the projector window: Output menu, status bar
+  (two or more Outs), the little screen icon on the node, its right-click menu and its panel (`panel_out`, also Full screen /
+  Export / Take). The rack's automatic source stays on the first Out on purpose: switching screens must not move the effects.
+  `Exportacion(nodo=...)` takes an Out or a Movie File Out (`fuente()`, by id every frame); a take with no node films what
+  is on the screen, switches included.
 - **Takes** (play live, then render the same performance in 4K; the owner: "exportar en 4K pero moviendo cosas y jugando
   con el sistema"). Export > Perform a take, TAKE in the status bar, F9 (start / stop), or Movie File Out's "Perform a take"
   (`graph.pedido_toma`). `engine/toma.py`: `Grabadora` (= `graph.toma` while recording) rebuilds the live graph from its own
