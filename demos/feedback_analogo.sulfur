@@ -1,0 +1,199 @@
+{
+ "app": "SULFUR",
+ "version": 1,
+ "res": [
+  1440,
+  1080
+ ],
+ "fps": 30,
+ "bpm": 120.0,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "top.feedback_analogo",
+   "name": "feedback1",
+   "pos": [
+    0.0,
+    240.0
+   ],
+   "params": {
+    "escala": 1.3,
+    "octavas": 5.0,
+    "warp": 0.6,
+    "cresta": 0.6,
+    "umbral": 0.5,
+    "suavidad": 0.25,
+    "flujo": 0.8,
+    "evolucion": 0.8,
+    "color_ruido": 0.6,
+    "brillos": 0.3,
+    "mezcla_semilla": 0.04,
+    "key_semilla": 0.15,
+    "key": 0.6,
+    "key_suave": 0.2,
+    "zoom": 0.08,
+    "zoom_deriva": 1.0,
+    "giro": 0.0,
+    "giro_deriva": 25.0,
+    "deriva": 0.1,
+    "centro_deriva": 0.12,
+    "mano": 0.6,
+    "warp_lazo": 1.0,
+    "warp_escala": 1.6,
+    "derrite": 1.5,
+    "ritmo": 50.0,
+    "brillo": -0.06,
+    "contraste": 1.15,
+    "ganancia": 1.0,
+    "auto": 0.7,
+    "objetivo": 0.36,
+    "foco": 1.0,
+    "borde": 1.2,
+    "saturacion": 1.08,
+    "tono": 2.0,
+    "nieve": 0.04,
+    "lineas": 480,
+    "periodo": 3.4,
+    "notch": 0.35,
+    "banda_c": 2.5,
+    "peine": 0.3,
+    "retraso_c": 1.0,
+    "realce": 0.8,
+    "temblor": 0.6,
+    "tirones": 0.15,
+    "scan": 0.35,
+    "hum": 0.25,
+    "hum_vel": 0.12,
+    "vineta": 0.35,
+    "exposicion": 1.0,
+    "sat_salida": 0.7,
+    "tinte": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "audio_op": "",
+    "kick_zoom": 0.0,
+    "nivel_ganancia": 0.0,
+    "semilla": 0.0,
+    "reiniciar": null,
+    "mezcla_entrada": 1.0,
+    "res_modo": "proyecto",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    null
+   ]
+  },
+  {
+   "id": 2,
+   "type": "val.audio_archivo",
+   "name": "audio1",
+   "pos": [
+    0.0,
+    528.0
+   ],
+   "params": {
+    "archivo": "",
+    "sonar": true,
+    "volumen": 1.0,
+    "inicio": 0.0,
+    "desde": 0.0,
+    "bucle": true,
+    "ganancia": 1.0,
+    "ataque": 0.02,
+    "caida": 0.18,
+    "umbral_beat": 1.6
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 3,
+   "type": "top.null",
+   "name": "null1",
+   "pos": [
+    300.0,
+    240.0
+   ],
+   "params": {},
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    1
+   ]
+  },
+  {
+   "id": 4,
+   "type": "top.salida",
+   "name": "out1",
+   "pos": [
+    600.0,
+    168.0
+   ],
+   "params": {
+    "pantalla": 1
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    3
+   ]
+  },
+  {
+   "id": 5,
+   "type": "top.grabar",
+   "name": "moviefileout1",
+   "pos": [
+    600.0,
+    408.0
+   ],
+   "params": {
+    "archivo": "",
+    "formato": "h264",
+    "resolucion": "personalizada",
+    "res": [
+     2880,
+     2160
+    ],
+    "fps": 30.0,
+    "duracion": 20.0,
+    "desde_cero": true,
+    "renderizar": null,
+    "grabar": false
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    3
+   ]
+  },
+  {
+   "id": 6,
+   "type": "dat.texto",
+   "name": "controls",
+   "pos": [
+    -350.0,
+    96.0
+   ],
+   "params": {
+    "texto": "ANALOG FEEDBACK\nNoise = the seed (shapes, billow, flow). Motion = the virtual hand-held camera.\nMonitor: Gain / Contrast / Edge = how aggressive; Auto Level keeps it alive.\nSignal: Notch lower = more zig-zag; Enhance / Line Jitter / Tears.\nOutput: Tint and Out Saturation for the color (0 = black and white texture).\nAudio: put a song in audio1 and raise Kick Zoom."
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  }
+ ],
+ "fx": [],
+ "fx_fuente": null
+}
