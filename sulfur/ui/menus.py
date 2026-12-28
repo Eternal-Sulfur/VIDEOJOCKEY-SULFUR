@@ -34,6 +34,11 @@ class MenusMixin:
                 self.deshacer()
         elif ctrl and imgui.is_key_pressed(imgui.Key.y, False):
             self.rehacer()
+        elif imgui.is_key_pressed(imgui.Key.f9, False):
+            if self.grab is not None:
+                self.parar_toma()
+            elif self.export is None:
+                self.abrir_toma("grabar")
         elif imgui.is_key_pressed(imgui.Key.f11):
             mons = glfw.get_monitors()
             if self.out_win:
@@ -114,6 +119,17 @@ class MenusMixin:
             if imgui.menu_item_simple("Export video...", "", False, self.export is None):
                 imgui.close_current_popup()
                 self._abrir_export = True
+            libre = self.export is None and self.grab is None
+            if imgui.menu_item_simple("Perform a take...", "F9", False, libre):
+                self.abrir_toma("grabar")
+            if imgui.is_item_hovered():
+                imgui.set_tooltip("Play your project live (knobs, keys, menus, wires) while SULFUR writes down what you do.\n"
+                                  "Then it renders the same performance in 4K, frame by frame.")
+            if imgui.menu_item_simple("Export the last take...", "", False, libre and self.toma is not None):
+                self.abrir_toma("exportar")
+            if imgui.menu_item_simple("Open a take...", "", False, libre):
+                self.cargar_toma()
+            imgui.separator()
             if imgui.menu_item_simple(f"Save image ({self.nombre_visor()})..."):
                 self.guardar_imagen(self.nodo_visor())
             if imgui.is_item_hovered():
@@ -144,6 +160,7 @@ class MenusMixin:
                          ("Double-click a node", "pin it to the viewer"), ("F / H", "frame selection / frame all"),
                          ("Ctrl+S / Ctrl+O / Ctrl+N", "save / open / new"),
                          ("F11", "open / close output"),
+                         ("F9", "perform a take (play live, then export in 4K) / stop it"),
                          ("Right-click a parameter", "expression or link to a value")]:
                 imgui.text_colored(ImVec4(*ACENTO), k)
                 imgui.same_line(260 * self.scale)
@@ -182,13 +199,15 @@ class MenusMixin:
             e = self.export
             imgui.text_colored(ImVec4(1, 0.4, 0.3, 1), "  EXPORTING")
             imgui.same_line()
-            imgui.progress_bar(e.i / e.total, ImVec2(200 * self.scale, 0), f"{e.i}/{e.total}")
+            k, txt = e.progreso()
+            imgui.progress_bar(k, ImVec2(260 * self.scale, 0), txt)
             imgui.same_line()
             if imgui.small_button("Cancel"):
                 e.terminar(cancelar=True)
                 self.export = None
                 self.aviso("Export cancelled")
             imgui.same_line()
+        self.barra_toma()
         if self.status and time.time() - self.status_t < 8:
             imgui.text_disabled("  " + self.status)
 

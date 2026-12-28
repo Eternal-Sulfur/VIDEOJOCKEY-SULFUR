@@ -45,6 +45,10 @@ class Gamepad(ValBase):
                 self.error = "No controller connected (plug it in; it is detected on the fly)"
         except Exception as ex:                  # sin ventana / sin glfw (pruebas, exportación)
             self.error = f"Gamepad unavailable: {ex}"
+        if self.graph.toma is not None:          # takes: recorded while playing, read back when exporting
+            ejes, botones = self.graph.toma.dato(self, [ejes, botones]) or ([], [])
+            if self.graph.toma.repite:
+                self.error = None
         dz = self.p("zona_muerta")
         out = []
         for i in range(len(EJES_TD)):

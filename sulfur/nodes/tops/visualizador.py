@@ -449,7 +449,7 @@ class Visualizador(TOPBase):
         return None if r == "al azar" else r
 
     def _iniciar(self):
-        sem = int(self.p("semilla")) or (int(time.time() * 1000) & 0x7FFFFFFF)
+        sem = int(self.p("semilla")) or self.graph.semilla_toma or (int(time.time() * 1000) & 0x7FFFFFFF)
         self._rnd = random.Random(sem)
         self.audio = AudioFalso(self._rnd)
         self.A = preset_aleatorio(self._rnd, self._receta())

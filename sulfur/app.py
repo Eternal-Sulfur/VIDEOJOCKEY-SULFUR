@@ -21,10 +21,11 @@ from .ui.editor import EditorMixin
 from .ui.parametros import ParametrosMixin
 from .ui.exportar import ExportarMixin
 from .ui.rack import RackMixin
+from .ui.toma import TomaMixin
 
 
 class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMixin, EditorMixin,
-          ParametrosMixin, ExportarMixin, RackMixin):
+          ParametrosMixin, ExportarMixin, RackMixin, TomaMixin):
     """Main window. Methods are spread over the mixins in sulfur/ui/; all state lives here."""
 
     def __init__(self, archivo=None, visible=True):
@@ -118,6 +119,13 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
         self.export = None
         self.exp_cfg = dict(dur=10.0, fps_i=3, res_i=0, fmt_i=0, ruta=os.path.join(os.path.expanduser("~"), "Desktop", "sulfur_export.mp4"), reiniciar=True)
         self.export_msg = None
+        self.grab = None                # take being recorded (engine/toma.Grabadora)
+        self.toma = None                # the last take recorded or opened
+        self.toma_cfg = dict(dur=20.0, pre=3.0, desde=0, vivo_i=0, res_i=0, fps_i=2, fmt_i=0, ruta="", suave=0.1,
+                             auto=True, fuente=None, audio=True)
+        self._toma_modo = "grabar"      # what the take window does: "grabar" (record) or "exportar" (render the last one)
+        self._abrir_toma = False
+        self._toma_pend = None          # settings of a take about to start (a "Preparing" frame is shown first)
         self.out_win = None
         self.out_estirar = False
         self.right_w = 430 * self.scale
@@ -261,14 +269,14 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
 
         self.revisar_pedidos()
         if self.export:
-            done = self.export.paso()
+            done = self.export.paso(0.05 if self.export.rep is None else 0.2)
             if done:
                 e = self.export
                 self.export = None
                 self.export_msg = (f"Export failed:\n{e.error}" if e.error else
                                    f"Done: {e.i} frames in {time.time() - e.t0:.1f} s"
                                    f"{', ' + e.audio_aviso if getattr(e, 'audio_aviso', '') else ''}\n{e.salida}")
-        else:
+        elif not self.cuadro_toma():       # recording a take: it watches the project just before it cooks
             g.advance()
             g.cook_all()
         gl.glFlush()
@@ -301,7 +309,8 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
                 glfw.set_window_should_close(self.win, True)
         glfw.swap_buffers(self.win)
         self.dibujar_salida()
-        self.autosave()
+        if self.grab is None:
+            self.autosave()
         self.registrar_historial()
         dt = g.dt if g.dt > 0 else 1 / 60
         self.fps_hist = (self.fps_hist + [time.perf_counter()])[-60:]
@@ -367,4 +376,6 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
         self.barra_estado()
         imgui.end()
         self.ventana_exportar()
+        self.ventana_toma()
+        self.letrero_toma()
         self.ventana_mensaje()

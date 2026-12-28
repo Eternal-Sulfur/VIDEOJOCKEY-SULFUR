@@ -11,7 +11,7 @@ class HistorialMixin:
 
     def registrar_historial(self):
         """Guarda un paso de deshacer cuando el usuario termina un cambio (suelta el mouse o la perilla)."""
-        if self.export is not None:
+        if self.export is not None or self.grab is not None:      # a whole take is one undo step
             return
         io = imgui.get_io()
         if imgui.is_any_item_active() or io.mouse_down[0] or io.mouse_down[1] or io.mouse_down[2]:

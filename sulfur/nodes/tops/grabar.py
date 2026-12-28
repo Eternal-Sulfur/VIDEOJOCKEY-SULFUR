@@ -43,6 +43,9 @@ class Grabar(TOPBase):
         P("duracion", "float", 10.0, "Duration (s)", 0.1, 3600, help="Length of the Render (offline)."),
         P("desde_cero", "bool", True, "Render from time 0"),
         P("renderizar", "button", None, "Render (offline, frame-exact)"),
+        P("tomar", "button", None, "Perform a take (play live, then render)",
+          help="Move knobs, press keys and play for a few seconds at normal speed; then the same performance is "
+               "rendered at Resolution, frame by frame."),
         P("grabar", "bool", False, "Record (live)",
           help="Records while on. Live recording keeps the frames as they come: if the network runs slower "
                "than FPS the video plays faster. For a perfect video use Render."),
@@ -83,7 +86,9 @@ class Grabar(TOPBase):
 
     # --- Render (offline): the app runs the export loop with this node as the source -----------
     def on_button(self, name):
-        if name == "renderizar":
+        if name == "tomar":
+            self.graph.pedido_toma = self
+        elif name == "renderizar":
             self.graph.pedido_export = {"nodo": self, "ruta": self.ruta(),
                                         "fmt_i": FORMATOS_ID.index(self.p("formato")),
                                         "dur": float(self.p("duracion")), "fps": float(self.p("fps")),

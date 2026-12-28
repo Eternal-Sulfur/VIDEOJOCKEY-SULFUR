@@ -30,6 +30,8 @@ class ParametrosMixin:
         node = self.nodo_visor()
         tex = g.tex_de(node) if node is not None else g.out_tex()
         nombre = node.name if node is not None else "out"
+        if self.export is not None and self.export.rep is not None:       # a take being rendered: show it
+            tex, nombre = self.export.g.out_tex() or tex, "RENDERING THE TAKE"
         w, h = tex.size if tex is not None else g.res
         fmt = {"f1": "8-bit", "f2": "16f", "f4": "32f"}.get(getattr(tex, "dtype", ""), "")
         imgui.text_colored(ImVec4(*ACENTO), "VIEWER")
@@ -345,7 +347,7 @@ class ParametrosMixin:
         lab = p.label
         if k == "button":
             if imgui.button(lab, ImVec2(-1, 0)):
-                n.on_button(p.name)
+                self.graph.pulsar(n, p.name)
             return
         if k == "rampa":
             ch, nv = self.widget_rampa(n, p, v)

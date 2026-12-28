@@ -57,7 +57,27 @@ class Camara(_VideoBase):
             self.cap.release()
             self.cap = None
 
+    def _cook_toma(self, toma):
+        """Performing a take again: its recorded pictures instead of the camera."""
+        fr = toma.cuadro(self)
+        if fr is not None:
+            self._upload(fr)
+
     def cook(self):
+        toma = self.graph.toma
+        if toma is not None and toma.repite:
+            self._cook_toma(toma)
+        else:
+            self._cook_vivo(toma)
+        self._fit(espejo=self.p("espejo"))
+        if self.p("quitar_fondo"):
+            from .quitar_fondo import Recortador
+            if self._recorte is None:
+                self._recorte = Recortador(self)
+            fbo = self.target(attr="_sin_fondo")
+            self._recorte.procesar(self.tex, fbo, fondo=self.p("fondo"), color=self.p("fondo_color"))
+
+    def _cook_vivo(self, toma):
         key = (self.p("dispositivo"), self.p("resolucion"))
         if key != self._key:
             if time.time() < getattr(self, "_reintento", 0) and key == getattr(self, "_fallo", None):
@@ -71,13 +91,8 @@ class Camara(_VideoBase):
         if self._new and self.frame is not None:
             self._new = False
             self._upload(self.frame)
-        self._fit(espejo=self.p("espejo"))
-        if self.p("quitar_fondo"):
-            from .quitar_fondo import Recortador
-            if self._recorte is None:
-                self._recorte = Recortador(self)
-            fbo = self.target(attr="_sin_fondo")
-            self._recorte.procesar(self.tex, fbo, fondo=self.p("fondo"), color=self.p("fondo_color"))
+            if toma is not None:
+                toma.cuadro(self, self.frame)
 
     def output_tex(self):
         if self.p("quitar_fondo") and getattr(self, "_sin_fondo", None) is not None:
