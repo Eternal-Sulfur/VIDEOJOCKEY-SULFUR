@@ -609,6 +609,17 @@ class Pixelado(ShaderTOP):
   per line) and rare Tears; its output IS the next state, so the artifacts are filmed again and grow. SALIDA_SRC:
   scanlines (nearest line mixed in), rolling hum bar, vignette, exposure, Out Saturation, Tint. Audio: Kick Zoom /
   Level Gain from Audio Node (empty = first Audio File In). ~3 passes per step at SD.
+  Second pass after "se ve muy granulado / muy fuerte" (matched against the reference by numbers, both scaled to
+  674x539, max-channel light: reference mean 0.38-0.49, p95 0.84-0.99, ~0-9% clipped, high-pass |L - 4-neighbor mean|
+  0.011-0.024 at 1 px and 0.016-0.053 at 2 px; a native 8x zoom shows vertical carrier stripes ~128 a line in bricks of a
+  couple of lines shifted half a stripe, ~240 visible lines, everything soft): 240 lines (one field) and twice the
+  samples along a line (W = lines x aspect x 2); Carrier Cycles (128) replaces Carrier Size; Texture adds a carrier
+  that follows the light to the luma path only (the chroma never sees it), so the stripes cover every lit area like
+  the reference's saturated red; Brick Lines / Brick Shift (phase jump every N lines) and Crawl (slow phase drift; a
+  flip every step aliased into grain); low in-loop focus blur so the stripes survive a few loops and the camera warps
+  them into moiré; Hardness (the S-curve, default 0.1), Edge 0.35, Enhance 0.4, Contrast 0.95, Snow 0.01, Sparkle 0.1.
+  AGC mean = MEDIA_SRC, a 1x1 pass reading a 6x6 grid on mip level 4, bound on unit 3 (the 1x1 mip of a
+  non-power-of-two texture read 0.39 for a 0.22 mean). Result: mean 0.36, p95 0.78, hf 0.022 / 0.042.
 - **God Rays** (`top.rayos`, `tops/rayos.py`): screen-space volumetric light scattering. Bright pass at half res
   (Threshold/Softness; Colored Only weights by saturation so gray highlights don't cast rays), two radial passes
   towards Light Position (32 steps over Length with Decay, then 32 over Length/16 to fill the gaps, random start

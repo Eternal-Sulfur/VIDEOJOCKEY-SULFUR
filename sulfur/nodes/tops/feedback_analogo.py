@@ -71,7 +71,8 @@ LAZO_SRC = GLSL_COMUN + YIQ + """
 uniform float uAspecto, uZoom, uAng, uWarpL, uEscWarp, uTau, uDerrite, uFoco, uBorde;
 uniform vec2 uCentro, uDesp;
 uniform float uBrillo, uContraste, uGanancia, uSat, uTono, uNieve, uPaso, uAuto, uObjetivo;
-uniform float uMezSemilla, uKeySemilla, uKey, uKeySuave, uMezEntrada, uHayEntrada, uReset;
+uniform sampler2D uMedia;
+uniform float uCurva, uMezSemilla, uKeySemilla, uKey, uKeySuave, uMezEntrada, uHayEntrada, uReset;
 out vec4 fragColor;
 vec3 lee(vec2 uv){ if(any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec3(0.0);
                    return texture(sTD2DInputs[0], uv).rgb; }
@@ -99,12 +100,12 @@ void main(){
  vec3 y = rgb2yiq(max(col, -0.2));
  // the camera's automatic gain (AGC): the picture's mean light (top mipmap of the last state) pulls the
  // brightness toward Level Target, so the loop lives at the edge of chaos instead of dying or burning
- float media = luma(textureLod(sTD2DInputs[0], vec2(0.5), 20.0).rgb);
+ float media = texture(uMedia, vec2(0.5)).r;
  float L = (y.x - 0.5)*uContraste + 0.5 + uBrillo + uAuto*(uObjetivo - media)*2.0;
  L *= uGanancia;
  L = max(L, 0.0);
  L = L < 0.7 ? L : 0.7 + 0.3*(1.0 - exp(-(L - 0.7)/0.3));   // a soft shoulder: bright areas keep their texture
- L = mix(L, L*L*(3.0 - 2.0*L), 0.4);
+ L = mix(L, L*L*(3.0 - 2.0*L), uCurva);                    // S-curve: hard contrast that the loop compounds
  float ct = cos(uTono), st = sin(uTono);
  vec2 iq = mat2(ct, st, -st, ct)*y.yz*uSat;
  iq *= min(1.0, 0.24/max(length(iq), 1e-4));               // the chroma grows up to a limit (and keeps the carrier)
@@ -124,14 +125,31 @@ void main(){
  fragColor = vec4(clamp(col, 0.0, 1.2), 1.0);
 }"""
 
+# the state's mean light for the automatic gain, into a 1x1 texture: a 6x6 grid on mip level 4 (the 1x1 mip level of a
+# non-power-of-two texture is a biased sample: 0.39 for a 0.22 mean)
+MEDIA_SRC = GLSL_COMUN + """out vec4 fragColor;
+void main(){
+ float m = 0.0;
+ for(int j = 0; j < 6; j++) for(int i = 0; i < 6; i++)
+   m += luma(textureLod(sTD2DInputs[0], (vec2(i, j) + 0.5)/6.0, 4.0).rgb);
+ fragColor = vec4(m/36.0);
+}"""
+
 SENAL_SRC = GLSL_COMUN + YIQ + """
-uniform float uCiclos, uNotch, uBandaC, uPeine, uRetrasoC, uRealce, uTemblor, uPaso, uTirones;
+uniform float uCiclos, uNotch, uBandaC, uPeine, uRetrasoC, uRealce, uTemblor, uPaso, uTirones, uTextura, uChevron, uCrawl, uAngulo;
 out vec4 fragColor;
 float W;
-float fase(float x, float linea){ return 6.2831853*x*uCiclos/W + 3.1415927*(linea + uPaso); }
+// the carrier's phase: along the line, plus a jump of Line Phase every Chevron lines
+float fase(float x, float linea){
+ // the reference (8x zoom): vertical carrier stripes ~128 a line, in bricks of a couple of lines shifted half a period
+ return 6.2831853*x*uCiclos/W + uAngulo*floor(linea/max(uChevron, 1.0)) + uCrawl;
+}
 vec3 lee(float x, float linea){ return texture(sTD2DInputs[0], vec2((x + 0.5)/W, (linea + 0.5)/float(textureSize(sTD2DInputs[0], 0).y))).rgb; }
-float senal(float x, float linea){ vec3 y = rgb2yiq(lee(x, linea)); float ph = fase(x, linea);
-                                   return y.x + y.y*cos(ph) + y.z*sin(ph); }
+// Texture adds a carrier that follows the light (as if every bright area were strongly colored, like the reference's
+// red): the decoder's leftover then draws the chevrons evenly over everything that is lit
+vec2 senal2(float x, float linea){ vec3 y = rgb2yiq(lee(x, linea)); float ph = fase(x, linea);
+                                   float s = y.x + y.y*cos(ph) + y.z*sin(ph);
+                                   return vec2(s + uTextura*y.x*cos(ph), s); }   // (with Texture, without)
 void main(){
  W = float(textureSize(sTD2DInputs[0], 0).x);
  float x = floor(gl_FragCoord.x), linea = floor(gl_FragCoord.y);
@@ -141,19 +159,20 @@ void main(){
  tj += step(1.0 - uTirones*0.02, hr)*(hr - 0.5)*40.0*uTirones;
  float xs = x + tj;
  float P = W/uCiclos;                                   // one carrier period in pixels
- float s0 = senal(xs, linea);
+ float s0 = senal2(xs, linea).x;
  float box = 0.0, wbox = 0.0, ys = 0.0, wy = 0.0;
  vec2 iq = vec2(0.0); float wc = 0.0;
  float sc = max(uBandaC, 0.5);
  for(int k = -7; k <= 7; k++){
    float xk = xs + float(k);
-   float sk = senal(xk, linea);
+   vec2 s2 = senal2(xk, linea);
+   float sk = s2.x;
    float wb = clamp(P*0.5 + 0.5 - abs(float(k)), 0.0, 1.0);   // box over one period: the carrier cancels
    box += sk*wb; wbox += wb;
    float wk = exp(-0.5*float(k*k)/(sc*sc));
    float ph = fase(xk + uRetrasoC, linea);
-   float skc = sk;
-   if(uPeine > 0.0) skc = mix(sk, 0.5*(sk - senal(xk, linea - 1.0)), uPeine);   // comb: the line above has the opposite phase
+   float skc = s2.y;                                     // the chroma never sees the Texture carrier
+   if(uPeine > 0.0) skc = mix(skc, 0.5*(skc - senal2(xk, linea - 1.0).y), uPeine);   // comb with the line above
    iq += vec2(cos(ph), sin(ph))*skc*wk*2.0; wc += wk;
    float wl = exp(-0.5*float(k*k)/2.2);
    ys += sk*wl; wy += wl;
@@ -206,10 +225,10 @@ PARAMS_FA = [
     P("color_ruido", "float", 0.6, "Noise Colour", 0, 2, page="Noise",
       help="Chroma in the noise. The composite carrier draws its zig-zag where there is color (Out Saturation 0 "
            "keeps the texture in black and white)."),
-    P("brillos", "float", 0.3, "Sparkle", 0, 1, page="Noise", help="Sparse glitter on the shapes' edges."),
-    P("mezcla_semilla", "float", 0.04, "Seed Mix", 0, 1, page="Noise",
+    P("brillos", "float", 0.1, "Sparkle", 0, 1, page="Noise", help="Sparse glitter on the shapes' edges."),
+    P("mezcla_semilla", "float", 0.08, "Seed Mix", 0, 1, page="Noise",
       help="Crossfade toward the noise every step: higher = closer to the noise, lower = the loop takes over."),
-    P("key_semilla", "float", 0.15, "Seed Key", 0, 1, page="Noise",
+    P("key_semilla", "float", 0.1, "Seed Key", 0, 1, page="Noise",
       help="The noise's bright parts burn into the loop every step (luma key)."),
     P("key", "float", 0.6, "Key Level", 0, 1, page="Noise", help="Only the noise brighter than this is keyed in."),
     P("key_suave", "float", 0.2, "Key Softness", 0.01, 0.5, page="Noise"),
@@ -224,36 +243,46 @@ PARAMS_FA = [
     P("mano", "float", 0.6, "Hand Speed", 0.01, 3, page="Motion", help="How fast the wander changes."),
     P("warp_lazo", "float", 1.0, "Liquid Warp", 0, 4, page="Motion", help="A slow local bend every step."),
     P("warp_escala", "float", 1.6, "Warp Scale", 0.2, 8, page="Motion"),
-    P("derrite", "float", 1.5, "Melt", -4, 4, page="Motion", help="Every step pushes the picture along its own light."),
+    P("derrite", "float", 0.8, "Melt", -4, 4, page="Motion", help="Every step pushes the picture along its own light."),
     P("ritmo", "float", 50.0, "Loop Rate", 5, 60, page="Motion",
       help="Loop steps per second (more = the texture grows faster). The same at any fps and in exports."),
     # Monitor
     P("brillo", "float", -0.06, "Brightness", -0.5, 0.5, page="Monitor"),
-    P("contraste", "float", 1.15, "Contrast", 0, 3, page="Monitor"),
+    P("contraste", "float", 0.95, "Contrast", 0, 3, page="Monitor"),
     P("ganancia", "float", 1.0, "Gain", 0.5, 1.6, page="Monitor",
       help="Over 1 the loop grows and burns; under 1 it fades. Just over 1 = 'slightly aggressive'."),
+    P("curva", "float", 0.1, "Hardness", 0, 1, page="Monitor",
+      help="S-curve of the monitor: higher = the loop splits into hard black and white shapes."),
     P("auto", "float", 0.7, "Auto Level", 0, 1, page="Monitor",
       help="The camera's automatic gain: keeps the loop's mean light near Level Target (0 = only the knobs)."),
-    P("objetivo", "float", 0.36, "Level Target", 0.05, 0.8, page="Monitor"),
-    P("foco", "float", 1.0, "Focus Blur", 0, 4, page="Monitor"),
-    P("borde", "float", 1.2, "Edge", 0, 4, page="Monitor", help="Unsharp mask: coral edges and dark halos."),
-    P("saturacion", "float", 1.08, "Saturation", 0, 2, page="Monitor", help="Chroma kept every step (color grows over 1)."),
-    P("tono", "float", 2.0, "Hue Drift", -45, 45, page="Monitor", help="Degrees the chroma turns every step."),
-    P("nieve", "float", 0.04, "Snow", 0, 0.5, page="Monitor"),
+    P("objetivo", "float", 0.4, "Level Target", 0.05, 0.8, page="Monitor"),
+    P("foco", "float", 0.8, "Focus Blur", 0, 4, page="Monitor"),
+    P("borde", "float", 0.35, "Edge", 0, 4, page="Monitor", help="Unsharp mask: coral edges and dark halos."),
+    P("saturacion", "float", 1.0, "Saturation", 0, 2, page="Monitor", help="Chroma kept every step (color grows over 1)."),
+    P("tono", "float", 0.5, "Hue Drift", -45, 45, page="Monitor", help="Degrees the chroma turns every step."),
+    P("nieve", "float", 0.01, "Snow", 0, 0.5, page="Monitor"),
     # Signal (composite video)
-    P("lineas", "int", 480, "Lines", 120, 1080, page="Signal",
-      help="Lines of the loop: 480 = SD like the reference (the texture's scale). Exports keep it."),
-    P("periodo", "float", 3.4, "Carrier Size", 2, 12, page="Signal", help="Carrier period in pixels at 480 lines."),
-    P("notch", "float", 0.35, "Notch", 0, 1, page="Signal",
+    P("lineas", "int", 240, "Lines", 120, 1080, page="Signal",
+      help="Lines of the loop: 240 = one SD field, like the reference (the texture's scale). Exports keep it."),
+    P("ciclos", "float", 128.0, "Carrier Cycles", 16, 300, page="Signal",
+      help="Carrier stripes across a line (the reference has ~128; real NTSC ~188)."),
+    P("textura", "float", 0.2, "Texture", 0, 2, page="Signal",
+      help="Chevron texture over everything that is lit (the leftover carrier, as if every bright area were colored)."),
+    P("crawl", "float", 0.4, "Crawl", -10, 10, page="Signal",
+      help="How fast the texture crawls along the lines (turns per second; a real NTSC frame flips it 30 times a second)."),
+    P("chevron", "float", 2.0, "Brick Lines", 1, 8, page="Signal", help="Lines in each brick of stripes."),
+    P("angulo", "float", 180.0, "Brick Shift", 0, 180, page="Signal",
+      help="How far each brick of stripes is shifted (degrees of the carrier: 180 = half a stripe)."),
+    P("notch", "float", 0.2, "Notch", 0, 1, page="Signal",
       help="How well the decoder removes the carrier from the light: lower = more zig-zag and dot crawl."),
     P("banda_c", "float", 2.5, "Chroma Bandwidth", 0.5, 8, page="Signal", help="Chroma blur along the line."),
     P("peine", "float", 0.3, "Comb", 0, 1, page="Signal", help="Comb filter with the line above (vertical color artifacts)."),
     P("retraso_c", "float", 1.0, "Chroma Delay", -6, 6, page="Signal"),
-    P("realce", "float", 0.8, "Enhance", 0, 3, page="Signal", help="Horizontal peaking with overshoot."),
+    P("realce", "float", 0.4, "Enhance", 0, 3, page="Signal", help="Horizontal peaking with overshoot."),
     P("temblor", "float", 0.6, "Line Jitter", 0, 6, page="Signal"),
     P("tirones", "float", 0.15, "Tears", 0, 1, page="Signal", help="Now and then a line is torn sideways."),
     # Output
-    P("scan", "float", 0.35, "Scanlines", 0, 1, page="Output"),
+    P("scan", "float", 0.4, "Scanlines", 0, 1, page="Output"),
     P("hum", "float", 0.25, "Hum Bar", 0, 1, page="Output"),
     P("hum_vel", "float", 0.12, "Hum Speed", -2, 2, page="Output"),
     P("vineta", "float", 0.35, "Vignette", 0, 1, page="Output"),
@@ -297,6 +326,10 @@ class AnalogFeedbackMixin:
             self._fa_reset = True
         return getattr(self, attr), fbo
 
+    def _fa_buf_simple(self, attr, size):
+        fbo = self.target(size=size, attr=attr, dtype="f2")
+        return getattr(self, attr), fbo
+
     def _fa_audio(self):
         g = self.graph
         nombre = str(self.p("audio_op") or "").strip()
@@ -313,7 +346,7 @@ class AnalogFeedbackMixin:
         w, h = fbo.size
         aspecto = w / float(h)
         L = max(60, int(self.p("lineas")))
-        W = max(80, int(round(L * aspecto)))
+        W = max(80, int(round(L * aspecto * 2)))   # an analog line is continuous: twice the samples of the lines
         semilla, sem_fbo = self._fa_buf("_fa_sem", (W, L))
         _, a_fbo = self._fa_buf("_fa_a", (W, L))
         e0, e0_fbo = self._fa_buf("_fa_e0", (W, L))
@@ -334,6 +367,8 @@ class AnalogFeedbackMixin:
         sem = float(self.p("semilla"))
         mano = float(self.p("mano"))
         prog_s, prog_l, prog_c = gpu.program(SEMILLA_SRC), gpu.program(LAZO_SRC), gpu.program(SENAL_SRC)
+        prog_m = gpu.program(MEDIA_SRC)
+        media, media_fbo = self._fa_buf_simple("_fa_media", (1, 1))
         for k in pasos:
             tk = k / ritmo
             if self._fa_reset:
@@ -359,6 +394,8 @@ class AnalogFeedbackMixin:
             centro = (0.5 + cd * _onda(m * 0.3, sem + 5.0), 0.5 + cd * _onda(m * 0.35, sem + 6.0))
             previo = estados[self._fa_est][0]
             previo.build_mipmaps()                 # its mean light, for the automatic gain
+            gpu.run(prog_m, media_fbo, [previo], {})
+            media.use(3)
             gpu.run(prog_l, a_fbo, [previo, semilla, entrada], {
                 "uAspecto": aspecto, "uZoom": math.exp(zoom_s / ritmo), "uAng": math.radians(giro_s) / ritmo,
                 "uWarpL": float(self.p("warp_lazo")), "uEscWarp": float(self.p("warp_escala")), "uTau": tk * mano,
@@ -368,7 +405,7 @@ class AnalogFeedbackMixin:
                 "uGanancia": float(self.p("ganancia")) + nivel * float(self.p("nivel_ganancia")),
                 "uSat": float(self.p("saturacion")), "uTono": math.radians(float(self.p("tono"))),
                 "uNieve": float(self.p("nieve")), "uPaso": float(k % 9973),
-                "uAuto": float(self.p("auto")), "uObjetivo": float(self.p("objetivo")),
+                "uMedia": 3, "uAuto": float(self.p("auto")), "uCurva": float(self.p("curva")), "uObjetivo": float(self.p("objetivo")),
                 "uMezSemilla": float(self.p("mezcla_semilla")) * self._fa_con_ruido(),
                 "uKeySemilla": float(self.p("key_semilla")) * self._fa_con_ruido(),
                 "uKey": float(self.p("key")),
@@ -376,11 +413,14 @@ class AnalogFeedbackMixin:
                 "uHayEntrada": 1.0 if entrada is not None else 0.0, "uReset": 1.0 if self._fa_reset else 0.0})
             self._fa_est ^= 1
             gpu.run(prog_c, estados[self._fa_est][1], [self._fa_a], {
-                "uCiclos": W / (float(self.p("periodo")) * L / 480.0),     # carrier cycles per line
+                "uCiclos": float(self.p("ciclos")),
                 "uNotch": float(self.p("notch")),
                 "uBandaC": float(self.p("banda_c")), "uPeine": float(self.p("peine")),
                 "uRetrasoC": float(self.p("retraso_c")), "uRealce": float(self.p("realce")),
-                "uTemblor": float(self.p("temblor")), "uPaso": float(k % 2), "uTirones": float(self.p("tirones"))})
+                "uTemblor": float(self.p("temblor")), "uPaso": float(k % 9973), "uTirones": float(self.p("tirones")),
+                "uCrawl": (tk * float(self.p("crawl")) * 6.2831853) % 6.2831853,
+                "uTextura": float(self.p("textura")), "uChevron": float(self.p("chevron")),
+                "uAngulo": math.radians(float(self.p("angulo")))})
             self._fa_reset = False
             self._fa_paso = k
         estado = estados[self._fa_est][0]
