@@ -137,7 +137,7 @@ void main(){
 
 SENAL_SRC = GLSL_COMUN + YIQ + """
 uniform float uCiclos, uNotch, uBandaC, uPeine, uRetrasoC, uRealce, uTemblor, uPaso, uTirones, uTextura, uChevron, uCrawl, uAngulo;
-uniform float uStreak, uStreakLargo, uStreakUmbral, uStreakColor, uStreakT;
+uniform float uStreak, uStreakLargo, uStreakEstira, uStreakColor, uStreakT;
 out vec4 fragColor;
 float W;
 // the carrier's phase: along the line, plus a jump of Line Phase every Chevron lines
@@ -151,21 +151,44 @@ vec3 lee(float x, float linea){ return texture(sTD2DInputs[0], vec2((x + 0.5)/W,
 vec2 senal2(float x, float linea){ vec3 y = rgb2yiq(lee(x, linea)); float ph = fase(x, linea);
                                    float s = y.x + y.y*cos(ph) + y.z*sin(ph);
                                    return vec2(s + uTextura*y.x*cos(ph), s); }   // (with Texture, without)
+// Streak (the reference's horizontal smears, "like a pixel sort"): on some lines, a stretch of the line is resampled
+// from just a few pixels, so those pixels (their light AND the carrier stripes they carry) are dragged to the right;
+// the rest of the line slips left. The carrier's phase is taken at the dragged position too, so the texture itself
+// stretches: an internal glitch of the signal, not a layer on top. It is in the state, so the next loops film it.
+float gA = -1.0, gLen = 0.0, gK = 1.0;
+float mapX(float xr){
+ if(gLen <= 0.0) return xr;
+ float d = xr - gA;
+ return d <= 0.0 ? xr : xr - min(d, gLen)*(1.0 - gK);
+}
 void main(){
  W = float(textureSize(sTD2DInputs[0], 0).x);
  float x = floor(gl_FragCoord.x), linea = floor(gl_FragCoord.y);
+ if(uStreak > 0.0){
+   // bands of lines (a moving noise) where single lines are picked (a hash), so smears come in clusters
+   float nb = TDSimplexNoise(vec2(linea*0.07, uStreakT))*0.5 + 0.5;
+   float tq = floor(uStreakT*6.0);
+   float nl = h21(vec2(linea, tq));
+   if(smoothstep(0.3, 0.7, nb) > h21(vec2(linea + 0.5, tq + 3.1)) && nl < uStreak){
+     float banda = floor(linea/6.0);                     // neighbouring lines share their anchor: coherent blocks
+     gA = W*(0.05 + 0.8*h21(vec2(banda, tq + 7.7))) + (h21(vec2(linea, tq + 1.3)) - 0.5)*W*0.04;
+     gLen = uStreakLargo*(0.4 + 1.2*h21(vec2(linea, tq + 5.9)));
+     gK = mix(1.0, 0.03, uStreakEstira);
+   }
+ }
  // line timing: a small wobble on every line, and now and then a torn line
  float tj = TDSimplexNoise(vec2(linea*0.045, uPaso*0.37))*uTemblor;
  float hr = h21(vec2(linea, floor(uPaso)));
  tj += step(1.0 - uTirones*0.02, hr)*(hr - 0.5)*40.0*uTirones;
  float xs = x + tj;
+ float xd = mapX(xs);                                   // where this pixel is read from (Streak drags it)
  float P = W/uCiclos;                                   // one carrier period in pixels
- float s0 = senal2(xs, linea).x;
+ float s0 = senal2(xd, linea).x;
  float box = 0.0, wbox = 0.0, ys = 0.0, wy = 0.0;
  vec2 iq = vec2(0.0); float wc = 0.0;
  float sc = max(uBandaC, 0.5);
  for(int k = -7; k <= 7; k++){
-   float xk = xs + float(k);
+   float xk = xd + float(k);       // the decoder reads around the dragged position at its normal spacing (clean colors)
    vec2 s2 = senal2(xk, linea);
    float sk = s2.x;
    float wb = clamp(P*0.5 + 0.5 - abs(float(k)), 0.0, 1.0);   // box over one period: the carrier cancels
@@ -183,26 +206,7 @@ void main(){
  float Y = mix(s0, box, uNotch);
  // enhance: horizontal peaking with overshoot (bright edges, dark halos)
  Y += (Y - mix(ys, box, 0.5))*uRealce;
- // Streak (the reference's horizontal smears, like a pixel sort along the line): on some bands of lines (a noise
- // that moves in time), every bright pixel leaves a tail that fades to the right (peak hold with decay). It is
- // part of the state, so the next loops film the tails again and they grow.
- if(uStreak > 0.0){
-   float nb = TDSimplexNoise(vec2(linea*0.07, uStreakT)) * 0.5 + 0.5;
-   float nl = h21(vec2(linea, floor(uStreakT*6.0)));
-   // bands of lines (the noise) where single lines are picked (the hash): thin streaks in clusters, like the reference
-   float wl = smoothstep(0.3, 0.7, nb)*step(nl, uStreak);
-   if(wl > 0.001){
-     float paso = max(1.0, uStreakLargo*3.0/20.0), cola = 0.0;
-     for(int i = 1; i <= 20; i++){
-       float k = float(i)*paso;
-       float yk = luma(lee(xs - k, linea));
-       cola = max(cola, max(yk - uStreakUmbral, 0.0)/max(1.0 - uStreakUmbral, 0.05)*exp(-k/max(uStreakLargo, 1.0)));
-     }
-     float Ys = max(Y, cola)*1.2 + 0.02;                    // a streaked line also runs hot (its level jumps)
-     iq += (Ys - Y)*wl*uStreakColor*vec2(-0.08, 0.22);      // streaks lean violet like the reference's
-     Y = mix(Y, Ys, wl);
-   }
- }
+ if(gLen > 0.0) iq += uStreakColor*vec2(-0.03, 0.09);  // smeared lines lean violet, like the reference's
  vec3 rgb = yiq2rgb(vec3(Y, iq));
  fragColor = vec4(clamp(rgb, -0.1, 1.3), 1.0);
 }"""
@@ -302,11 +306,12 @@ PARAMS_FA = [
     P("realce", "float", 0.4, "Enhance", 0, 3, page="Signal", help="Horizontal peaking with overshoot."),
     P("temblor", "float", 0.6, "Line Jitter", 0, 6, page="Signal"),
     P("tirones", "float", 0.15, "Tears", 0, 1, page="Signal", help="Now and then a line is torn sideways."),
-    P("streak", "float", 0.15, "Streak", 0, 1, page="Signal",
-      help="Bands of lines where bright pixels are dragged to the right (horizontal smear, like a pixel sort)."),
-    P("streak_largo", "float", 0.06, "Streak Length", 0.005, 0.6, page="Signal", help="Tail length, as a share of the line."),
-    P("streak_umbral", "float", 0.45, "Streak Threshold", 0, 0.95, page="Signal", help="Only pixels brighter than this drag."),
-    P("streak_color", "float", 0.6, "Streak Color", 0, 2, page="Signal", help="The tails' violet shift."),
+    P("streak", "float", 0.25, "Streak", 0, 1, page="Signal",
+      help="Share of lines (in moving bands) whose pixels are dragged to the right, texture and all, like a pixel sort."),
+    P("streak_largo", "float", 0.18, "Streak Length", 0.005, 0.8, page="Signal", help="Length of the drag, as a share of the line."),
+    P("streak_estira", "float", 0.65, "Streak Stretch", 0, 1, page="Signal",
+      help="How few pixels are stretched over that length (1 = a couple of pixels smeared all the way)."),
+    P("streak_color", "float", 0.5, "Streak Color", 0, 2, page="Signal", help="Violet shift of the smeared lines."),
     P("streak_vel", "float", 0.6, "Streak Speed", 0, 5, page="Signal", help="How fast the streaked bands move and change."),
     # Output
     P("scan", "float", 0.4, "Scanlines", 0, 1, page="Output"),
@@ -449,7 +454,7 @@ class AnalogFeedbackMixin:
                 "uTextura": float(self.p("textura")), "uChevron": float(self.p("chevron")),
                 "uAngulo": math.radians(float(self.p("angulo"))),
                 "uStreak": float(self.p("streak")), "uStreakLargo": float(self.p("streak_largo")) * W,
-                "uStreakUmbral": float(self.p("streak_umbral")), "uStreakColor": float(self.p("streak_color")),
+                "uStreakEstira": float(self.p("streak_estira")), "uStreakColor": float(self.p("streak_color")),
                 "uStreakT": tk * float(self.p("streak_vel"))})
             self._fa_reset = False
             self._fa_paso = k

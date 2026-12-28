@@ -620,10 +620,13 @@ class Pixelado(ShaderTOP):
   them into moiré; Hardness (the S-curve, default 0.1), Edge 0.35, Enhance 0.4, Contrast 0.95, Snow 0.01, Sparkle 0.1.
   AGC mean = MEDIA_SRC, a 1x1 pass reading a 6x6 grid on mip level 4, bound on unit 3 (the 1x1 mip of a
   non-power-of-two texture read 0.39 for a 0.22 mean). Result: mean 0.36, p95 0.78, hf 0.022 / 0.042.
-  Streak (Signal page, the reference's horizontal smears "like a pixel sort"): in SENAL_SRC, on single lines picked by
-  a hash (probability Streak) inside bands from a moving simplex (Streak Speed), each pixel takes the peak-hold of the
-  bright pixels to its left (20 taps over 3x Streak Length, above Streak Threshold, decaying exp(-k/length)), runs
-  20% hot and leans violet (Streak Color); being in the state, the tails are filmed again and grow.
+  Streak (Signal page, the reference's horizontal smears "like a pixel sort"): the owner rejected a first version that
+  added bright peak-hold tails ("se ve como capas externas, no como un glitch interno de la textura"). Now it is a
+  resampling of the signal: on single lines picked by a hash (probability Streak) inside bands of a moving simplex
+  (Streak Speed), with an anchor shared by blocks of 6 lines, `mapX` compresses a stretch of Streak Length after the
+  anchor by Streak Stretch (the rest of the line slips left), and the decoder reads around that dragged position at
+  its normal tap spacing (mapping every tap made rainbow beats). So the line's light, color and carrier stripes are
+  dragged together; Streak Color tints those lines violet. In the state, so the next loops film the drag again.
 - **God Rays** (`top.rayos`, `tops/rayos.py`): screen-space volumetric light scattering. Bright pass at half res
   (Threshold/Softness; Colored Only weights by saturation so gray highlights don't cast rays), two radial passes
   towards Light Position (32 steps over Length with Decay, then 32 over Length/16 to fill the gaps, random start
