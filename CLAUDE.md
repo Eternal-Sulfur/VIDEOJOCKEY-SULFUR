@@ -634,6 +634,14 @@ class Pixelado(ShaderTOP):
   (the picture's light gradient bends where the camera looks) and Seed Shape (the noise seed x the picture's light).
   Hard Key (default 0) is the old crisp luma key. Checked on the hand clip: the hand and the blinds' stripes read
   from inside the texture.
+  Glitter (Output page, after the reference's flickering sparkle: clusters of small white/cyan/violet dots on the
+  crusty bright edges, a completely new pattern every frame, ~250-800 per 168x134 frame, while the mean light drifts
+  slowly): in SALIDA_SRC, one cell per Glitter Size SD samples; a cell fires when the light at mip 1.5 is brighter
+  than the region (mip 4.5) and lit, with probability Glitter x 0.5 x that mask, rehashed every 1/60 s; soft dot,
+  Glitter Colour tints. Not in the loop (the reference's sparkle never smears). `build_mipmaps` on the state before.
+  Displace page (in LAZO_SRC, on `suv` after the camera, so it compounds every step into streams/trails): Direction
+  Into the depth / Outward / Right / Left / Up / Down / Swirl, Displace (0 = off) x Displace Map (Loop light, Noise,
+  Input light) x 0.012 per step; Glitch Bands = only random horizontal strips (Band Count) move, re-picked at Band Rate.
 - **God Rays** (`top.rayos`, `tops/rayos.py`): screen-space volumetric light scattering. Bright pass at half res
   (Threshold/Softness; Colored Only weights by saturation so gray highlights don't cast rays), two radial passes
   towards Light Position (32 steps over Length with Decay, then 32 over Length/16 to fill the gaps, random start

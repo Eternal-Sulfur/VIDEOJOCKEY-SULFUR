@@ -76,6 +76,7 @@ uniform float uBrillo, uContraste, uGanancia, uSat, uTono, uNieve, uPaso, uAuto,
 uniform sampler2D uMedia;
 uniform float uCurva, uMezSemilla, uKeySemilla, uKey, uKeySuave, uMezEntrada, uHayEntrada, uReset;
 uniform float uEntForma, uEntWarp, uEntKey;
+uniform int uDespModo, uDespMapa; uniform float uDespK, uDespBandas, uDespPaso, uDespN, uDespT;
 out vec4 fragColor;
 vec3 lee(vec2 uv){ if(any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec3(0.0);
                    return texture(sTD2DInputs[0], uv).rgb; }
@@ -102,6 +103,30 @@ void main(){
  float c = cos(uAng), s = sin(uAng);
  vec2 src = mat2(c, s, -s, c)*d/uZoom - uDesp;
  vec2 suv = src/vec2(uAspecto, 1.0) + uCentro;
+ // Displace: every step the camera reads a little further along a direction, by a map, so the picture streams that
+ // way and the loop compounds it into trails (TouchDesigner's displace-inside-a-feedback glitch). Bands = only some
+ // horizontal strips move, changing on the glitch clock.
+ if(uDespK > 0.0){
+   float m;
+   if(uDespMapa == 0) m = luma(lee(uv));                                         // the loop's own light
+   else if(uDespMapa == 1) m = TDSimplexNoise(vec3(d*2.2, uDespT))*0.5 + 0.5;   // a moving noise
+   else m = uHayEntrada > 0.5 ? luma(texture(sTD2DInputs[2], uv).rgb) : luma(lee(uv));   // the picture's light
+   if(uDespBandas > 0.0){
+     float fila = floor(uv.y*uDespN);
+     float on = step(h21(vec2(fila, uDespPaso)), uDespBandas*0.8 + 0.1);
+     m *= mix(1.0, on*(0.5 + h21(vec2(fila + 0.5, uDespPaso))), uDespBandas);
+   }
+   vec2 dr = (uv - uCentro)*vec2(uAspecto, 1.0);
+   vec2 dir;
+   if(uDespModo == 0) dir = dr*2.0;                       // into the depth: the picture keeps falling to the center
+   else if(uDespModo == 1) dir = -dr*2.0;                 // outward: it keeps coming at you
+   else if(uDespModo == 2) dir = vec2(-1.0, 0.0);         // to the right (reads from the left)
+   else if(uDespModo == 3) dir = vec2(1.0, 0.0);          // to the left
+   else if(uDespModo == 4) dir = vec2(0.0, -1.0);         // up
+   else if(uDespModo == 5) dir = vec2(0.0, 1.0);          // down
+   else dir = vec2(-dr.y, dr.x)*2.0;                      // swirl
+   suv += dir/vec2(uAspecto, 1.0)*m*uDespK*0.012;
+ }
  // lens: a little out of focus; Edge = unsharp mask on the same taps (coral edges, dark halos)
  vec2 r = px*max(uFoco, 0.3);
  vec3 c0 = lee(suv);
@@ -238,12 +263,34 @@ void main(){
 }"""
 
 SALIDA_SRC = GLSL_COMUN + """uniform float uLineas, uScan, uHum, uHumVel, uT, uVineta, uExpo, uSatOut; uniform vec3 uTinte;
+uniform float uBrillo, uBrilloTam, uBrilloColor, uCuadro;
 out vec4 fragColor;
+float ls(vec2 p){ return luma(texelFetch(sTD2DInputs[0], ivec2(clamp(p, vec2(0.0), vec2(textureSize(sTD2DInputs[0], 0)) - 1.0)), 0).rgb); }
 void main(){
  vec2 uv = vUV.st;
  float lf = uv.y*uLineas;
  vec2 uvl = vec2(uv.x, (floor(lf) + 0.5)/uLineas);
  vec3 c = mix(texture(sTD2DInputs[0], uv).rgb, texture(sTD2DInputs[0], uvl).rgb, uScan);
+ // Glitter (the reference's flickering sparkle): bright points on the loop's crumbly edges (where the light jumps
+ // from its neighbours, and it is lit), a new random set every frame, white with cyan/violet tints, a soft dot each
+ if(uBrillo > 0.0){
+   vec2 ts = vec2(textureSize(sTD2DInputs[0], 0));
+   vec2 sp = uv*ts/vec2(max(uBrilloTam, 1.0), 1.0);
+   vec2 celda = floor(sp);
+   vec2 cen = (celda + 0.5)*vec2(max(uBrilloTam, 1.0), 1.0);
+   // where bright crumbs sit in a darker neighbourhood (the reference's crusty edges): the light at a small scale
+   // (mip 1.5, past the carrier stripes) against the region's light (mip 4.5)
+   vec2 uc = cen/ts;
+   float lc = luma(textureLod(sTD2DInputs[0], uc, 1.5).rgb), lr = luma(textureLod(sTD2DInputs[0], uc, 4.5).rgb);
+   float borde = smoothstep(0.04, 0.22, lc - lr)*smoothstep(0.15, 0.45, lc);
+   float hz = h21(celda + vec2(uCuadro*7.13, uCuadro*3.71));
+   float on = step(1.0 - uBrillo*0.5*borde, hz);
+   vec2 f2 = fract(sp) - 0.5;
+   float pt = exp(-dot(f2, f2)*10.0);
+   float k = h21(celda + vec2(uCuadro*1.9, 9.1));
+   vec3 tono = mix(vec3(1.0), k < 0.5 ? vec3(0.55, 0.9, 1.0) : vec3(0.85, 0.6, 1.0), uBrilloColor*0.7);
+   c += tono*on*pt*(0.8 + 1.0*h21(celda + vec2(4.2, uCuadro)));
+ }
  float f = fract(lf) - 0.5;
  c *= mix(1.0, 0.6 + 0.8*exp(-f*f*14.0), uScan);
  float hb = 0.5 + 0.5*sin(6.2831853*(uv.y*0.9 - uT*uHumVel));
@@ -339,7 +386,24 @@ PARAMS_FA = [
     P("streak_estira", "float", 0.0, "Streak Stretch", 0, 1, page="Signal",
       help="Also drag the streaked lines' pixels to the right (0 = only the color slips, like the reference)."),
     P("streak_vel", "float", 0.5, "Streak Speed", 0, 5, page="Signal", help="How fast the streaked bands move and change."),
+    # Displace
+    P("desp", "float", 0.0, "Displace", 0, 3, page="Displace",
+      help="Every loop step the picture is read a little further along Direction, so it streams and trails (0 = off)."),
+    P("desp_modo", "menu", "fondo", "Direction", page="Displace",
+      options=["fondo", "afuera", "derecha", "izquierda", "arriba", "abajo", "remolino"],
+      option_labels=["Into the depth", "Outward", "Right", "Left", "Up", "Down", "Swirl"]),
+    P("desp_mapa", "menu", "luz", "Displace Map", page="Displace", options=["luz", "ruido", "entrada"],
+      option_labels=["Loop light", "Noise", "Input light"],
+      help="What moves more: the loop's bright parts, a moving noise, or the picture's bright parts."),
+    P("desp_bandas", "float", 0.0, "Glitch Bands", 0, 1, page="Displace",
+      help="Only some horizontal strips move, and they change on the glitch clock (blocky glitch)."),
+    P("desp_n", "float", 18.0, "Band Count", 2, 80, page="Displace"),
+    P("desp_vel", "float", 6.0, "Band Rate", 0.2, 30, page="Displace", help="How often the strips change (per second)."),
     # Output
+    P("brillo_glitter", "float", 0.8, "Glitter", 0, 2, page="Output",
+      help="Flickering sparkles on the loop's crumbly edges (a new set every frame)."),
+    P("brillo_tam", "float", 2.5, "Glitter Size", 1, 6, page="Output", help="Sparkle width in loop pixels."),
+    P("brillo_color", "float", 0.6, "Glitter Colour", 0, 1, page="Output", help="Cyan / violet tints on the sparkles."),
     P("scan", "float", 0.4, "Scanlines", 0, 1, page="Output"),
     P("hum", "float", 0.25, "Hum Bar", 0, 1, page="Output"),
     P("hum_vel", "float", 0.12, "Hum Speed", -2, 2, page="Output"),
@@ -490,6 +554,13 @@ class AnalogFeedbackMixin:
                 "uKeySuave": float(self.p("key_suave")), "uMezEntrada": float(self.p("entrada_mezcla")),
                 "uEntForma": float(self.p("entrada_forma")), "uEntWarp": float(self.p("entrada_warp")),
                 "uEntKey": float(self.p("entrada_key")),
+                "uDespK": float(self.p("desp")),
+                "uDespModo": ["fondo", "afuera", "derecha", "izquierda", "arriba", "abajo", "remolino"].index(
+                    self.p("desp_modo")) if self.p("desp_modo") in ("fondo", "afuera", "derecha", "izquierda", "arriba",
+                                                                     "abajo", "remolino") else 0,
+                "uDespMapa": {"luz": 0, "ruido": 1, "entrada": 2}.get(self.p("desp_mapa"), 0),
+                "uDespBandas": float(self.p("desp_bandas")), "uDespN": float(self.p("desp_n")),
+                "uDespPaso": float(math.floor(tk * float(self.p("desp_vel")))), "uDespT": tk * 0.4,
                 "uHayEntrada": 1.0 if entrada is not None else 0.0, "uReset": 1.0 if self._fa_reset else 0.0})
             self._fa_est ^= 1
             gpu.run(prog_c, estados[self._fa_est][1], [self._fa_a], {
@@ -507,11 +578,14 @@ class AnalogFeedbackMixin:
             self._fa_reset = False
             self._fa_paso = k
         estado = estados[self._fa_est][0]
+        estado.build_mipmaps()                      # the glitter compares small and regional light
         gpu.run(gpu.program(SALIDA_SRC), fbo, [estado], {
             "uLineas": float(L), "uScan": float(self.p("scan")), "uHum": float(self.p("hum")),
             "uHumVel": float(self.p("hum_vel")), "uT": t, "uVineta": float(self.p("vineta")),
             "uExpo": float(self.p("exposicion")), "uSatOut": float(self.p("sat_salida")),
-            "uTinte": tuple(float(x) for x in self.p("tinte")[:3])})
+            "uTinte": tuple(float(x) for x in self.p("tinte")[:3]),
+            "uBrillo": float(self.p("brillo_glitter")), "uBrilloTam": float(self.p("brillo_tam")),
+            "uBrilloColor": float(self.p("brillo_color")), "uCuadro": float(int(t * 60.0) % 4999)})
 
 
 _COMUNES = [copy.copy(p) for p in COMMON_PARAMS]
