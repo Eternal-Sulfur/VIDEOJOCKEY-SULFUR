@@ -87,7 +87,11 @@
     "nivel_ganancia": 0.0,
     "semilla": 0.0,
     "reiniciar": null,
-    "mezcla_entrada": 1.0,
+    "entrada_mezcla": 0.2,
+    "entrada_forma": 0.7,
+    "entrada_warp": 0.4,
+    "entrada_semilla": 0.5,
+    "entrada_key": 0.0,
     "res_modo": "proyecto",
     "res": [
      1920,

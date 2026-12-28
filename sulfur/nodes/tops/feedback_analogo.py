@@ -38,7 +38,7 @@ vec3 yiq2rgb(vec3 y){ return vec3(y.x + 0.956*y.y + 0.621*y.z, y.x - 0.272*y.y -
 """
 
 SEMILLA_SRC = GLSL_COMUN + """uniform float uEscala, uOct, uWarp, uCresta, uUmbral, uSuave, uTau, uBrillos, uAspecto, uSemilla, uColorRuido;
-uniform vec2 uFlujo; uniform float uPaso; out vec4 fragColor;
+uniform vec2 uFlujo; uniform float uPaso, uSemEnt, uHayEnt; out vec4 fragColor;
 float fbm(vec3 p, float oct){ float a = 0.5, s = 0.0;
  for(int i = 0; i < 6; i++){ if(float(i) >= oct) break; s += a*TDSimplexNoise(p); p = p*2.03 + vec3(1.7, 9.2, 3.1); a *= 0.5; }
  return s; }
@@ -55,6 +55,8 @@ void main(){
  float b = clamp(billow(W*1.3, uOct)*1.6, 0.0, 1.0);         // cauliflower detail
  float v = mix(f, f*0.55 + b*0.6, uCresta);
  v = smoothstep(uUmbral - uSuave, uUmbral + uSuave, v);
+ // Seed Shape: the input's light shapes the noise (the clouds grow where the picture is lit)
+ if(uHayEnt > 0.5) v *= mix(1.0, smoothstep(0.02, 0.7, luma(texture(sTD2DInputs[0], vUV.st).rgb))*1.6, uSemEnt);
  // sparse glitter on the bright shapes' edges
  vec2 celda = floor(gl_FragCoord.xy*0.5);
  float borde = v*(1.0 - v)*4.0;
@@ -73,6 +75,7 @@ uniform vec2 uCentro, uDesp;
 uniform float uBrillo, uContraste, uGanancia, uSat, uTono, uNieve, uPaso, uAuto, uObjetivo;
 uniform sampler2D uMedia;
 uniform float uCurva, uMezSemilla, uKeySemilla, uKey, uKeySuave, uMezEntrada, uHayEntrada, uReset;
+uniform float uEntForma, uEntWarp, uEntKey;
 out vec4 fragColor;
 vec3 lee(vec2 uv){ if(any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec3(0.0);
                    return texture(sTD2DInputs[0], uv).rgb; }
@@ -87,6 +90,15 @@ void main(){
  float lx = luma(lee(uv + vec2(2.0*px.x, 0.0))) - luma(lee(uv - vec2(2.0*px.x, 0.0)));
  float ly = luma(lee(uv + vec2(0.0, 2.0*px.y))) - luma(lee(uv - vec2(0.0, 2.0*px.y)));
  d += w*uWarpL*0.006 + vec2(lx, ly)*uDerrite*0.004;
+ // Input Warp: the picture's light bends where the camera looks, so the loop flows along the picture's shapes
+ float li = 0.0;
+ if(uHayEntrada > 0.5){
+   li = luma(texture(sTD2DInputs[2], uv).rgb);
+   vec2 pe = 2.5/vec2(textureSize(sTD2DInputs[2], 0));
+   vec2 ge = vec2(luma(texture(sTD2DInputs[2], uv + vec2(pe.x, 0.0)).rgb) - luma(texture(sTD2DInputs[2], uv - vec2(pe.x, 0.0)).rgb),
+                  luma(texture(sTD2DInputs[2], uv + vec2(0.0, pe.y)).rgb) - luma(texture(sTD2DInputs[2], uv - vec2(0.0, pe.y)).rgb));
+   d -= ge*uEntWarp*0.012;
+ }
  float c = cos(uAng), s = sin(uAng);
  vec2 src = mat2(c, s, -s, c)*d/uZoom - uDesp;
  vec2 suv = src/vec2(uAspecto, 1.0) + uCentro;
@@ -103,6 +115,9 @@ void main(){
  float media = texture(uMedia, vec2(0.5)).r;
  float L = (y.x - 0.5)*uContraste + 0.5 + uBrillo + uAuto*(uObjetivo - media)*2.0;
  L *= uGanancia;
+ // Input Shape: the monitor's gain follows the picture: the loop's texture lives where the picture is lit and
+ // dies where it is dark, so the picture appears from inside the feedback instead of on top of it
+ if(uHayEntrada > 0.5) L *= mix(1.0, 0.35 + 1.3*smoothstep(0.0, 0.8, li), uEntForma);
  L = max(L, 0.0);
  L = L < 0.7 ? L : 0.7 + 0.3*(1.0 - exp(-(L - 0.7)/0.3));   // a soft shoulder: bright areas keep their texture
  L = mix(L, L*L*(3.0 - 2.0*L), uCurva);                    // S-curve: hard contrast that the loop compounds
@@ -117,13 +132,18 @@ void main(){
  float k = smoothstep(uKey - uKeySuave, uKey + uKeySuave, luma(semilla))*uKeySemilla;
  col = mix(col, max(col, semilla), k);
  if(uHayEntrada > 0.5){
-   vec4 e = texture(sTD2DInputs[2], uv);
-   vec3 ec = clamp(despremult(e), 0.0, 1.0);
-   float ke = smoothstep(uKey - uKeySuave, uKey + uKeySuave, luma(ec))*e.a*uMezEntrada;
+   // Input Mix: a little of the picture every step (an analog mixer at low level): the loop's zoom, warp, blur and
+   // composite carrier eat it, so it is absorbed into the texture. Hard Key = the old luma key (a crisp layer).
+   vec3 ec = clamp(texture(sTD2DInputs[2], uv).rgb, 0.0, 1.0);
+   col = mix(col, ec, uMezEntrada);
+   float ke = smoothstep(uKey - uKeySuave, uKey + uKeySuave, luma(ec))*uEntKey;
    col = mix(col, ec, ke);
  }
  fragColor = vec4(clamp(col, 0.0, 1.2), 1.0);
 }"""
+
+ENTRADA_SRC = GLSL_COMUN + """out vec4 fragColor;
+void main(){ vec4 c = texture(sTD2DInputs[0], vUV.st); fragColor = vec4(clamp(despremult(c), 0.0, 1.0)*c.a, 1.0); }"""
 
 # the state's mean light for the automatic gain, into a 1x1 texture: a 6x6 grid on mip level 4 (the 1x1 mip level of a
 # non-power-of-two texture is a biased sample: 0.39 for a 0.22 mean)
@@ -337,6 +357,20 @@ PARAMS_FA = [
 ]
 
 
+PARAMS_ENTRADA = [
+    P("entrada_mezcla", "float", 0.2, "Input Mix", 0, 1, page="Input",
+      help="A little of the picture every loop step: the feedback absorbs it into its texture (high = it shows through)."),
+    P("entrada_forma", "float", 0.7, "Input Shape", 0, 1, page="Input",
+      help="The monitor's gain follows the picture: the feedback lives where the picture is lit and dies in its dark."),
+    P("entrada_warp", "float", 0.4, "Input Warp", 0, 3, page="Input",
+      help="The picture's light bends the loop, so the feedback flows along the picture's shapes."),
+    P("entrada_semilla", "float", 0.5, "Seed Shape", 0, 1, page="Input",
+      help="The picture's light shapes the noise seed (the clouds grow where the picture is lit)."),
+    P("entrada_key", "float", 0.0, "Hard Key", 0, 1, page="Input",
+      help="The picture's bright parts pasted in every step (a crisp layer on top; 0 = fully absorbed)."),
+]
+
+
 class AnalogFeedbackMixin:
     """Shared engine of the Analog Feedback node and Master FX."""
 
@@ -406,6 +440,11 @@ class AnalogFeedbackMixin:
         mano = float(self.p("mano"))
         prog_s, prog_l, prog_c = gpu.program(SEMILLA_SRC), gpu.program(LAZO_SRC), gpu.program(SENAL_SRC)
         prog_m = gpu.program(MEDIA_SRC)
+        if entrada is not None:
+            # the picture at the loop's size (SD), unpremultiplied, read by the seed and the loop
+            ent, ent_fbo = self._fa_buf_simple("_fa_ent", (W, L))
+            gpu.run(gpu.program(ENTRADA_SRC), ent_fbo, [entrada], {})
+            entrada = ent
         media, media_fbo = self._fa_buf_simple("_fa_media", (1, 1))
         for k in pasos:
             tk = k / ritmo
@@ -416,12 +455,13 @@ class AnalogFeedbackMixin:
                 self._fa_tau += float(self.p("evolucion")) * 0.2 / ritmo
                 ang_f = _onda(tk * 0.07, sem + 11.0) * 3.1416
                 self._fa_flujo += np.array([math.cos(ang_f), math.sin(ang_f)]) * float(self.p("flujo")) * 0.1 / ritmo
-            gpu.run(prog_s, sem_fbo, [], {
+            gpu.run(prog_s, sem_fbo, [entrada], {
                 "uEscala": float(self.p("escala")), "uOct": float(self.p("octavas")), "uWarp": float(self.p("warp")),
                 "uCresta": float(self.p("cresta")), "uUmbral": float(self.p("umbral")),
                 "uSuave": float(self.p("suavidad")), "uTau": self._fa_tau, "uBrillos": float(self.p("brillos")),
                 "uAspecto": aspecto, "uSemilla": sem, "uFlujo": tuple(self._fa_flujo), "uPaso": float(k),
-                "uColorRuido": float(self.p("color_ruido"))})
+                "uColorRuido": float(self.p("color_ruido")),
+                "uHayEnt": 1.0 if entrada is not None else 0.0, "uSemEnt": float(self.p("entrada_semilla"))})
             # the hand: zoom / turn / drift / center wander smoothly by themselves (deterministic by the step's time)
             m = tk * mano
             zoom_s = float(self.p("zoom")) + float(self.p("zoom_deriva")) * _onda(m, sem + 1.0) + kick * float(self.p("kick_zoom"))
@@ -447,7 +487,9 @@ class AnalogFeedbackMixin:
                 "uMezSemilla": float(self.p("mezcla_semilla")) * self._fa_con_ruido(),
                 "uKeySemilla": float(self.p("key_semilla")) * self._fa_con_ruido(),
                 "uKey": float(self.p("key")),
-                "uKeySuave": float(self.p("key_suave")), "uMezEntrada": self._fa_mez_entrada(),
+                "uKeySuave": float(self.p("key_suave")), "uMezEntrada": float(self.p("entrada_mezcla")),
+                "uEntForma": float(self.p("entrada_forma")), "uEntWarp": float(self.p("entrada_warp")),
+                "uEntKey": float(self.p("entrada_key")),
                 "uHayEntrada": 1.0 if entrada is not None else 0.0, "uReset": 1.0 if self._fa_reset else 0.0})
             self._fa_est ^= 1
             gpu.run(prog_c, estados[self._fa_est][1], [self._fa_a], {
@@ -485,19 +527,15 @@ class FeedbackAnalogo(AnalogFeedbackMixin, TOPBase):
     ORDER = 32
     HELP = ("An analog video feedback loop (camera -> monitor -> camera through SD composite video) seeded by a "
             "worked noise: shapes bloom, fold and flow like liquid while the composite signal grows zig-zag "
-            "textures and glittering coral edges. No input needed; an image on Seed is keyed into the loop too. "
+            "textures and glittering coral edges. No input needed; a picture on the input is absorbed into the loop (Input page). "
             "Pages: Noise (the seed), Motion (the virtual hand-held camera), Monitor (gain at the edge of chaos), "
             "Signal (composite artifacts), Output (scanlines, hum bar), Audio (kick punches the zoom).")
-    INPUTS = [("Seed", TOP)]
-    PARAMS = PARAMS_FA + [P("mezcla_entrada", "float", 1.0, "Input Mix", 0, 1, page="Noise",
-                            help="How much of the Seed input is keyed into the loop.")] + _COMUNES
+    INPUTS = [("Input", TOP)]
+    PARAMS = PARAMS_FA + PARAMS_ENTRADA + _COMUNES
 
     def __init__(self, *a):
         super().__init__(*a)
         self._fa_init()
-
-    def _fa_mez_entrada(self):
-        return float(self.p("mezcla_entrada"))
 
     def cook(self):
         self._fa_render(self.input_tex(0), self.target())

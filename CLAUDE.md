@@ -627,6 +627,13 @@ class Pixelado(ShaderTOP):
   line) that moves slowly in time (Streak Speed), a smoothstep envelope whose start and length (Streak Length) drift,
   and inside it the decoded chroma is rotated by E x Streak Color and pushed toward violet, luma +6%. Streak Stretch
   (default 0) optionally drags the pixels too (`mapX`, eased in). In the state, so the loop films them again.
+  Input page (node input / FX Source = Input or Both), after "se ve como una capa superpuesta": the picture is copied
+  to the loop's SD size (ENTRADA_SRC, unpremultiplied) and absorbed four ways instead of luma-keyed on top: Input Mix
+  (a 0.2 crossfade every step, an analog mixer at low level: the zoom/warp/blur/carrier eat it), Input Shape (the
+  monitor gain x mix(1, 0.35 + 1.3 x picture light, Shape): the feedback lives where the picture is lit), Input Warp
+  (the picture's light gradient bends where the camera looks) and Seed Shape (the noise seed x the picture's light).
+  Hard Key (default 0) is the old crisp luma key. Checked on the hand clip: the hand and the blinds' stripes read
+  from inside the texture.
 - **God Rays** (`top.rayos`, `tops/rayos.py`): screen-space volumetric light scattering. Bright pass at half res
   (Threshold/Softness; Colored Only weights by saturation so gray highlights don't cast rays), two radial passes
   towards Light Position (32 steps over Length with Decay, then 32 over Length/16 to fill the gaps, random start
