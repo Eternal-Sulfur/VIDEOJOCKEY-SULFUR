@@ -9,6 +9,7 @@ moments with an exact clock, so the live project is never touched.
 Both start from a freshly built graph, the same random seed and the same few seconds of warm-up (`pre`: the count-in,
 not written to the video), so feedbacks, particles and simulations grow the same way in both.
 """
+import bisect
 import copy
 import json
 import os
@@ -380,6 +381,16 @@ class Reproductor:
                 break
             r = v
         return copy.deepcopy(r)
+
+    def dato_entre(self, nodo):
+        """The recorded values around this moment and how far between them it is: (before, after, 0..1), or None."""
+        d = self._dat.get(nodo.id)
+        if not d:
+            return None
+        i = max(bisect.bisect_right(d, self.reloj + 1e-6, key=lambda e: e[0]) - 1, 0)
+        j = min(i + 1, len(d) - 1)
+        k = (self.reloj - d[i][0]) / max(d[j][0] - d[i][0], 1e-6)
+        return d[i][1], d[j][1], min(max(k, 0.0), 1.0)
 
     def cuadro(self, nodo):
         """The webcam picture of this moment if it is a new one (BGR), else None."""
