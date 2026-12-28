@@ -620,13 +620,13 @@ class Pixelado(ShaderTOP):
   them into moiré; Hardness (the S-curve, default 0.1), Edge 0.35, Enhance 0.4, Contrast 0.95, Snow 0.01, Sparkle 0.1.
   AGC mean = MEDIA_SRC, a 1x1 pass reading a 6x6 grid on mip level 4, bound on unit 3 (the 1x1 mip of a
   non-power-of-two texture read 0.39 for a 0.22 mean). Result: mean 0.36, p95 0.78, hf 0.022 / 0.042.
-  Streak (Signal page, the reference's horizontal smears "like a pixel sort"): the owner rejected a first version that
-  added bright peak-hold tails ("se ve como capas externas, no como un glitch interno de la textura"). Now it is a
-  resampling of the signal: on single lines picked by a hash (probability Streak) inside bands of a moving simplex
-  (Streak Speed), with an anchor shared by blocks of 6 lines, `mapX` compresses a stretch of Streak Length after the
-  anchor by Streak Stretch (the rest of the line slips left), and the decoder reads around that dragged position at
-  its normal tap spacing (mapping every tap made rainbow beats). So the line's light, color and carrier stripes are
-  dragged together; Streak Color tints those lines violet. In the state, so the next loops film the drag again.
+  Streak (Signal page): the owner rejected bright peak-hold tails ("capas externas") and then a pixel drag ("muy
+  cortado bruscamente"). Read again at 8x over consecutive frames: the reference's violet streaks are single lines
+  whose chroma phase slips (hue error), a little hotter, with soft ends fading along the line, living many frames and
+  drifting; the carrier stripes run straight through them. So: per-line selection by a simplex across lines (0.83 per
+  line) that moves slowly in time (Streak Speed), a smoothstep envelope whose start and length (Streak Length) drift,
+  and inside it the decoded chroma is rotated by E x Streak Color and pushed toward violet, luma +6%. Streak Stretch
+  (default 0) optionally drags the pixels too (`mapX`, eased in). In the state, so the loop films them again.
 - **God Rays** (`top.rayos`, `tops/rayos.py`): screen-space volumetric light scattering. Bright pass at half res
   (Threshold/Softness; Colored Only weights by saturation so gray highlights don't cast rays), two radial passes
   towards Light Position (32 steps over Length with Decay, then 32 over Length/16 to fill the gaps, random start
