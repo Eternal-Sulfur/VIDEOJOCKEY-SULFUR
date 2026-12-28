@@ -193,7 +193,7 @@ LOOKS = [
                                       maximo=0.5, tinta="inversa", niveles=3)),
     ("reticula", "Target Lock", dict(caja="mira", grosor=2.4, forma="cuadrada", unir="centro", unir_estilo="guiones", unir_alfa=0.7, alcance=2.0,
                                      paquetes=0.6, etiqueta="palabra", letra_sitio="llamada", letra=24.0, color=[1.0, 0.3, 0.2], hud=0.8,
-                                     niveles=1, cantidad=7, minimo=0.06, maximo=0.5, modo="detalle", escena="mono", escena_k=0.75)),
+                                     niveles=1, cantidad=7, minimo=0.06, maximo=0.9, modo="detalle", escena="mono", escena_k=0.75)),
 ]
 VALORES_LOOK = {k: dict(PATRON, **v) for k, _, v in LOOKS}
 
