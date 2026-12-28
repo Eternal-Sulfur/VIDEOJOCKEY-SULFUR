@@ -79,7 +79,8 @@ expanded with `toeexpand`. Findings that drive the roadmap:
   - Offline frame-exact export through ffmpeg (imageio-ffmpeg): H.264, NVENC, H.265,
     ProRes 422/4444, HAP, PNG; any resolution incl. 4K/portrait.
 - 62 nodes:
-  - Generators: Visualizer, Constant, Ramp, Noise, Rectangle, Text, Movie File In (video or image), Webcam (with a
+  - Generators: Visualizer, Analog Feedback (an SD composite video feedback loop seeded by a worked noise, see
+    conventions; also a Master FX), Constant, Ramp, Noise, Rectangle, Text, Movie File In (video or image), Webcam (with a
     one-click Remove Background toggle),
     Video Bank (up to 8 clips or a folder, all kept open; cuts on the beat / by number keys / by index,
     sequential, random or ping-pong; output stays at the project size).
@@ -199,6 +200,7 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   driven by a neural depth map. Fourth: **Particles** (`fx.particulas`): Particle Image on the whole output.
   Fifth: **Sand** (`fx.arena`, see conventions): the image as lit 3D sand that blows apart and flies home, after
   be.of.dao's Substance 1.0 (first written as a node; the owner wanted it as an effect, with the node's pages).
+  Sixth: **Analog Feedback** (`fx.feedback_analogo`, same engine as the node, Source = Noise / Input / Both).
   See "Master FX" under conventions.
 - Ready-made effects with knobs: analog glitch, VHS, strobe synced to BPM, film grain, chromatic
   aberration, lens distortion, pixelate/posterize, Rutt-Etra scanlines.
@@ -239,6 +241,7 @@ python herramientas/crear_esfera_pop.py     # regenerate demos/esfera_pop.sulfur
 python herramientas/crear_lamina.py         # regenerate demos/lamina_fuego.sulfur (Particle Sheet: smoke sphere with fire, like incrprl.dsgn's "primary fear"; 1080x1920; audio-reactive through audio1)
 python herramientas/crear_entidad.py        # regenerate demos/entidad_polvo.sulfur (Dust Entity live rig: keys 1-6 shapes, E/R/M/S/T/G/C/W)
 python herramientas/crear_glitch3d.py       # regenerate demos/glitch_3d.sulfur (Model -> Vertex Glitch melting rig, film look; keys M/G/S)
+python herramientas/crear_feedback.py       # regenerate demos/feedback_analogo.sulfur (Analog Feedback 1440x1080, Movie File Out 2880x2160; audio1 -> Kick Zoom)
 python herramientas/crear_arena.py          # regenerate demos/arena.sulfur (Sand FX on null1: the gold logo as 3D sand; keys B/W/X, A..L colored light; audio1 -> Resonance)
 ```
 
@@ -584,6 +587,28 @@ class Pixelado(ShaderTOP):
   a webcam with Remove Background, Mode = Mask Only = Murmuration with the body) loosen and shove grains.
   Not ported (Substance's paid version): hand/head tracking (Andrés' MediaPipe zone), per-knob LFOs (SULFUR's
   parameter animation already does that), 3D models as the source (Dust Entity / Particles do).
+- **Analog Feedback** (`top.feedback_analogo` node in Generators + `fx.feedback_analogo` Master FX; engine
+  `AnalogFeedbackMixin` in `tops/feedback_analogo.py`): the owner's reference is studio.kono's analog feedback loops
+  (camera at a monitor through SD composite; read frame by frame: cross-luma zig-zag on bright colored areas,
+  dot-crawl glitter growing on the edges like coral, dark peaking halos, soft dark areas, a hand-held camera zooming in
+  and out). He wanted it from "a well worked noise", not a camera. Steps at Loop Rate per timeline second (default 50:
+  the texture needs iterations to grow; at 25 strong motion smeared it away), max 4 per cook, deterministic (the
+  hand = sums of sines of the step's time; seed noise clock and flow integrated per step); paused = frozen, jump back
+  = restart from the noise. All at SD (`lineas` x lineas*aspect, default 480), then upscaled. SEMILLA_SRC: one gentle
+  domain warp + fBm masses + billow (|noise|) cauliflower, threshold/softness, sparse edge glitter, and a drifting
+  chroma (Noise Colour: the carrier only draws its zig-zag where there is color). LAZO_SRC: camera (zoom/turn/drift
+  around a wandering center, local warp, Melt along the last state's light gradient), focus blur, Edge = unsharp,
+  monitor curve on Y (contrast/brightness/gain, soft shoulder over 0.7, partial S) + AGC = the camera's automatic gain:
+  the last state's mean (its top mipmap, `build_mipmaps` each step) pulls the brightness toward Level Target x 2.0.
+  Without the AGC the equilibrium was a knife edge (unsharp + clip is a brightening bias: -0.03 grew to white, -0.11
+  died to black). Chroma rotated (Hue Drift), scaled (Saturation) and capped at 0.24 so it keeps feeding the carrier;
+  Snow; the seed comes in as a crossfade (Seed Mix) + a luma key (Seed Key); the input (node: Seed input; FX: Source)
+  is luma-keyed too. SENAL_SRC: encodes each line as Y + I cos + Q sin with the phase flipping every line and every
+  step, decodes with a one-period box (luma, Notch mixes it with the raw sample: the rest is the zig-zag), gaussian
+  demodulated chroma (Chroma Bandwidth, Chroma Delay, Comb with the line above), horizontal Enhance, Line Jitter (simplex
+  per line) and rare Tears; its output IS the next state, so the artifacts are filmed again and grow. SALIDA_SRC:
+  scanlines (nearest line mixed in), rolling hum bar, vignette, exposure, Out Saturation, Tint. Audio: Kick Zoom /
+  Level Gain from Audio Node (empty = first Audio File In). ~3 passes per step at SD.
 - **God Rays** (`top.rayos`, `tops/rayos.py`): screen-space volumetric light scattering. Bright pass at half res
   (Threshold/Softness; Colored Only weights by saturation so gray highlights don't cast rays), two radial passes
   towards Light Position (32 steps over Length with Decay, then 32 over Length/16 to fill the gaps, random start
