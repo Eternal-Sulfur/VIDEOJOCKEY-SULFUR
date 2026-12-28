@@ -670,6 +670,12 @@ class Pixelado(ShaderTOP):
   (keys with an expression or animation keep theirs); Break / Melt / Squeeze are live macros on top of any look. Second Video
   (Mix page): Video Node, or empty = the first Movie File In / Video Bank / Webcam that isn't upstream of the rack; it fills
   the darks or the lights, is differenced, or its light bends the stripes. Everything repeats exactly in exports.
+  Tape page ("le falta ese toque retro análogo, pero no tan exagerado"): one last pass over the finished frame
+  (`CINTA_SRC`, measured in SD pixels = short side / 480, so 1080p and 4K look the same), all scaled by Vintage (default
+  0.5; 0 skips the pass): soft light with overshoot, colour with a tenth of the detail arriving late, trembling lines and
+  a head-switch bend at the bottom, streaky tape noise, rare dropouts, a slow tracking band, ghost, washed warm blacks,
+  flicker and faint 240 TV lines. Its lines are horizontal by default (that reads as "old video") even when the synth
+  scans down; Tape Lines = Like the scan turns them. Auto Level takes a cut to another shot at once (easing flashed).
 - **God Rays** (`top.rayos`, `tops/rayos.py`): screen-space volumetric light scattering. Bright pass at half res
   (Threshold/Softness; Colored Only weights by saturation so gray highlights don't cast rays), two radial passes
   towards Light Position (32 steps over Length with Decay, then 32 over Length/16 to fill the gaps, random start

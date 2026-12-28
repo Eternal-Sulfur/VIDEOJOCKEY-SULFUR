@@ -71,7 +71,9 @@ void main(){
    float l = min(textureLod(sTD2DInputs[0], (vec2(i, j) + 0.5)/8.0, 3.0).a, 1.5); m += l; m2 += l*l; }
  m /= 64.0; m2 /= 64.0;
  vec2 a = vec2(m, sqrt(max(m2 - m*m, 0.0)));
- fragColor = vec4(mix(texelFetch(sTD2DInputs[1], ivec2(0), 0).rg, a, uMezcla), 0.0, 1.0); }"""
+ vec2 antes = texelFetch(sTD2DInputs[1], ivec2(0), 0).rg;               // a cut to another shot is taken at once
+ float corte = smoothstep(0.06, 0.16, max(abs(a.x - antes.x), abs(a.y - antes.y)));
+ fragColor = vec4(mix(antes, a, max(uMezcla, corte)), 0.0, 1.0); }"""
 
 # processing amplifier + keyer: A levelled, B keyed into it (or sent to the oscillator: alpha of the result is A's
 # light; the FM light goes in its own pass)
@@ -297,6 +299,65 @@ void main(){
  c += (h21(gl_FragCoord.xy + vec2(uCuadro*3.7, uCuadro*1.3)) - 0.5)*uGrano*0.25;
  fragColor = TDOutputSwizzle(vec4(max(c, 0.0), 1.0)); }"""
 
+# the old tape over everything: what a worn video recorder does to a picture, measured in SD pixels (u = 1/480 of the
+# short side), so it looks the same at any size. Every amount already comes multiplied by Vintage.
+CINTA_SRC = GLSL_COMUN + """uniform float uSuavC, uCorre, uTiembla, uRuidoC, uGotas, uLavado, uEco, uBanda, uParpadeo, uTV, uTc, uPasoC;
+uniform int uVertical; out vec4 fragColor;
+vec3 en(vec2 q){ return min(texture(sTD2DInputs[0], uVertical == 1 ? vec2(q.y, 1.0 - q.x) : q).rgb, vec3(1.6)); }
+vec3 yiq(vec3 c){ return vec3(luma(c), dot(c, vec3(0.596, -0.274, -0.322)), dot(c, vec3(0.211, -0.523, 0.312))); }
+float ruidoX(float x, float fila, float paso){                       // noise that runs along the line
+ float i = floor(x), f = x - i; f = f*f*(3.0 - 2.0*f);
+ return mix(h21(vec2(i, fila + paso*1.37)), h21(vec2(i + 1.0, fila + paso*1.37)), f) - 0.5; }
+void main(){
+ vec2 res = uTDOutputInfo.res.zw;
+ vec2 q = uVertical == 1 ? vec2(1.0 - vUV.t, vUV.s) : vUV.st;         // x along the tape's lines
+ vec2 tam = uVertical == 1 ? res.yx : res;
+ float u = min(res.x, res.y)/480.0; vec2 px = u/tam;                  // one SD pixel
+ float fila = floor(q.y/px.y), x = q.x/px.x;
+ // time base: the lines don't start at the same place (slow waves, a fast tremble, a bend at the head switch)
+ float d = TDSimplexNoise(vec2(fila*0.012, uTc*0.7))*1.1 + TDSimplexNoise(vec2(fila*0.16, uTc*7.0))*0.45
+         + (h21(vec2(fila, uPasoC + 3.0)) - 0.5)*0.5;
+ float cabeza = smoothstep(9.0, 0.0, fila);
+ d += cabeza*cabeza*(9.0 + 5.0*h21(vec2(uPasoC, 5.0)));
+ // a tracking band that climbs slowly
+ float yb = fract(uTc*0.071 + 0.35)*1.5 - 0.25, b = exp(-pow((q.y - yb)*13.0, 2.0))*uBanda;
+ d += b*(4.0*ruidoX(uTc*3.0, floor(fila/3.0), uPasoC) + 2.0);
+ q.x += d*uTiembla*px.x;
+ // light: about 250 lines of detail, with the recorder's overshoot; colour: ten times less, late, shared by two lines
+ float Y = 0.0, w = 0.0, Yb = 0.0, wb = 0.0; vec2 C = vec2(0.0); float wc = 0.0;
+ for(int i = -3; i <= 3; i++){ float g = exp(-float(i*i)*0.35);
+   float l = luma(en(q + vec2(float(i)*1.15*uSuavC*px.x, 0.0))); Y += l*g; w += g; }
+ Y /= w;
+ for(int i = -4; i <= 4; i++){ float o = float(i)*2.5 - 3.0, g = exp(-float(i*i)*0.13);
+   vec3 v = yiq(en(q + vec2(o*uCorre*px.x, (i % 2 == 0 ? 0.6 : -0.6)*px.y*min(uCorre, 1.5)))); C += v.yz*g; Yb += v.x*g; wc += g; }
+ C /= wc; Yb /= wc;
+ Y += (Y - Yb)*0.28*min(uSuavC, 1.5);
+ Y += (luma(en(q - vec2(13.0*px.x, 0.0))) - 0.25)*0.09*uEco;           // the antenna's ghost
+ // tape noise: short streaks in the light, wide blotches in the colour, stronger in the darks and mid tones
+ float fino = ruidoX(x/2.2, fila, uPasoC) + 0.6*ruidoX(x/7.0, fila + 900.0, uPasoC);
+ float dondeR = mix(1.0, 0.45, smoothstep(0.35, 0.95, Y));
+ Y += fino*0.15*uRuidoC*dondeR*(1.0 + 3.0*b);
+ vec2 mancha = vec2(ruidoX(x/16.0, floor(fila/2.0) + 200.0, uPasoC), ruidoX(x/16.0, floor(fila/2.0) + 500.0, uPasoC));
+ C += mancha*0.11*uRuidoC*(1.0 + 2.0*b);
+ C *= 1.0 - 0.35*min(b, 1.0);
+ // dropouts: a few lines lose the signal for a moment (a bright head and a tail)
+ float s1 = h21(vec2(fila, uPasoC + 41.0)), ini = h21(vec2(fila + 0.5, uPasoC + 17.0))*tam.x/u;
+ float largo = 12.0 + 70.0*h21(vec2(fila, uPasoC + 77.0)), k = (x - ini)/largo;
+ float gota = step(1.0 - 0.006*uGotas - 0.05*b*uGotas, s1)*step(0.0, k)*exp(-max(k, 0.0)*3.0)*step(k, 1.4);
+ Y = mix(Y, 0.95, gota*0.75*step(0.25, h21(vec2(floor(x/1.5), fila + uPasoC)))); C *= 1.0 - gota;
+ Y += cabeza*fino*0.8*min(uTiembla, 1.0);
+ vec3 c = vec3(Y + 0.956*C.x + 0.619*C.y, Y - 0.272*C.x - 0.647*C.y, Y - 1.106*C.x + 1.703*C.y);
+ // age: washed blacks, whites that don't reach the top, a warm magenta drift, tired colour, an uneven lamp
+ float L = luma(c), f = uLavado;
+ c = mix(c, vec3(L), 0.2*min(f, 2.0));
+ c = max(c, 0.0); c = mix(c, c/(1.0 + 0.16*c), min(f, 1.0));
+ c = c*(1.0 - 0.07*f*vec3(0.55, 0.9, 1.25)) + vec3(0.042, 0.030, 0.040)*f*(1.0 - clamp(L, 0.0, 1.0));
+ float lt = q.y/px.y*0.5, ft = fract(lt) - 0.5;                        // 240 visible lines, thinner where it is dark
+ c *= 1.0 - uTV*0.42*smoothstep(0.42, 0.22, fwidth(lt))*(1.0 - 0.6*clamp(L, 0.0, 1.0))*(1.0 - exp(-ft*ft*13.0));
+ vec2 v = vUV.st - 0.5; c *= 1.0 - 0.55*min(f, 1.5)*dot(v, v);
+ c *= 1.0 + uParpadeo*(0.05*TDSimplexNoise(vec2(uTc*5.0, 2.0)) + 0.03*(h21(vec2(uPasoC, 9.0)) - 0.5) + 0.05*sin(6.2831853*(q.y*0.8 + uTc*0.31)));
+ fragColor = TDOutputSwizzle(vec4(max(c, 0.0), 1.0)); }"""
+
 # --------------------------------------------------------------------------------------------------- looks
 # patches read from the reference. A look sets every key of PATRON (the ones it doesn't name go back to these).
 PATRON = dict(modo_color="paleta", paleta="nexo", bandas=6.0, dureza=0.75, separa=1.0, croma=0.35, giro=0.0, blanco=0.86,
@@ -441,6 +502,22 @@ class VideoSynth(FXBase):
         P("saturacion", "float", 1.1, "Saturate", 0, 2, page="Output"),
         P("grano", "float", 0.12, "Noise", 0, 1, page="Output"),
         P("tinte", "rgb", [1.0, 1.0, 1.0], "Tint", page="Output"),
+        # Tape
+        P("cinta", "float", 0.5, "Vintage", 0, 2, page="Tape",
+          help="The whole old-tape layer: 0 = off, 0.5 = a well kept tape, 1 = worn, 2 = ruined."),
+        P("cinta_suave", "float", 1.0, "Softness", 0, 3, page="Tape", help="The soft light of a home recorder."),
+        P("cinta_corre", "float", 1.0, "Bleed", 0, 4, page="Tape", help="The colour smears and arrives late."),
+        P("cinta_tiembla", "float", 1.0, "Wobble", 0, 5, page="Tape", help="The lines tremble sideways."),
+        P("cinta_ruido", "float", 1.0, "Tape Noise", 0, 4, page="Tape"),
+        P("cinta_gotas", "float", 1.0, "Dropouts", 0, 8, page="Tape", help="Small white scratches where the tape lost its coating."),
+        P("cinta_banda", "float", 0.6, "Tracking", 0, 3, page="Tape", help="A disturbed band that climbs the picture slowly."),
+        P("cinta_lavado", "float", 1.0, "Fade", 0, 3, page="Tape", help="Washed blacks and tired, warmer colours."),
+        P("cinta_eco", "float", 1.0, "Ghost", 0, 5, page="Tape", help="The antenna's faint double image."),
+        P("cinta_parpadeo", "float", 1.0, "Flicker", 0, 4, page="Tape"),
+        P("cinta_tv", "float", 1.0, "TV Lines", 0, 3, page="Tape", help="The tube's lines, faint."),
+        P("cinta_lineas", "menu", "horizontal", "Tape Lines", page="Tape", options=["horizontal", "barrido"],
+          option_labels=["Horizontal", "Like the scan"],
+          help="Which way the tape's lines run: like any TV, or along the synth's lines (a TV on its side)."),
         # Audio
         P("audio_op", "str", "", "Audio Node", page="Audio",
           help="Name of an Audio File In (empty = the project's first one). Without one these knobs do nothing."),
@@ -712,8 +789,17 @@ class VideoSynth(FXBase):
 
         tex.build_mipmaps()
         tex.filter = (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR)
-        run(SALE_SRC, salida, [tex], {
+        viejo = max(float(self.p("cinta")), 0.0)
+        limpio = self._buf("limpio", (W, H), "f2") if viejo > 0.001 else (None, salida)
+        run(SALE_SRC, limpio[1], [tex], {
             "uDir": d, "uScan": float(self.p("scan")), "uBorde": float(self.p("realce")), "uFranja": float(self.p("franja")),
             "uBlando": float(self.p("blando")), "uHalo": float(self.p("halo")), "uExpo": float(self.p("exposicion")),
             "uSat": float(self.p("saturacion")), "uGrano": float(self.p("grano")),
             "uCuadro": float(int(t * 60.0 + 1e-3) % 4999), "uTinte": tuple(float(x) for x in self.p("tinte")[:3])})
+        if viejo > 0.001:
+            c = lambda k: float(self.p("cinta_" + k)) * viejo
+            run(CINTA_SRC, salida, [limpio[0]], {
+                "uSuavC": c("suave"), "uCorre": c("corre"), "uTiembla": c("tiembla"), "uRuidoC": c("ruido"),
+                "uGotas": c("gotas"), "uBanda": c("banda"), "uLavado": c("lavado"), "uEco": c("eco"),
+                "uParpadeo": c("parpadeo"), "uTV": min(c("tv"), 2.0), "uTc": t, "uPasoC": float(math.floor(t * 30.0 + 1e-3) % 4096),
+                "uVertical": 1 if self.p("cinta_lineas") == "barrido" and d < 2 else 0})
