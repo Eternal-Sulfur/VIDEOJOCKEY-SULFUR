@@ -203,6 +203,7 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   be.of.dao's Substance 1.0 (first written as a node; the owner wanted it as an effect, with the node's pages).
   Sixth: **Analog Feedback** (`fx.feedback_analogo`, same engine as the node, Source = Noise / Input / Both).
   Seventh: **Video Synth** (`fx.video_synth`, see conventions): a glitching analog video synthesizer / colorizer.
+  Eighth: **Blob Track** (`fx.blobs`, see conventions): finds things in the picture, follows them and draws over them, 14 looks.
   See "Master FX" under conventions.
 - Ready-made effects with knobs: analog glitch, VHS, strobe synced to BPM, film grain, chromatic
   aberration, lens distortion, pixelate/posterize, Rutt-Etra scanlines.
@@ -214,7 +215,8 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   Wire it into the Visualizer (replace `AudioFalso`; feed a real waveform texture).
 
 **Phase 3: tracking and heavy effects** (zone: Andrés; these go in the left arrow panel)
-- Blob tracking node: threshold, min size, preview; outputs positions as channels.
+- Blob tracking node: threshold, min size, preview; outputs positions as channels. The tracker already exists and is
+  independent of the effect: `sulfur/engine/blobs.py` (`Seguidor.paso(rgb, dt, Ajustes)`), so the node is a thin wrapper.
 - Hands and Body nodes (MediaPipe).
 - GPU Pixel Sort and Datamosh nodes.
 - More 3D: point clouds, model-to-particles improvements, skinned/animated meshes. FBX is not
@@ -245,6 +247,7 @@ python herramientas/crear_entidad.py        # regenerate demos/entidad_polvo.sul
 python herramientas/crear_glitch3d.py       # regenerate demos/glitch_3d.sulfur (Model -> Vertex Glitch melting rig, film look; keys M/G/S)
 python herramientas/crear_feedback.py       # regenerate demos/feedback_analogo.sulfur (Analog Feedback 1440x1080, Movie File Out 2880x2160; audio1 -> Kick Zoom)
 python herramientas/crear_sinte.py          # regenerate demos/video_synth.sulfur (Video Synth FX on a raymarched bust, 1080x1920; keys S/L/R; movie1 = second video)
+python herramientas/crear_blobs.py          # regenerate demos/blob_track.sulfur (Blob Track FX on drifting spheres, 1920x1080; keys N next look, J/F/X; movie1 = second video)
 python herramientas/crear_arena.py          # regenerate demos/arena.sulfur (Sand FX on null1: the gold logo as 3D sand; keys B/W/X, A..L colored light; audio1 -> Resonance)
 ```
 
@@ -272,6 +275,7 @@ python herramientas/crear_arena.py          # regenerate demos/arena.sulfur (San
 sulfur/engine/core.py     Node, P (param spec), Graph (cook, expressions, snapshot/apply_snapshot, save/load)
 sulfur/engine/gpu.py      GPU helpers, TD-compatible GLSL header, quad, run(), matrices
 sulfur/engine/neuronal.py ONNX models: registry, download, background worker (Motor), JBU/temporal/blur GLSL
+sulfur/engine/blobs.py    blob detector + tracker (OpenCV, CPU): Seguidor, Ajustes, Blob; used by the Blob Track effect
 sulfur/engine/profundidad.py neural depth (models, Profundidad.mapa): used by Vision and Particle Image
 sulfur/nodes/__init__.py  imports every node module automatically and sorts the node box by ORDER
 sulfur/nodes/tops/        2D image nodes, one per file (_base.py: TOPBase, ShaderTOP, copiar, _VideoBase)
@@ -679,6 +683,21 @@ class Pixelado(ShaderTOP):
   a head-switch bend at the bottom, streaky tape noise, rare dropouts, a slow tracking band, ghost, washed warm blacks,
   flicker and faint 240 TV lines. Its lines are horizontal by default (that reads as "old video") even when the synth
   scans down; Tape Lines = Like the scan turns them. Auto Level takes a cut to another shot at once (easing flashed).
+- **Blob Track** (`fx.blobs`, `nodes/fx/blobs.py`; engine `engine/blobs.py`): the owner asked for "several kinds of blob track,
+  professional", after web tools and plug-ins. Two halves. (1) `Seguidor`: a `Precision`-line (216) 8-bit copy of the picture is read
+  back and searched on the CPU with OpenCV (1-7 ms): Follow = Motion (against an exponential memory), Bright, Dark, Details (local
+  contrast, `Levels` nested thresholds: boxes inside boxes), Colour, Edges, Points (corners + Lucas-Kanade with a backward check).
+  Then ids: greedy matching on the predicted place, alpha-beta filter in dt (Smooth), Confirm / Persist, `Blob.azar` = 4 random numbers
+  from the id, so every choice repeats in exports. Positions are in picture heights (x 0..aspect, y from the top). (2) the drawing: every
+  layer is one instanced draw of quads (`_dibuja`): mesh cells (`cv2.Subdiv2D` Delaunay / Voronoi) -> windows (another image inside the
+  box) -> lines (links, trails, outlines) -> box styles (SDF) -> tags -> text (glyph atlas) + HUD. Unit U = short side / 1080 x Graphics,
+  so 4K has the same layout. Ink = Invert is not a real inversion (it vanishes over greys): white over dark, black over light, read from
+  a blurred copy that includes the windows (`_bt_fondo`, mip level follows U); text decides per glyph and has a shadow of the other ink.
+  Labels avoid each other, remember their place (`_sitios`) and hide when there is no room.
+  Looks: `LOOKS` over `PATRON`, loaded at the next cook like Video Synth's; `look` also takes an expression (the demo deals them with a
+  Count). Takes record the blobs themselves (`Seguidor.guardar` / `poner`, `toma.dato_entre`): the same search on a 4K copy finds a
+  slightly different set, and one blob more changes every number after it, so a take is drawn from what was on screen. A plain export
+  searches again (deterministic, but its boxes can differ a little from the preview's at another resolution).
 - **God Rays** (`top.rayos`, `tops/rayos.py`): screen-space volumetric light scattering. Bright pass at half res
   (Threshold/Softness; Colored Only weights by saturation so gray highlights don't cast rays), two radial passes
   towards Light Position (32 steps over Length with Decay, then 32 over Length/16 to fill the gaps, random start
