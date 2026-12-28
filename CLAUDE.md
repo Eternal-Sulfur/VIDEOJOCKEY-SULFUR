@@ -84,8 +84,7 @@ expanded with `toeexpand`. Findings that drive the roadmap:
     Video Bank (up to 8 clips or a folder, all kept open; cuts on the beat / by number keys / by index,
     sequential, random or ping-pong; output stays at the project size).
   - Filters: Level, Threshold, Key, Remove Background (neural, see conventions), Particle Image
-    (any image -> 3D particles with neural depth, see conventions), Sand (any picture -> lit 3D sand that blows apart
-    and flies home, after be.of.dao's Substance 1.0, see conventions), Crop, Tint, Grain, Transform, Mirror/Kaleido, Blur, Bloom, God Rays, RGB Delay,
+    (any image -> 3D particles with neural depth, see conventions), Crop, Tint, Grain, Transform, Mirror/Kaleido, Blur, Bloom, God Rays, RGB Delay,
     Edge, Displace, Blow, Lookup, Reorder (optional 2nd input, like TD), Math (TD Range page + mult/add,
     unclamped). Noise takes an optional input like TD's: its RGB is where each pixel samples the noise;
     it also has Type 2D (about 2x faster, like TD's Perlin 2D), Harmonic Spread (TD's; 6 with Roughness
@@ -198,6 +197,8 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   (YIQ rotation) and Saturation. The color trail pass only runs in Video colors.
   Third effect: **Vision** (`fx.vision`, see conventions): thermal camera / night vision / X-ray / depth map,
   driven by a neural depth map. Fourth: **Particles** (`fx.particulas`): Particle Image on the whole output.
+  Fifth: **Sand** (`fx.arena`, see conventions): the image as lit 3D sand that blows apart and flies home, after
+  be.of.dao's Substance 1.0 (first written as a node; the owner wanted it as an effect, with the node's pages).
   See "Master FX" under conventions.
 - Ready-made effects with knobs: analog glitch, VHS, strobe synced to BPM, film grain, chromatic
   aberration, lens distortion, pixelate/posterize, Rutt-Etra scanlines.
@@ -238,7 +239,7 @@ python herramientas/crear_esfera_pop.py     # regenerate demos/esfera_pop.sulfur
 python herramientas/crear_lamina.py         # regenerate demos/lamina_fuego.sulfur (Particle Sheet: smoke sphere with fire, like incrprl.dsgn's "primary fear"; 1080x1920; audio-reactive through audio1)
 python herramientas/crear_entidad.py        # regenerate demos/entidad_polvo.sulfur (Dust Entity live rig: keys 1-6 shapes, E/R/M/S/T/G/C/W)
 python herramientas/crear_glitch3d.py       # regenerate demos/glitch_3d.sulfur (Model -> Vertex Glitch melting rig, film look; keys M/G/S)
-python herramientas/crear_arena.py          # regenerate demos/arena.sulfur (Sand: the gold logo as 3D sand; keys B/W/X, A..L colored light; audio1 -> Resonance)
+python herramientas/crear_arena.py          # regenerate demos/arena.sulfur (Sand FX on null1: the gold logo as 3D sand; keys B/W/X, A..L colored light; audio1 -> Resonance)
 ```
 
 - **Render fingerprint** (use it to prove a refactor changes nothing):
@@ -547,11 +548,14 @@ class Pixelado(ShaderTOP):
   (small and calm in soft parts, big on drops), Kick = 22 x beat x (0.25 + level), fire ~ level² (dark when
   quiet, white-hot on loud hits). Particle Sheet's Hot White (Fire page) mixes the hue-preserving tone map with a
   per-channel ACES so the hottest light burns towards white.
-- **Sand** (`top.arena`, `tops/arena.py`): after be.of.dao's free web tool "Substance 1.0" (the owner's reference, read
-  from its Instagram carousel: Motion / Material / Stage / Room / Film panels, Murmuration / Chamber / Resonance play
-  modes, kick/snare/hat routing). Inputs: Picture, Depth (optional, Depth From = Depth Input), Push (TOP), Audio (VAL:
-  an Audio File In). Output Resolution defaults to Project; the picture is fitted inside the frame at its own aspect
-  (`escala`). One grain per cell of a grid jittered 0.7 of a cell; home = pixel at z = (height - 0.5) x Depth x 2 +
+- **Sand** (`fx.arena`, `nodes/fx/arena.py`, a Master FX): after be.of.dao's free web tool "Substance 1.0" (the owner's
+  reference, read from its Instagram carousel: Motion / Material / Stage / Room / Film panels, Murmuration / Chamber /
+  Resonance play modes, kick/snare/hat routing). It processes the rack's input; the other sources are node names
+  (`str` params, cooked through `graph.cook`): Depth Node (Depth From = Depth Node), Push Node (TOP), Audio Node (VAL;
+  empty = the project's first Audio File In). `PAGINAS_RACK = True`: the rack shows tabs with its pages and only that
+  page's knobs + menus/toggles/colors (`controles()` adds rgb; `rack.control` draws a color swatch), Dry/Wet first on
+  every page; the tab shown is `App._pagina_fx[fx.id]`. The picture is fitted inside the frame at its own aspect
+  (`escala`; as an effect it is the frame's). One grain per cell of a grid jittered 0.7 of a cell; home = pixel at z = (height - 0.5) x Depth x 2 +
   luma detail x Detail x 0.6. Height = brightness by default (no neural network: opt-in rule), neural depth (Fast /
   Quality through `Profundidad`) or the Depth input; Smooth mixes in a quarter-res blur (`_ar_bb`), which also gives
   the normals and the shadow march (the raw height made speckles). Field (half the fitted size): r height, g coverage
@@ -593,7 +597,7 @@ class Pixelado(ShaderTOP):
   SRC uses `uTDTime` or if any input is not a ShaderTOP (videos, feedback, render, Null/Switch...). So
   still Ramps and their Reorders cost nothing per frame. A ShaderTOP whose image depends on anything else
   (a texture bound by hand, a global) must use uTDTime or override `_clave_cache`.
-- **Master FX** (Ableton-like effect chain). Effects live in `graph.fx` (a list, NOT in
+- **Master FX** (Ableton-like effect chain). An effect with many knobs sets `PAGINAS_RACK = True` (see Sand). Effects live in `graph.fx` (a list, NOT in
   `graph.nodes`, so they never show in the canvas). The chain is inserted after `graph.fuente_fx()`:
   the node whose id is `graph.fx_fuente` (saved, undoable; None or a deleted node = screen 1's Out).
   `graph.cook()` runs `cook_fx()` right after cooking that node. **Read other nodes' images through

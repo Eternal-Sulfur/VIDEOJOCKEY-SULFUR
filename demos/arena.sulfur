@@ -26,14 +26,14 @@
     "cue": false,
     "punto_cue": 0.0,
     "reiniciar": null,
-    "ajuste": "llenar",
+    "ajuste": "encajar",
     "recortar": false,
     "trim_in": 0.0,
     "trim_out": 1.0,
     "unidad_trim": "fraccion",
     "ext_izq": "bucle",
     "ext_der": "bucle",
-    "res_modo": "entrada",
+    "res_modo": "proyecto",
     "res": [
      1920,
      1080
@@ -73,13 +73,126 @@
   },
   {
    "id": 3,
-   "type": "top.arena",
-   "name": "sand1",
+   "type": "val.teclado",
+   "name": "keys1",
+   "pos": [
+    -500.0,
+    -48.0
+   ],
+   "params": {
+    "teclas": "b w x",
+    "modo": "mantener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 4,
+   "type": "val.lag",
+   "name": "lag1",
+   "pos": [
+    -250.0,
+    -48.0
+   ],
+   "params": {
+    "subida": 0.05,
+    "bajada": 0.6
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    3
+   ]
+  },
+  {
+   "id": 5,
+   "type": "top.null",
+   "name": "null1",
    "pos": [
     125.0,
     240.0
    ],
+   "params": {},
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    1
+   ]
+  },
+  {
+   "id": 6,
+   "type": "top.salida",
+   "name": "out1",
+   "pos": [
+    425.0,
+    168.0
+   ],
    "params": {
+    "pantalla": 1
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    5
+   ]
+  },
+  {
+   "id": 7,
+   "type": "top.grabar",
+   "name": "moviefileout1",
+   "pos": [
+    425.0,
+    408.0
+   ],
+   "params": {
+    "archivo": "",
+    "formato": "h264",
+    "resolucion": "personalizada",
+    "res": [
+     2160,
+     2700
+    ],
+    "fps": 60.0,
+    "duracion": 20.0,
+    "desde_cero": true,
+    "renderizar": null,
+    "grabar": false
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    5
+   ]
+  },
+  {
+   "id": 9,
+   "type": "dat.texto",
+   "name": "controls",
+   "pos": [
+    -500.0,
+    216.0
+   ],
+   "params": {
+    "texto": "SAND (a Master FX on null1; click the canvas first)\nB        hold: a gust breaks the picture into grains (they fly home after Linger)\nW        hold: wind\nX        hold: the room closes and squeezes the sand\nA..L     hold: colored light (red to violet)\nDrop any photo or video on picture1. Put a song in audio1: the kick blows, the snare\nsmokes, the hats light the embers (sand1 > Resonance tab: route any band to any knob).\nYour body can push the sand: a Webcam with Remove Background, Mode = Mask Only, and\nits name in sand1 > Play > Push Node."
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  }
+ ],
+ "fx": [
+  {
+   "id": 8,
+   "type": "fx.arena",
+   "name": "sand1",
+   "pos": [
+    0.0,
+    0.0
+   ],
+   "params": {
+    "activo": true,
+    "mezcla": 1.0,
     "soplo": 0.0,
     "humo": 0.5,
     "flujo": 0.3,
@@ -91,6 +204,7 @@
     "gravedad": 0.0,
     "profundidad": 0.45,
     "fuente_prof": "brillo",
+    "prof_op": "",
     "invertir": false,
     "suave": 0.35,
     "detalle": 0.5,
@@ -121,8 +235,8 @@
     ],
     "relleno": 0.35,
     "relleno_color": [
-     0.55,
-     0.65,
+     0.72,
+     0.75,
      0.85
     ],
     "contra": 0.5,
@@ -155,6 +269,8 @@
     "empuje_y": 0.0,
     "empuje_radio": 0.3,
     "mapa_empuje": 1.0,
+    "empuje_op": "",
+    "audio_op": "",
     "deambular": 0.25,
     "semilla": 0.0,
     "r_kick": "soplo",
@@ -170,7 +286,7 @@
     "r_high": "destello",
     "r_high_k": 0.4,
     "reiniciar": null,
-    "res_modo": "proyecto",
+    "res_modo": "entrada",
     "res": [
      1920,
      1080
@@ -187,122 +303,9 @@
    },
    "anims": {},
    "inputs": [
-    1,
-    null,
-    null,
-    2
-   ]
-  },
-  {
-   "id": 4,
-   "type": "val.teclado",
-   "name": "keys1",
-   "pos": [
-    -500.0,
-    -48.0
-   ],
-   "params": {
-    "teclas": "b w x",
-    "modo": "mantener"
-   },
-   "exprs": {},
-   "anims": {},
-   "inputs": []
-  },
-  {
-   "id": 5,
-   "type": "val.lag",
-   "name": "lag1",
-   "pos": [
-    -250.0,
-    -48.0
-   ],
-   "params": {
-    "subida": 0.05,
-    "bajada": 0.6
-   },
-   "exprs": {},
-   "anims": {},
-   "inputs": [
-    4
-   ]
-  },
-  {
-   "id": 6,
-   "type": "dat.texto",
-   "name": "controls",
-   "pos": [
-    -500.0,
-    216.0
-   ],
-   "params": {
-    "texto": "SAND (click the canvas first)\nB        hold: a gust breaks the picture into grains (they fly home after Linger)\nW        hold: wind\nX        hold: the room closes and squeezes the sand\nA..L     hold: colored light (red to violet)\nDrop any photo or video on picture1. Put a song in audio1: the kick blows, the snare\nsmokes, the hats light the embers (sand1 > Resonance page: route any band to any knob).\nYour body can push the sand: a Webcam with Remove Background, Mode = Mask Only, into\nsand1's Push input."
-   },
-   "exprs": {},
-   "anims": {},
-   "inputs": []
-  },
-  {
-   "id": 7,
-   "type": "top.null",
-   "name": "null1",
-   "pos": [
-    425.0,
-    240.0
-   ],
-   "params": {},
-   "exprs": {},
-   "anims": {},
-   "inputs": [
-    3
-   ]
-  },
-  {
-   "id": 8,
-   "type": "top.salida",
-   "name": "out1",
-   "pos": [
-    675.0,
-    168.0
-   ],
-   "params": {
-    "pantalla": 1
-   },
-   "exprs": {},
-   "anims": {},
-   "inputs": [
-    7
-   ]
-  },
-  {
-   "id": 9,
-   "type": "top.grabar",
-   "name": "moviefileout1",
-   "pos": [
-    675.0,
-    408.0
-   ],
-   "params": {
-    "archivo": "",
-    "formato": "h264",
-    "resolucion": "personalizada",
-    "res": [
-     2160,
-     2700
-    ],
-    "fps": 60.0,
-    "duracion": 20.0,
-    "desde_cero": true,
-    "renderizar": null,
-    "grabar": false
-   },
-   "exprs": {},
-   "anims": {},
-   "inputs": [
-    7
+    null
    ]
   }
  ],
- "fx": [],
- "fx_fuente": null
+ "fx_fuente": 5
 }

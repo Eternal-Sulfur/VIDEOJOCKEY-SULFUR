@@ -128,6 +128,7 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
         self.rack_h = 226 * self.scale
         self._perilla_texto = None      # knob being typed into (clave "id:param")
         self._perilla_pend = None       # (clave, time): a knob click waiting to see if a 2nd click comes
+        self._pagina_fx = {}            # fx id -> page shown in its rack device (effects with PAGINAS_RACK)
 
         if archivo and os.path.exists(archivo):
             self.abrir(archivo)

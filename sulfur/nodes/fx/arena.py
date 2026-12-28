@@ -1,9 +1,12 @@
-"""SULFUR - top.arena: 'Sand'. Turns any picture into 3D sand: a lit point cloud built from a depth map that a
+"""SULFUR - fx.arena: 'Sand', a Master FX. Turns the image into 3D sand: a lit point cloud built from a depth map that a
 gust blows apart, smoke and wind carry, and that flies home after a while, inside an invisible room.
 
 After be.of.dao's free web tool "Substance 1.0" (studied from its Instagram walkthrough: the Motion, Material,
 Stage/Lighting and Room panels, its Murmuration / Chamber / Resonance play modes and its kick/snare/hat routing).
-This is SULFUR's own version, built on Particle Image's grid and depth pipeline:
+This is SULFUR's own version, built on Particle Image's grid and depth pipeline. It is a Master FX (the owner wanted
+it as an effect, not a node): it turns whatever reaches the rack into sand, and in the rack its knobs come in the
+same pages as the right panel (Motion, Material, Stage, Room, Film, Play, Resonance; `PAGINAS_RACK`). What used to be
+extra inputs are node names: Depth Node, Push Node, and Audio Node (empty = the project's first Audio File In).
 
   Picture   one grain per cell of a jittered grid over the picture (fitted to the frame, its own aspect). The home
             of a grain is its pixel pushed in depth by the height: the picture's brightness (default, no neural
@@ -21,9 +24,9 @@ This is SULFUR's own version, built on Particle Image's grid and depth pipeline:
   Room      loose sand stays inside a cube, sphere, cylinder, pyramid or diamond; make it smaller than the picture
             and it squeezes the sand (the 'Chamber' mode: drive Room Size with an expression, MIDI or a hand).
   Film      exposure, contrast, saturation, vignette, aberration and grain.
-  Play      Push: a point (Push X/Y) or any image on the Push input (a webcam with Remove Background = Mask Only:
+  Play      Push: a point (Push X/Y) or any image named in Push Node (a webcam with Remove Background = Mask Only:
             your body pushes the sand, the 'Murmuration' mode). Wander: gusts, wind and camera drift by themselves.
-            Resonance: wire an Audio File In to the Audio input and route Kick / Snare / Hat / Low / Mid / High to
+            Resonance: put an Audio File In anywhere in the project and route Kick / Snare / Hat / Low / Mid / High to
             any knob with an amount (the defaults: the kick blows, the snare smokes, the hats light the embers).
 
 State (GPU, RGBA32F ping-pong, one texel per grain, one MRT pass): pos.xyz + linger timer, vel.xyz + looseness.
@@ -31,7 +34,6 @@ While nothing is loose and the room doesn't squeeze, the simulation is skipped a
 Timeline jump back or a new count = restart from the picture; paused = frozen.
 """
 import colorsys
-import copy
 import math
 
 import moderngl
@@ -41,7 +43,7 @@ from ...engine.core import P, TOP, VAL, register
 from ...engine.gpu import look_at, mat_bytes, perspective
 from ...engine.neuronal import DESENFOQUE_SRC, GLSL_COMUN
 from ...engine.profundidad import Profundidad
-from ._base import COMMON_PARAMS, TOPBase
+from ._base import FXBase
 
 SALAS = ["ninguna", "cubo", "esfera", "cilindro", "piramide", "diamante"]
 DESTINOS = ["ninguno", "soplo", "humo", "flujo", "viento", "profundidad", "tamano", "brasas", "brasa_brillo",
@@ -346,11 +348,6 @@ def _onda(t, sem):
             + math.sin(t * 1.37 + sem * 3.7) * 0.2)
 
 
-_COMUNES = [copy.copy(p) for p in COMMON_PARAMS]
-for _p in _COMUNES:
-    if _p.name == "res_modo":
-        _p.default = "proyecto"        # a 13 MP photo becomes sand at the project's size, not at its own
-
 _PARAMS = [
     # Motion
     P("soplo", "float", 0.0, "Blow", 0, 1, page="Motion",
@@ -369,9 +366,11 @@ _PARAMS = [
     P("profundidad", "float", 0.45, "Depth", 0, 2, page="Material", help="Pushes the picture into 3D."),
     P("fuente_prof", "menu", "brillo", "Depth From", page="Material",
       options=["brillo", "rapido", "calidad", "entrada"],
-      option_labels=["Brightness", "Neural (Fast)", "Neural (Quality)", "Depth Input"],
+      option_labels=["Brightness", "Neural (Fast)", "Neural (Quality)", "Depth Node"],
       help="Brightness (default, no neural network): bright = near, great for subjects on black. Neural = the depth "
-           "model (downloads once). Depth Input = a depth map wired to the 2nd input (white = near)."),
+           "model (downloads once). Depth Node = the image of the node named in Depth Node (white = near)."),
+    P("prof_op", "str", "", "Depth Node", page="Material", enable_if=("fuente_prof", ["entrada"]),
+      help="Name of an image node with a depth map (white = near), for Depth From = Depth Node."),
     P("invertir", "bool", False, "Invert Depth", page="Material"),
     P("suave", "float", 0.35, "Smooth", 0, 1, page="Material",
       help="Blurs the height and calms the grains' facets: the sand turns into a body."),
@@ -437,8 +436,12 @@ _PARAMS = [
     P("empuje_y", "float", 0.0, "Push Y", -1, 1, page="Play"),
     P("empuje_radio", "float", 0.3, "Push Radius", 0.02, 2, page="Play"),
     P("mapa_empuje", "float", 1.0, "Push Map", 0, 3, page="Play",
-      help="Strength of the image on the Push input: its bright parts push the sand away (a webcam with Remove "
+      help="Strength of the Push Node's image: its bright parts push the sand away (a webcam with Remove "
            "Background = Mask Only, and your body pushes it)."),
+    P("empuje_op", "str", "", "Push Node", page="Play",
+      help="Name of an image node whose bright parts push the sand (e.g. webcam1 with Remove Background, Mask Only)."),
+    P("audio_op", "str", "", "Audio Node", page="Resonance",
+      help="Name of the Audio File In (or any value node) that plays the sand. Empty = the project's first Audio File In."),
     P("deambular", "float", 0.0, "Wander", 0, 1, page="Play",
       help="Gusts, wind and a camera drift by themselves (the same every export)."),
     P("semilla", "float", 0.0, "Seed", 0, 100, page="Play"),
@@ -446,25 +449,26 @@ _PARAMS = [
 for _k, _lab, _dest, _amt in BANDAS:
     _PARAMS += [P(f"r_{_k}", "menu", _dest, f"{_lab} ->", page="Resonance", options=DESTINOS,
                   option_labels=DESTINOS_ETIQ,
-                  help=f"Knob that the {_lab.lower()} moves (wire an Audio File In to the Audio input)."),
+                  help=f"Knob that the {_lab.lower()} moves (needs an Audio File In in the project)."),
                 P(f"r_{_k}_k", "float", _amt, f"{_lab} Amount", -1, 1, page="Resonance",
                   help="How far it moves the knob, as a share of the knob's range (negative = down).")]
 _PARAMS.append(P("reiniciar", "button", None, "Restart", page="Play", help="Every grain back to its pixel."))
 
 
 @register
-class Arena(TOPBase):
-    TYPE, LABEL, CAT = "top.arena", "Sand", "Filters"
+class ArenaFX(FXBase):
+    TYPE, LABEL = "fx.arena", "Sand"
     BASE = "sand"
-    ORDER = 93
-    HELP = ("Turns any picture into 3D sand: a lit point cloud built from a depth map (brightness by default). Blow "
+    ORDER = 615
+    PAGINAS_RACK = True        # the rack shows one page of knobs at a time, with tabs, like the right panel
+    HELP = ("Turns the image into 3D sand: a lit point cloud built from a depth map (brightness by default). Blow "
             "breaks it into grains, Smoke / Flow / Wind carry them, Linger is how long they stay before flying "
             "home, inside an invisible Room (cube, sphere, cylinder, pyramid, diamond). Key light with real "
             "shadows on the relief, embers, glow and film. Push with a point or an image (your body through a "
-            "webcam mask); wire an Audio File In to Audio and the kick, snare and hats play it (Resonance page). "
-            "Hold A..L for colored light.")
-    INPUTS = [("Picture", TOP), ("Depth", TOP), ("Push", TOP), ("Audio", VAL)]
-    PARAMS = _PARAMS + _COMUNES
+            "webcam mask); put an Audio File In in the project and the kick, snare and hats play it (Resonance "
+            "page). Hold A..L for colored light. Black Cut turns a subject on black into sand without its "
+            "background.")
+    PARAMS = _PARAMS
 
     def __init__(self, *a):
         super().__init__(*a)
@@ -492,10 +496,27 @@ class Arena(TOPBase):
             v = min(max(float(v) + m * (s.hi - s.lo), s.lo), s.hi)
         return float(v)
 
+    def _nodo(self, clave, tipo):
+        """The node named in a 'str' parameter (cooked this frame), or None."""
+        nombre = str(self.p(clave) or "").strip()
+        n = self.graph.find(nombre) if nombre else None
+        if n is None or n is self or n.OUT != tipo:
+            return None
+        self.graph.cook(n)
+        return n
+
+    def _imagen(self, clave):
+        n = self._nodo(clave, TOP)
+        return n.output_tex() if n is not None else None
+
     def senales(self):
-        """kick, snare, hat, low, mid, high from whatever is wired to the Audio input (None if nothing)."""
-        src = self.inp(3)
-        if src is None or src.OUT != VAL:
+        """kick, snare, hat, low, mid, high from the Audio Node (empty = the first Audio File In), or None."""
+        src = self._nodo("audio_op", VAL)
+        if src is None and not str(self.p("audio_op") or "").strip():
+            src = next((n for n in self.graph.nodes.values() if n.TYPE == "val.audio_archivo"), None)
+            if src is not None:
+                self.graph.cook(src)
+        if src is None:
             return None
         ch = list(src.channels())
         if not ch:
@@ -587,7 +608,12 @@ class Arena(TOPBase):
             self._reset = True
 
     # ------------------------------------------------------------------ cook
-    def cook(self):
+    def controles(self):
+        """Menus, toggles and colors in the rack (the rack shows the current page's)."""
+        return [p for p in self.PARAMS if p.kind in ("menu", "bool", "rgb") and p.name != "activo"
+                and p.page != "Common"]
+
+    def procesar(self):
         src = self.input_tex(0)
         if src is None:
             return
@@ -615,9 +641,9 @@ class Arena(TOPBase):
         fuente = self.p("fuente_prof")
         alt_src, err = None, None
         if fuente == "entrada":
-            alt_src = self.input_tex(1)
+            alt_src = self._imagen("prof_op")
             if alt_src is None:
-                err = "Depth From = Depth Input: wire a depth map to the 2nd input"
+                err = "Depth From = Depth Node: type the name of a depth-map node in Depth Node"
         elif fuente in ("rapido", "calidad"):
             alt_src = self._prof.mapa(src, (fw, fh), fuente, 0.3)
             err = self.error
@@ -653,7 +679,7 @@ class Arena(TOPBase):
 
         # Push
         empuje = self.q("empuje")
-        mapa = self.input_tex(2)
+        mapa = self._imagen("empuje_op")
         fuerza_mapa = float(self.p("mapa_empuje")) if mapa is not None else 0.0
         soplo = self.q("soplo")
         demora = float(self.p("demora"))
@@ -723,7 +749,7 @@ class Arena(TOPBase):
         solido = float(self.p("solido"))
         duro = solido >= 0.5
         if duro:
-            tam_punto = max(tam_punto, 2.2 * h / 1080.0)   # small opaque discs leave holes: at least ~2 px
+            tam_punto = max(tam_punto, 2.2 * h / 1080.0, 2.0)   # small opaque discs leave holes: at least ~2 px
         px = max(tam_punto, 1.0)
         cobertura = total * 0.785 * px * px / float(w * h)
         energia = 1.0 if duro else min(max(0.9 / max(cobertura * 0.4, 1e-3), 0.05), 1.6) * (0.5 + solido)

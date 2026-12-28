@@ -4,6 +4,8 @@ The chain lives in graph.fx and is inserted right after one node, graph.fuente_f
 default, or any Null/Out/TOP picked in the bar's Input menu or with "Send to Master FX" (node right-click).
 Everything that reads that node (Out, projector, Export, Movie File Out, viewer) gets the processed image. Each device
 shows its knobs (float/int parameters), its menus and toggles, an On LED, and buttons to move or remove it.
+An effect with PAGINAS_RACK = True (many knobs, e.g. Sand) shows tabs with its pages (the same as the right panel)
+and only the current page's knobs and controls; Dry/Wet stays on every page.
 Knobs: drag up/down (Shift = fine), double-click = default, click without dragging = type a value
 (any number, like the sliders), mouse wheel = small steps. Clicking a device's name selects it: the right
 panel then shows all its parameters (expressions, animation, Common page) and the viewer shows its output.
@@ -108,18 +110,41 @@ class RackMixin:
         self._seleccionar = []          # el editor suelta su selección (si no, la vuelve a imponer)
 
     # ------------------------------------------------------------- dispositivo
+    def paginas_rack(self, fx):
+        """Pages of an effect with PAGINAS_RACK, in PARAMS order (FX and Common are not pages here)."""
+        pags = []
+        for p in list(fx.perillas()) + list(fx.controles()):
+            if p.page not in ("FX", "Common") and p.page not in pags:
+                pags.append(p.page)
+        return pags
+
     def dispositivo(self, fx, i, alto):
         g, s = self.graph, self.scale
         perillas = fx.perillas()
         controles = fx.controles()
+        paginas = self.paginas_rack(fx) if getattr(fx, "PAGINAS_RACK", False) else []
+        pagina = None
+        if paginas:
+            pagina = self._pagina_fx.get(fx.id)
+            if pagina not in paginas:
+                pagina = paginas[0]
+            perillas = [p for p in perillas if p.page == pagina or p.name == "mezcla"]
+            perillas.sort(key=lambda p: p.name != "mezcla")          # Dry/Wet first, on every page
+            controles = [p for p in controles if p.page == pagina]
+            alto_pest = 22 * s
+        else:
+            alto_pest = 0
         filas = 2
         cols = max(1, math.ceil(len(perillas) / filas))
         celda = 76 * s
         # menus and toggles in as many columns as needed, so none falls below the device
-        por_col = max(1, int((alto - 40 * s) // (46 * s)))
+        por_col = max(1, int((alto - 40 * s - alto_pest) // (46 * s)))
         cols_ctl = max(1, math.ceil(len(controles) / por_col)) if controles else 0
         ancho_ctl = 132 * s * cols_ctl
         ancho = cols * celda + ancho_ctl + 16 * s
+        if paginas:
+            ancho_pest = sum(imgui.calc_text_size(pg).x + 14 * s for pg in paginas) + 16 * s
+            ancho = max(ancho, ancho_pest, 330 * s)
         sel = self.selected is fx
         borde = VERDE if sel else GRIS
         imgui.push_style_color(imgui.Col_.border, borde)
@@ -162,6 +187,17 @@ class RackMixin:
             g.remove_fx(fx)
             imgui.end_child()
             return
+        if paginas:
+            # pestañas de páginas, como en el panel derecho
+            for k, pg in enumerate(paginas):
+                if k:
+                    imgui.same_line(0, 2 * s)
+                activa = pg == pagina
+                imgui.push_style_color(imgui.Col_.button, VERDE_OSC if activa else ImVec4(0.06, 0.09, 0.07, 1))
+                imgui.push_style_color(imgui.Col_.text, VERDE if activa else ImVec4(0.5, 0.65, 0.55, 1))
+                if imgui.small_button(f"{pg}##pg{fx.id}{k}"):
+                    self._pagina_fx[fx.id] = pg
+                imgui.pop_style_color(2)
         if fx.error:
             imgui.text_colored(ImVec4(1, 0.3, 0.3, 1), fx.error[:60])
         # perillas en dos filas
@@ -182,7 +218,14 @@ class RackMixin:
     def control(self, fx, p, w):
         v = fx.vals.get(p.name)
         imgui.text_disabled(p.label)
-        if p.kind == "menu":
+        if p.kind == "rgb":
+            col = [float(x) for x in (v or [1, 1, 1])[:3]]
+            ch, nc = imgui.color_edit3(f"##{fx.id}{p.name}", col,
+                                       imgui.ColorEditFlags_.no_inputs | imgui.ColorEditFlags_.no_label)
+            if ch:
+                fx.vals[p.name] = [float(x) for x in nc]
+                fx.on_param_change(p.name)
+        elif p.kind == "menu":
             idx = p.options.index(v) if v in p.options else 0
             imgui.set_next_item_width(w)
             ch, ni = imgui.combo(f"##{fx.id}{p.name}", idx, p.option_labels)
