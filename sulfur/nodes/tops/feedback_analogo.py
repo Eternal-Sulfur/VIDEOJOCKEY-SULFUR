@@ -29,6 +29,7 @@ import numpy as np
 
 from ...engine.core import P, TOP, VAL, register
 from ...engine.neuronal import GLSL_COMUN
+from . import paletas
 from ._base import COMMON_PARAMS, TOPBase
 
 YIQ = """
@@ -262,7 +263,8 @@ void main(){
  fragColor = vec4(clamp(rgb, -0.1, 1.3), 1.0);
 }"""
 
-SALIDA_SRC = GLSL_COMUN + """uniform float uLineas, uScan, uHum, uHumVel, uT, uVineta, uExpo, uSatOut; uniform vec3 uTinte;
+SALIDA_SRC = GLSL_COMUN + paletas.GLSL + """uniform float uLineas, uScan, uHum, uHumVel, uT, uVineta, uExpo, uSatOut; uniform vec3 uTinte;
+uniform int uPaleta; uniform float uPalMezcla, uPalDesp, uPalColor;
 uniform float uBrillo, uBrilloTam, uBrilloColor, uCuadro;
 out vec4 fragColor;
 float ls(vec2 p){ return luma(texelFetch(sTD2DInputs[0], ivec2(clamp(p, vec2(0.0), vec2(textureSize(sTD2DInputs[0], 0)) - 1.0)), 0).rgb); }
@@ -299,7 +301,18 @@ void main(){
  c *= 1.0 - uVineta*smoothstep(0.2, 0.75, length(dc*vec2(1.0, 0.85)));
  c *= uExpo;
  float L = luma(c);
- c = max(mix(vec3(L), c, uSatOut), 0.0)*uTinte;
+ c = max(mix(vec3(L), c, uSatOut), 0.0);
+ // Palette: a gradient map of the light (the carrier stripes, sparkles and streaks all live in the light, so the
+ // texture survives); Shift slides along the ramp and bounces at its ends (animate it for colour cycling);
+ // Keep Colour lets the loop's own chroma tint the ramp's colour a little.
+ if(uPaleta == 1){
+   float x = 1.0 - abs(fract((clamp(L, 0.0, 1.5) + uPalDesp)*0.5)*2.0 - 1.0);
+   vec3 pc = rampa(x).rgb*max(L/max(x, 1e-3), 1.0);          // over-white light keeps burning past the ramp
+   vec3 cro = c - vec3(L);
+   pc = max(pc + cro*uPalColor, 0.0);
+   c = mix(c, pc, uPalMezcla);
+ }
+ c *= uTinte;
  fragColor = TDOutputSwizzle(vec4(c, 1.0));
 }"""
 
@@ -411,6 +424,15 @@ PARAMS_FA = [
     P("exposicion", "float", 1.0, "Exposure", 0, 3, page="Output"),
     P("sat_salida", "float", 0.7, "Out Saturation", 0, 2, page="Output"),
     P("tinte", "rgb", [1.0, 1.0, 1.0], "Tint", page="Output"),
+    P("tinte_modo", "menu", "color", "Tint Mode", page="Output", options=["color", "paleta"],
+      option_labels=["Colour", "Palette"],
+      help="Colour = multiply by Tint. Palette = map the loop's light through a colour palette (then Tint)."),
+    P("paleta", "menu", "neon", "Palette", page="Output", options=paletas.IDS, option_labels=paletas.NOMBRES),
+    P("pal_mezcla", "float", 1.0, "Palette Mix", 0, 1, page="Output", enable_if=("tinte_modo", ["paleta"])),
+    P("pal_desp", "float", 0.0, "Palette Shift", -2, 2, page="Output", enable_if=("tinte_modo", ["paleta"]),
+      help="Slides along the palette (bouncing at its ends); animate it to cycle the colours."),
+    P("pal_color", "float", 0.3, "Keep Colour", 0, 1, page="Output", enable_if=("tinte_modo", ["paleta"]),
+      help="How much of the loop's own colour stays on top of the palette."),
     # Audio
     P("audio_op", "str", "", "Audio Node", page="Audio",
       help="Name of an Audio File In (empty = the project's first one). Without one the knobs below do nothing."),
@@ -475,6 +497,17 @@ class AnalogFeedbackMixin:
         g.cook(n)
         d = dict(zip(n.channel_names(), n.channels()))
         return float(d.get("kick", d.get("beat", 0.0))), float(d.get("level", 0.0))
+
+    def _fa_paleta(self, prog):
+        """Uniforms of the Palette tint (the ramp arrays sliced to what the compiler kept)."""
+        u = {"uPaleta": 1 if self.p("tinte_modo") == "paleta" else 0, "uPalMezcla": float(self.p("pal_mezcla")),
+             "uPalDesp": float(self.p("pal_desp")), "uPalColor": float(self.p("pal_color"))}
+        rampa = paletas.uniforms(paletas.claves(self.p("paleta")))
+        for k in ("uRPos", "uRCol"):
+            if k in prog:
+                rampa[k] = rampa[k][:prog[k].array_length]
+        u.update(rampa)
+        return u
 
     def _fa_render(self, entrada, fbo):
         """Runs the loop steps due at this time and draws the output into fbo."""
@@ -584,6 +617,7 @@ class AnalogFeedbackMixin:
             "uHumVel": float(self.p("hum_vel")), "uT": t, "uVineta": float(self.p("vineta")),
             "uExpo": float(self.p("exposicion")), "uSatOut": float(self.p("sat_salida")),
             "uTinte": tuple(float(x) for x in self.p("tinte")[:3]),
+            **self._fa_paleta(gpu.program(SALIDA_SRC)),
             "uBrillo": float(self.p("brillo_glitter")), "uBrilloTam": float(self.p("brillo_tam")),
             "uBrilloColor": float(self.p("brillo_color")), "uCuadro": float(int(t * 60.0) % 4999)})
 

@@ -642,6 +642,10 @@ class Pixelado(ShaderTOP):
   Displace page (in LAZO_SRC, on `suv` after the camera, so it compounds every step into streams/trails): Direction
   Into the depth / Outward / Right / Left / Up / Down / Swirl, Displace (0 = off) x Displace Map (Loop light, Noise,
   Input light) x 0.012 per step; Glitch Bands = only random horizontal strips (Band Count) move, re-picked at Band Rate.
+  Tint Mode (Output page): Colour = multiply by Tint; Palette = gradient map of the output light through a `paletas`
+  ramp (Palette menu, default Neon; the rack shows it only in Palette mode), Palette Mix, Palette Shift (slides along
+  the ramp and bounces at its ends, so animating it cycles colours without jumps), Keep Colour (the loop's own chroma
+  added on top), light over 1 keeps burning past the ramp's end; then Tint.
 - **God Rays** (`top.rayos`, `tops/rayos.py`): screen-space volumetric light scattering. Bright pass at half res
   (Threshold/Softness; Colored Only weights by saturation so gray highlights don't cast rays), two radial passes
   towards Light Position (32 steps over Length with Decay, then 32 over Length/16 to fill the gaps, random start

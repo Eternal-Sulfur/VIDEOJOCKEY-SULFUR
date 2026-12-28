@@ -27,7 +27,7 @@ class FeedbackAnalogoFX(AnalogFeedbackMixin, FXBase):
 
     def controles(self):
         return [p for p in self.PARAMS if p.kind in ("menu", "bool", "rgb") and p.name != "activo"
-                and p.page != "Common"]
+                and p.page != "Common" and not (p.name == "paleta" and self.p("tinte_modo") != "paleta")]
 
     def procesar(self):
         fuente = self.p("fuente")
