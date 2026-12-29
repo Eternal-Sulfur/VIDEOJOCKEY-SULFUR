@@ -204,6 +204,7 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   Sixth: **Analog Feedback** (`fx.feedback_analogo`, same engine as the node, Source = Noise / Input / Both).
   Seventh: **Video Synth** (`fx.video_synth`, see conventions): a glitching analog video synthesizer / colorizer.
   Eighth: **Blob Track** (`fx.blobs`, see conventions): finds things in the picture, follows them and draws over them, 14 looks.
+  Ninth: **Old TV / VHS** (`fx.tv`, see conventions): tape, film grain, old television, interference and static, 32 looks.
   See "Master FX" under conventions.
 - Ready-made effects with knobs: analog glitch, VHS, strobe synced to BPM, film grain, chromatic
   aberration, lens distortion, pixelate/posterize, Rutt-Etra scanlines.
@@ -248,6 +249,7 @@ python herramientas/crear_glitch3d.py       # regenerate demos/glitch_3d.sulfur 
 python herramientas/crear_feedback.py       # regenerate demos/feedback_analogo.sulfur (Analog Feedback 1440x1080, Movie File Out 2880x2160; audio1 -> Kick Zoom)
 python herramientas/crear_sinte.py          # regenerate demos/video_synth.sulfur (Video Synth FX on a raymarched bust, 1080x1920; keys S/L/R; movie1 = second video)
 python herramientas/crear_blobs.py          # regenerate demos/blob_track.sulfur (Blob Track FX on drifting spheres, 1920x1080; keys N next look, J/F/X; movie1 = second video)
+python herramientas/crear_tv.py             # regenerate demos/old_tv.sulfur (Old TV / VHS FX, 1920x1080; keys N next look, Z zap, P power off, B test card)
 python herramientas/crear_arena.py          # regenerate demos/arena.sulfur (Sand FX on null1: the gold logo as 3D sand; keys B/W/X, A..L colored light; audio1 -> Resonance)
 ```
 
@@ -698,6 +700,23 @@ class Pixelado(ShaderTOP):
   Count). Takes record the blobs themselves (`Seguidor.guardar` / `poner`, `toma.dato_entre`): the same search on a 4K copy finds a
   slightly different set, and one blob more changes every number after it, so a take is drawn from what was on screen. A plain export
   searches again (deterministic, but its boxes can differ a little from the preview's at another resolution).
+- **Old TV / VHS** (`fx.tv`, `nodes/fx/old_tv.py`): the owner's brief: an old-TV filter to render videos, some subtle, some grainy,
+  some with interference or static, "very professional"; then "no frames, no fisheye, only the effect, a well made VHS or that old
+  grainy style". So it always covers the whole frame: no curvature, corners, TV body, reflections or 4:3 bars (they were built and
+  removed; don't bring them back unasked). Nothing is an overlay: the picture goes through the real chain. ENTRA (picture at the
+  signal's size: 480 lines on the short side x 1.178 samples per line-width; grade, film weave / dust / scratches / grain; Motion holds
+  it at 8-24 fps) -> COLA (tube-camera comet tails) -> LINEA (one RGBA32F texel per line: x shift, source row, extra noise, lost colour:
+  jitter, wave, top hook, tears, roll, head switching, tracking band, scramble) -> CODIFICA (r = light, g = colour modulated on a
+  carrier of 4 samples per cycle, half a cycle later each line and field) -> AIRE (ghost, snow, herringbone, sparks, dropouts, tape
+  streaks; b = colour burst left, so static is grey) -> DECODIFICA (gaussian FIRs that never separate light and colour completely: dot
+  crawl, rainbows, colour bleed and delay, edges, ringing, stained colour noise) -> QUEDA (afterglow) -> HALO -> TUBO (beam lines,
+  phosphor mask as band-limited cosines, glow, power-off collapse, soft shoulder). Detail = Film runs the same chain at up to 1080
+  lines, so film looks keep detail and a fine grain (grain size stays in 480-line units). A line shifted less than 0.13 mirrors the edge
+  (no black border); only lines that lost their sync show the black between them. All noise comes from the timeline (Noise/s steps,
+  Seed): renders repeat exactly and 4K looks like the preview. Damage scales the keys in `DANOS`; Zap / Bursts (`_rafaga`, one per slot,
+  hashed) add snow, tears, roll and colour loss. `LOOKS` over `PATRON` with the `_CINTA` / `_CINE` / `_MONO` bases, loaded at the next cook
+  like Video Synth's. On-screen text (5x7 letters, `_F`) enters the signal before the noise, so it is worn like the rest. In GLSL
+  never write `step(0, d)*exp(-d/l)`: for d far below 0 it is 0 x inf = NaN (black lines); clamp d first.
 - **God Rays** (`top.rayos`, `tops/rayos.py`): screen-space volumetric light scattering. Bright pass at half res
   (Threshold/Softness; Colored Only weights by saturation so gray highlights don't cast rays), two radial passes
   towards Light Position (32 steps over Length with Decay, then 32 over Length/16 to fill the gaps, random start
