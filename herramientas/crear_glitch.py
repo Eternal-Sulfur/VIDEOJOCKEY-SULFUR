@@ -2,9 +2,8 @@
 
 Red (1920x1080): scene1 (GLSL: esferas que derivan; no necesita archivos) -> null1 -> out1 y moviefileout1 (3840x2160).
 El Master FX va después de null1 con glitch1 (Glitch).
-  keys1 (Keyboard In 'n') -> looks1 (Count) -> glitch1.look: la tecla N pasa al siguiente look
-  keys2 (Keyboard In 'g c') -> expresiones: G golpe a mano, C glitch constante mientras se mantiene
-  audio1 (Audio File In: pon tu canción y elige Pulse > When > On the kick)
+  keys1 (Keyboard In 'g') -> glitch1.hit: G golpe a mano. Look y Pulse quedan libres para elegirlos en la barra
+  audio1 (Audio File In: pon tu canción y elige Pulse > On the kick)
 
 Uso: python herramientas/crear_glitch.py [video] [salida.sulfur]     (con un video, el video reemplaza a scene1)
 """
@@ -17,17 +16,15 @@ import moderngl
 from sulfur.engine.core import Graph
 from sulfur.engine.gpu import GPU
 import sulfur.nodes  # noqa: F401
-from sulfur.nodes.fx.glitch import LOOKS
 from crear_blobs import ESCENA
 
 NOTA = """GLITCH (a Master FX on null1; click the canvas first)
 G    hold: a glitch right now
-C    hold: glitches without a break
-N    next look (11 mixes of the twelve kinds)
-When and how often: glitch1 > Pulse > When, Every, Length.
-To choose the look by hand, clear the expression of glitch1 > Look.
+Look     which glitch (19 of them, then 8 mixes)
+Pulse    when it comes: constant, per second, on the beat, on the kick, now and then, by hand
+Auto Looks changes the glitch by itself, every so many hits.
 Your video: wire a Movie File In to null1 instead of scene1.
-With music: put a song in audio1 and set When to On the kick."""
+With music: put a song in audio1 and set Pulse to On the kick."""
 
 
 def crear(gpu=None, video=None):
@@ -50,9 +47,7 @@ def crear(gpu=None, video=None):
     else:
         fuente = nodo("top.glsl", "scene1", -1, 0.9, codigo=ESCENA)
     nodo("val.audio_archivo", "audio1", -1, 3)
-    k1 = nodo("val.teclado", "keys1", -3.2, 0, teclas="n", modo="mantener")
-    nodo("val.contador", "looks1", -2.1, 0, [k1])
-    nodo("val.teclado", "keys2", -3.2, 1, teclas="g c", modo="mantener")
+    nodo("val.teclado", "keys1", -2.1, 0.9, teclas="g", modo="mantener")
     null1 = nodo("top.null", "null1", 0.3, 0.9, [fuente])
     nodo("top.salida", "out1", 1.5, 0.5, [null1])
     nodo("top.grabar", "moviefileout1", 1.5, 1.6, [null1], formato="h264", resolucion="personalizada",
@@ -60,9 +55,8 @@ def crear(gpu=None, video=None):
     g.fx_fuente = null1.id
     fx = g.add_fx("fx.glitch")
     fx.name = "glitch1"
-    ids = [k for k, _, _ in LOOKS]
-    fx.exprs.update(look=f"{ids!r}[int(op('looks1')[0]) % {len(ids)}]", hit="op('keys2')[0]",
-                    cuando="'constante' if op('keys2')[1] > 0.5 else 'azar'")
+    fx.vals["cuando"] = "beat"
+    fx.exprs["hit"] = "op('keys1')[0]"
     nodo("dat.texto", "controls", -2.1, 2).vals["texto"] = NOTA
     return g
 

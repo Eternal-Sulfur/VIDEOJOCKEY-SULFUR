@@ -1,6 +1,6 @@
-"""SULFUR - fx.glitch (Glitch): digital accidents that come in hits, and change.
+"""SULFUR - fx.glitch (Glitch): digital accidents, on a pulse.
 
-Two halves. The director (`_golpe`, `_elenco`, CPU) says when there is a hit, how strong it is and which kinds play; the
+Look picks the glitch. The director (`_golpe`, `_elenco`, CPU) says when there is a hit and how strong it is; the
 kinds (one shader each, chained) break the picture the way the real accident does, always with the video's own pixels:
   mosh      a codec that lost its key frame: block motion + residual, applied to the wrong picture
   codec     macroblocks: wrong place, intra prediction without data, DCT patterns, wrong chroma
@@ -144,8 +144,8 @@ void main(){ vec2 q = uVert == 1 ? vUV.ts : vUV.st, T = vec2(textureSize(sTD2DIn
 ESTIRA_SRC = G + """uniform int uVert; out vec4 fragColor;
 void main(){
  vec2 q = uVert == 1 ? vUV.ts : vUV.st, d = uVert == 1 ? D.yx : D; vec4 c = S(vUV.st); float linea = floor(q.y*d.y/1.5);
- for(int i = 0; i < 6; i++){ float f = float(i), s = floor(uS/(4.0 + 3.0*f)) + f*10.0; if(h(s, 1.0) > 0.35 + 0.65*uE) continue;
-   float al = mix(0.015, 0.20, pow(h(s, 2.0), 2.0))*max(uTam, 0.3), y0 = h(s, 3.0)*(1.0 - al), x0 = h(s, 4.0), L = mix(0.10, 0.75, h(s, 5.0))*(0.4 + 0.6*uE)*(h(s, 6.0) < 0.5 ? -1.0 : 1.0);
+ for(int i = 8; i >= 0; i--){ float f = float(i), s = floor(uS/(4.0 + 2.0*mod(f, 4.0))) + f*10.0; if(i > 2 && h(s, 1.0) > 0.25 + 0.6*uE) continue;
+   float al = min(mix(i < 3 ? 0.07 : 0.012, 0.24, pow(h(s, 2.0), 2.0))*max(uTam, 0.3), 0.9), y0 = h(s, 3.0)*(1.0 - al), x0 = h(s, 4.0), L = mix(0.10, 0.75, h(s, 5.0))*(0.4 + 0.6*uE)*(h(s, 6.0) < 0.5 ? -1.0 : 1.0);
    if(q.y < y0 || q.y > y0 + al) continue;
    if(uSig > 0.0 && h(s, 9.0) > sigue(uVert == 1 ? vec2(q.y, x0) : vec2(x0, q.y))) continue;
    float roto = h21(vec2(linea, s + uK)); x0 += 0.030*(roto - 0.5)*step(0.4, h(s, 7.0)); L *= 0.72 + 0.28*h21(vec2(floor(linea/3.0), s + uK + 1.0));       // every line starts and ends where it can
@@ -237,16 +237,16 @@ void main(){
  fragColor = vec4(c/w, A/11.0);
 }"""
 
-BITS_SRC = G + """out vec4 fragColor;
+BITS_SRC = G + """uniform int uModo; out vec4 fragColor;
 const int B[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
 void main(){
- vec2 uv = vUV.st, p = floor(uv*D); vec4 c = S(uv); float paso = floor(uS/4.0), L = mix(40.0, 230.0, h(paso, 1.0))*max(uTam, 0.3), modo = h(3.0, 2.0); vec2 z = floor(p/vec2(L*1.7, L));
+ vec2 uv = vUV.st, p = floor(uv*D); vec4 c = S(uv); float paso = floor(uS/4.0), L = mix(40.0, 230.0, h(paso, 1.0))*max(uTam, 0.3), modo = uModo == 0 ? h(3.0, 2.0) : float(uModo)*0.3 - 0.1; vec2 z = floor(p/vec2(L*1.7, L));
  float l = luma(c.rgb), corte = h(paso, 3.0) < 0.5 ? smoothstep(0.30, 0.55, l) : smoothstep(0.55, 0.25, l);                                              // follows the lights or the darks, so it draws the picture
  float q = 0.55*h21(z + vec2(uK, paso)) + 0.45*(1.0 - corte);
  if(q < uE*0.62*sigue(uv)){
    ivec2 x = ivec2(p/max(floor(2.0*uTam + 0.5), 1.0)); ivec3 v = ivec3(clamp(c.rgb, 0.0, 1.0)*255.0);
    if(modo < 0.42){ int k = (x.x ^ x.y), m = h(paso, 4.0) < 0.5 ? 0x70 : 0xE0; ivec3 r = ivec3((k*2) & m, (k*3) & m, (k*5) & m); if(uCol < 0.5) r = r.xxx; v = (v ^ r) & 255; }        // flipped by their own address
-   else if(modo < 0.72){ float d = (float(B[(x.x & 3) + 4*(x.y & 3)]) + 0.5)/16.0, n = floor(mix(1.0, 3.0, h(paso, 5.0)) + 0.5); vec3 r = clamp(c.rgb*1.15, 0.0, 1.0); if(uCol < 0.5) r = vec3(l);
+   else if(modo < 0.72){ float d = (float(B[(x.x & 3) + 4*(x.y & 3)]) + 0.5)/16.0, n = floor(mix(1.0, 2.0, h(paso, 5.0)) + 0.5); vec3 r = clamp(c.rgb*1.15, 0.0, 1.0); if(uCol < 0.5) r = vec3(l);
      v = ivec3(floor(r*n + d)/n*255.0); }                                                                                                              // hardly any bits left: ordered dither
    else { int n = h(paso, 6.0) < 0.6 ? 1 : 2; v = ivec3((v.r << n) & 255, (v.g << n) & 255, (v.b << n) & 255); if(uCol < 0.5) v = v.ggg; }                 // shifted: the lights fold over
    c.rgb = vec3(v)/255.0; }
@@ -282,26 +282,46 @@ def _solo(**k):
     return {**{c: 0.0 for c in TODAS}, **k}
 
 
-PATRON = dict(cantidad=0.7, tam=1.0, capas=2, paso=12.0, color=1.0, franja=0.5, grano=0.15, nega=0.0, donde="todo", sigue=0.8, **TODAS)
+PATRON = dict(cantidad=0.8, tam=1.0, capas=1, paso=12.0, color=1.0, franja=0.0, grano=0.0, nega=0.0, donde="todo", sigue=0.8,
+              dir="azar", mosh_m="azar", bits_m="azar", **_solo())
 LOOKS = [
-    ("todo", "Everything", {}),
-    ("sutil", "Subtle", dict(cantidad=0.32, capas=1, color=0.6, franja=0.35, grano=0.05, **_solo(corte=0.8, planos=0.7, tiempo=0.9, estira=0.6, codec=0.6))),
-    ("mosh", "Datamosh", dict(cantidad=0.95, capas=1, color=0.8, franja=0.0, grano=0.0, **_solo(mosh=1.0))),
-    ("derrite", "Pixel Melt", dict(cantidad=0.85, capas=2, paso=8.0, franja=0.2, grano=0.0, **_solo(orden=1.0, estira=0.8, mosh=0.8))),
-    ("archivo", "Broken File", dict(cantidad=0.8, capas=2, paso=10.0, color=1.2, franja=0.2, **_solo(jpeg=1.0, codec=1.0, memoria=0.6, mosh=0.7))),
-    ("cortes", "Clean Cuts", dict(cantidad=0.75, capas=2, color=0.0, franja=0.0, grano=0.0, **_solo(corte=1.0, tiempo=1.0, rastro=0.9, estira=0.9))),
-    ("tiempo", "Time Slip", dict(cantidad=0.9, capas=2, color=0.8, franja=0.2, grano=0.0, **_solo(tiempo=1.0, rastro=1.0, mosh=0.7))),
-    ("memoria", "Memory Dump", dict(cantidad=0.8, capas=2, paso=10.0, grano=0.2, **_solo(memoria=1.0, bits=1.0, cuadros=0.9, codec=0.6))),
-    ("movimiento", "On Movement", dict(cantidad=1.0, capas=2, donde="mov", sigue=1.0, grano=0.0, **_solo(orden=1.0, mosh=1.0, codec=1.0, cuadros=1.0, bits=0.7, memoria=0.6))),
-    ("duro", "Hard", dict(cantidad=1.0, capas=3, paso=18.0, color=1.2, franja=0.8, grano=0.3, nega=0.25, **_solo(corte=1.0, planos=1.0, codec=1.0, bits=0.5, jpeg=0.9, estira=1.0))),
-    ("colapso", "Collapse", dict(cantidad=1.25, capas=4, paso=15.0, color=1.3, franja=0.8, grano=0.3, nega=0.15)),
+    # one glitch each
+    ("corte", "Tear", _solo(corte=1.0)),
+    ("fino", "Hairline Tear", dict(cantidad=1.0, tam=0.3, paso=20.0, **_solo(corte=1.0))),
+    ("mosh", "Datamosh", dict(cantidad=1.0, mosh_m="arrastra", **_solo(mosh=1.0))),
+    ("florece", "Datamosh Bloom", dict(cantidad=1.1, mosh_m="florece", **_solo(mosh=1.0))),
+    ("orden", "Pixel Sort", dict(paso=8.0, dir="h", **_solo(orden=1.0))),
+    ("lluvia", "Pixel Rain", dict(paso=8.0, dir="v", **_solo(orden=1.0))),
+    ("estira", "Stretch", dict(dir="h", **_solo(estira=1.0))),
+    ("gotea", "Drip", dict(dir="v", **_solo(estira=1.0))),
+    ("codec", "Broken Blocks", _solo(codec=1.0)),
+    ("gordos", "Big Blocks", dict(tam=3.0, paso=9.0, **_solo(codec=1.0))),
+    ("jpeg", "Bad File", dict(paso=10.0, **_solo(jpeg=1.0))),
+    ("planos", "Prism", dict(cantidad=1.25, **_solo(planos=1.0))),
+    ("tiempo", "Time Slices", dict(cantidad=0.95, **_solo(tiempo=1.0))),
+    ("rastro", "Window Trail", dict(cantidad=0.9, **_solo(rastro=1.0))),
+    ("cuadros", "Quadtree", _solo(cuadros=1.0)),
+    ("memoria", "Memory Dump", dict(paso=10.0, **_solo(memoria=1.0))),
+    ("bits", "Bit Flip", dict(bits_m="xor", **_solo(bits=1.0))),
+    ("trama", "Dither", dict(cantidad=1.5, tam=1.6, bits_m="trama", **_solo(bits=1.0))),
+    ("desborda", "Overflow", dict(cantidad=1.2, bits_m="corre", **_solo(bits=1.0))),
+    # mixes: another kind on every hit
+    ("sutil", "Mix: Subtle", dict(cantidad=0.32, color=0.6, franja=0.35, **_solo(corte=0.8, planos=0.7, tiempo=0.9, estira=0.6, codec=0.6))),
+    ("cortes", "Mix: Clean Cuts", dict(cantidad=0.75, capas=2, color=0.0, **_solo(corte=1.0, tiempo=1.0, rastro=0.9, estira=0.9))),
+    ("derrite", "Mix: Melt", dict(cantidad=0.85, capas=2, paso=8.0, **_solo(orden=1.0, estira=0.8, mosh=0.8))),
+    ("archivo", "Mix: Broken File", dict(capas=2, paso=10.0, color=1.2, franja=0.2, grano=0.15, **_solo(jpeg=1.0, codec=1.0, memoria=0.6, mosh=0.7))),
+    ("movimiento", "Mix: On Movement", dict(cantidad=1.0, capas=2, donde="mov", sigue=1.0, **_solo(orden=1.0, mosh=1.0, codec=1.0, cuadros=1.0, bits=0.7, memoria=0.6))),
+    ("duro", "Mix: Hard", dict(cantidad=1.0, capas=3, paso=18.0, color=1.2, franja=0.8, grano=0.3, nega=0.25, **_solo(corte=1.0, planos=1.0, codec=1.0, bits=0.5, jpeg=0.9, estira=1.0))),
+    ("todo", "Mix: Everything", dict(cantidad=0.75, capas=2, franja=0.4, grano=0.1, **TODAS)),
+    ("colapso", "Mix: Collapse", dict(cantidad=1.25, capas=4, paso=15.0, color=1.3, franja=0.8, grano=0.3, nega=0.15, **TODAS)),
 ]
+SOLOS = [k for k, n, _ in LOOKS if not n.startswith("Mix")]
 VALORES_LOOK = {k: dict(PATRON, **v) for k, _, v in LOOKS}
-FORMAS = ["mezcla", "corte", "golpe", "ola", "tartamudo"]
+_DEF = VALORES_LOOK["corte"]
 
 
 def _f(k, label, lo, hi, page, help=""):
-    return P(k, "float", PATRON[k], label, lo, hi, page=page, help=help)
+    return P(k, "float", _DEF[k], label, lo, hi, page=page, help=help)
 
 
 @register
@@ -310,37 +330,44 @@ class Glitch(FXBase):
     BASE = "glitch"
     ORDER = 605
     PAGINAS_RACK = True
-    HELP = ("Digital glitches in hits. Pulse says when: all the time, now and then, on the beat, on the kick or only by hand; "
-            "every hit brings another kind. Kinds mixes the twelve of them (0 = never). Hit fires one live: map it to a key, key('g').")
+    HELP = ("Digital glitches, made of the video's own pixels. Look picks the glitch (19 of them, then 8 mixes). Pulse says when it comes: "
+            "all the time, so many times a second, on the beat, on the kick, now and then or only by hand. Hit fires it live: key('g').")
     PARAMS = [
-        # Pulse
-        P("cuando", "menu", "azar", "When", page="Pulse", options=["azar", "constante", "beat", "kick", "mano"],
-          option_labels=["Now and then", "Constant", "On the beat", "On the kick", "By hand"],
-          help="Now and then: hits at random moments, about one every Every seconds. Constant: it never stops, and changes every Every seconds. "
-               "On the beat: the project's BPM. On the kick: an Audio File In. By hand: only the Hit knob."),
-        P("hit", "float", 0.0, "Hit", 0, 1, page="Pulse", help="Hold it up for a glitch now, in any mode. As an expression: key('g')"),
-        P("cada", "float", 2.0, "Every", 0.1, 20, page="Pulse", help="Seconds between hits (Now and then), or between changes (Constant)."),
-        P("largo", "float", 0.5, "Length", 0.05, 5, page="Pulse", help="Seconds a hit lasts, more or less."),
-        P("azar", "float", 0.8, "Chance", 0, 1, page="Pulse", help="How often a hit really happens. 1 = never misses."),
-        P("base", "float", 0.0, "Between", 0, 1, page="Pulse", help="What is left between hits. 0 = the clean video."),
-        P("compas", "menu", "1", "Beats", page="Pulse", options=["0.5", "1", "2", "4", "8", "16"], option_labels=["Half a beat", "Every beat", "Every 2", "Every 4", "Every 8", "Every 16"]),
-        P("forma", "menu", "mezcla", "Shape", page="Pulse", options=FORMAS, option_labels=["Mixed", "Cut", "Punch", "Swell", "Stutter"],
-          help="How a hit comes and goes. Cut: on and off. Punch: strong at once, then it dies. Swell: grows and falls. Stutter: it flickers."),
-        P("cambia", "menu", "1", "Change Kind", page="Pulse", options=["1", "2", "4", "8", "16"], option_labels=["Every hit", "Every 2 hits", "Every 4 hits", "Every 8 hits", "Every 16 hits"]),
-        P("orden_c", "menu", "azar", "Order", page="Pulse", options=["azar", "fila"], option_labels=["Shuffled", "In a row"], help="Shuffled: all of them play before one comes back."),
-        P("semilla", "int", 1, "Seed", 1, 99, page="Pulse", help="Another draw: other moments, other kinds, other shapes."),
-        # Look
-        P("look", "menu", "todo", "Look", page="Look", options=[k for k, _, _ in LOOKS], option_labels=[n for _, n, _ in LOOKS],
-          help="A ready mix of kinds and character. It never touches the Pulse page."),
+        # Look: everything you need to play it
+        P("look", "menu", "corte", "Look", page="Look", options=[k for k, _, _ in LOOKS], option_labels=[n for _, n, _ in LOOKS],
+          help="Which glitch. Choosing one sets the knobs of Shape, Mix and Colour; it never touches the pulse. The Mix ones bring another kind on every hit."),
+        P("cuando", "menu", "segundo", "Pulse", page="Look", options=["constante", "segundo", "beat", "kick", "azar", "mano"],
+          option_labels=["Constant", "Per second", "On the beat", "On the kick", "Now and then", "By hand"],
+          help="Constant: it never stops. Per second: Rate hits every second. On the beat: the project's BPM. On the kick: the song in an Audio File In. "
+               "Now and then: at random moments, about one every Every seconds. By hand: only the Hit knob."),
+        P("compas", "menu", "1", "Beats", page="Look", options=["0.25", "0.5", "1", "2", "4", "8", "16"],
+          option_labels=["4 per beat", "2 per beat", "Every beat", "Every 2", "Every 4", "Every 8", "Every 16"]),
+        P("auto", "menu", "no", "Auto Looks", page="Look", options=["no", "1", "2", "4", "8", "16"],
+          option_labels=["Off", "Every hit", "Every 2 hits", "Every 4 hits", "Every 8 hits", "Every 16 hits"],
+          help="Changes the glitch by itself: all of them play, shuffled, before one comes back. Off = always the one in Look."),
+        P("hit", "float", 0.0, "Hit", 0, 1, page="Look", help="Hold it up for a glitch now, whatever the pulse. As an expression: key('g')"),
         _f("cantidad", "Amount", 0, 2, "Look", "How much of the picture breaks, and how far."),
         _f("tam", "Size", 0.25, 4, "Look", "Size of blocks, bands and cells."),
-        P("capas", "int", PATRON["capas"], "Layers", 1, 5, page="Look", help="How many kinds play in the same hit."),
+        P("vel", "float", 1.0, "Rate", 0.1, 15, page="Look", help="Per second: how many hits every second."),
+        P("cada", "float", 2.0, "Every", 0.1, 20, page="Look", help="Now and then: seconds between hits, more or less. Constant: seconds before it takes another shape."),
+        P("largo", "float", 0.4, "Length", 0.03, 5, page="Look", help="Seconds a hit lasts."),
         _f("paso", "Speed", 1, 60, "Look", "How many times a second the pieces jump during a hit."),
-        P("donde", "menu", PATRON["donde"], "Where", page="Look", options=["todo", "mov", "luz", "sombra", "borde"],
+        # Shape
+        P("forma", "menu", "corte", "Envelope", page="Shape", options=["corte", "golpe", "ola", "tartamudo", "mezcla"], option_labels=["Cut", "Punch", "Swell", "Stutter", "Mixed"],
+          help="How a hit comes and goes. Cut: on and off. Punch: strong at once, then it dies. Swell: grows and falls. Stutter: it flickers."),
+        P("azar", "float", 1.0, "Chance", 0, 1, page="Shape", help="How often a hit really happens. 1 = never misses."),
+        P("base", "float", 0.0, "Between", 0, 1, page="Shape", help="What is left between hits. 0 = the clean video."),
+        P("donde", "menu", _DEF["donde"], "Where", page="Shape", options=["todo", "mov", "luz", "sombra", "borde"],
           option_labels=["Anywhere", "What moves", "The lights", "The darks", "The detail"], help="Where the glitch bites, so it belongs to the picture."),
-        _f("sigue", "Focus", 0, 1, "Look", "How strictly it stays there."),
-        # Kinds
-        *[_f(k, n, 0, 1.5, "Kinds", t + " 0 = never.") for k, n, t in CLASES],
+        _f("sigue", "Focus", 0, 1, "Shape", "How strictly it stays there."),
+        P("dir", "menu", _DEF["dir"], "Direction", page="Shape", options=["azar", "h", "v"], option_labels=["Any", "Sideways", "Up and down"], help="For the pixel sort and the stretch."),
+        P("mosh_m", "menu", _DEF["mosh_m"], "Datamosh", page="Shape", options=["azar", "arrastra", "florece"], option_labels=["Any", "Drag", "Bloom"],
+          help="Drag: the video's movement pulls an older picture. Bloom: one movement, repeated until it flowers."),
+        P("bits_m", "menu", _DEF["bits_m"], "Bits", page="Shape", options=["azar", "xor", "trama", "corre"], option_labels=["Any", "Flip", "Dither", "Overflow"]),
+        P("semilla", "int", 1, "Seed", 1, 99, page="Shape", help="Another draw: other shapes, other places."),
+        # Mix
+        P("capas", "int", _DEF["capas"], "Layers", 1, 5, page="Mix", help="How many kinds play in the same hit, among those over 0."),
+        *[_f(k, n, 0, 1.5, "Mix", t + " 0 = never.") for k, n, t in CLASES],
         # Colour
         _f("color", "Colour", 0, 2, "Colour", "Colour errors. 0 = only the shapes break."),
         _f("franja", "Fringe", 0, 3, "Colour", "Red and blue edges during a hit."),
@@ -355,8 +382,9 @@ class Glitch(FXBase):
 
     def __init__(self, *a):
         super().__init__(*a)
-        self.vals["look_puesto"] = "todo"
+        self.vals["look_puesto"] = "corte"
         self._gl_t = None
+        self._gl_auto = None                 # the look dealt by Auto Looks
         self._gl_cero()
 
     def _gl_cero(self):
@@ -377,11 +405,13 @@ class Glitch(FXBase):
 
     def perillas(self):
         m, fuera = self.p("cuando"), set()
+        if m != "segundo":
+            fuera.add("vel")
         if m not in ("azar", "constante"):
             fuera.add("cada")
         if m in ("constante", "mano"):
             fuera |= {"largo", "azar", "base"}
-        if self.p("donde") == "todo":
+        if self.q("donde") == "todo":
             fuera.add("sigue")
         return [p for p in super().perillas() if p.name not in fuera]
 
@@ -390,16 +420,36 @@ class Glitch(FXBase):
         if m != "beat":
             fuera.add("compas")
         if m in ("constante", "mano"):
-            fuera |= {"forma"}
-        if m == "constante":
-            fuera.add("cambia")
+            fuera.add("forma")
+        if self.p("auto") == "no":                             # only what the glitch in use understands
+            usa = {k for k, _, _ in CLASES if float(self.p(k)) > 0.001}
+            fuera |= {c for c, ks in (("dir", {"orden", "estira"}), ("mosh_m", {"mosh"}), ("bits_m", {"bits"})) if not usa & ks}
         return [p for p in super().controles() if p.name not in fuera]
+
+    def q(self, k):
+        """A parameter, or what the look dealt by Auto Looks says (a knob with an expression or an animation keeps its own)."""
+        a = self._gl_auto
+        return VALORES_LOOK[a][k] if a and k in PATRON and not self.exprs.get(k) and k not in self.anims else self.p(k)
+
+    def _reparte(self, i):
+        """The look that Auto Looks plays in hit i (None = the chosen one)."""
+        if self.p("auto") == "no":
+            return None
+        c, n = math.floor(i / int(self.p("auto"))), len(SOLOS)
+
+        def bolsa(b):
+            return sorted(range(n), key=lambda k: self._r(b * 13 + 7, 20 + k))
+        fila = bolsa(c // n)
+        if fila[0] == bolsa(c // n - 1)[-1]:                   # never the same one twice in a row
+            fila = fila[1:] + fila[:1]
+        return SOLOS[fila[c % n]]
 
     def _audio(self):
         g = self.graph
         nombre = str(self.p("audio_op") or "").strip()
         n = g.find(nombre) if nombre else next((x for x in g.nodes.values() if x.TYPE == "val.audio_archivo"), None)
         if n is None or n.OUT != VAL:
+            self.error = "The kick needs a song: add an Audio File In node"
             return 0.0, 0.0, 1.0
         g.cook(n)
         d = dict(zip(n.channel_names(), n.channels()))
@@ -437,19 +487,20 @@ class Glitch(FXBase):
         if modo == "constante":
             i = math.floor(t / cada)
             e, edad = 1.0, t - i * cada
-        elif modo in ("azar", "beat"):
+        elif modo in ("azar", "beat", "segundo"):
             if modo == "beat":
                 div = float(self.p("compas"))
                 ahora, seg = g.beat / div, div * 60.0 / max(g.bpm, 1.0)
             else:
-                ahora, seg = t / cada, cada
+                seg = cada if modo == "azar" else 1.0 / max(float(self.p("vel")), 0.05)
+                ahora = t / seg
             n = math.floor(ahora)
             i, edad = n, (ahora - n) * seg
             for j in range(n, n - 4, -1):                    # the last one that began and is still alive
                 if self._r(j, 1) > azar:
                     continue
                 ini = 0.75 * self._r(j, 2) if modo == "azar" else 0.0
-                dur = largo * (0.5 + self._r(j, 3)) if modo == "azar" else min(largo, seg * 0.98)
+                dur = largo * (0.5 + self._r(j, 3)) if modo == "azar" else min(largo, seg * 0.8)      # regular hits always leave a breath
                 x = (ahora - j - ini) * seg
                 if 0.0 <= x < dur:
                     i, edad = j, x
@@ -477,21 +528,18 @@ class Glitch(FXBase):
 
     def _elenco(self, i):
         """[(kind, strength)] of hit i, in the order they are chained."""
-        vivas = [(k, float(self.p(k))) for k, _, _ in CLASES if float(self.p(k)) > 0.001]
+        vivas = [(k, float(self.q(k))) for k, _, _ in CLASES if float(self.q(k)) > 0.001]
         if not vivas:
             return []
-        c = i if self.p("cuando") == "constante" else math.floor(i / int(self.p("cambia")))
-        n = len(vivas)
-        if self.p("orden_c") == "fila":
-            fila = list(range(n))
-        else:
-            def bolsa(b):
-                return sorted(range(n), key=lambda k: self._r(b * 13 + 7, 20 + k))
-            fila = bolsa(c // n)
-            if n > 1 and fila[0] == bolsa(c // n - 1)[-1]:       # never the same one twice in a row
-                fila = fila[1:] + fila[:1]
+        c, n = i, len(vivas)
+
+        def bolsa(b):
+            return sorted(range(n), key=lambda k: self._r(b * 13 + 7, 20 + k))
+        fila = bolsa(c // n)
+        if n > 1 and fila[0] == bolsa(c // n - 1)[-1]:           # never the same one twice in a row
+            fila = fila[1:] + fila[:1]
         primera = fila[c % n]
-        otras = sorted((k for k in range(n) if k != primera), key=lambda k: self._r(c * 17 + 3, 40 + k))[:max(int(self.p("capas")), 1) - 1]
+        otras = sorted((k for k in range(n) if k != primera), key=lambda k: self._r(c * 17 + 3, 40 + k))[:max(int(self.q("capas")), 1) - 1]
         fuerza = {primera: 1.0, **{k: 0.45 + 0.35 * self._r(c, 60 + k) for k in otras}}
         return [(vivas[k][0], vivas[k][1] * fuerza[k]) for k in sorted(fuerza)]
 
@@ -511,10 +559,14 @@ class Glitch(FXBase):
             u[nombre] = 5 + j
         self.gpu.run(prog, fbo, ins, u)
 
+    def _vertical(self, clave, p):
+        d = self.q("dir")
+        return int(h01(clave, 1) < p) if d == "azar" else int(d == "v")
+
     def _ordena(self, src, fbo, k, off):
         """Pixel sort of src into fbo: marks each line's stretches, numbers them (running sum) and sorts the line."""
         r = self._gl_u["uK"]
-        vert = int(h01(r, 1) < 0.5)
+        vert = self._vertical(r, 0.5)
         n, filas = 1024, 1080 if off else 720
         cerca = (moderngl.NEAREST, moderngl.NEAREST)
         ta, fa = self._buf("oa", (n, filas), "f4", cerca)
@@ -572,20 +624,21 @@ class Glitch(FXBase):
         # --- when and what
         usa = self.p("cuando") == "kick" or float(self.p("nivel")) > 0 or float(self.p("hat_vel")) > 0
         kick, hat, nivel = self._audio() if usa else (0.0, 0.0, 1.0)
-        reloj = max(float(self.p("paso")), 0.1)
-        i, e, edad = self._golpe(t, kick, reloj)
+        i, e, edad = self._golpe(t, kick, max(float(self.p("paso")), 0.1))
+        self._gl_auto = self._reparte(i)
+        reloj = max(float(self.q("paso")), 0.1)
         hn, arriba = self._gl_hat
         self._gl_hat = (hn + (1 if hat > 0.5 and not arriba else 0), hat > 0.5 if hat > 0.5 or hat < 0.25 else arriba)
         e *= 1.0 + float(self.p("nivel")) * (min(nivel, 1.0) * 1.2 - 1.0)
-        fuerza = e * max(float(self.p("cantidad")), 0.0)
+        fuerza = e * max(float(self.q("cantidad")), 0.0)
         elenco = self._elenco(i) if fuerza > 0.004 else []
         sem = float(self.p("semilla"))
         paso = math.floor(t * reloj + 1e-4) + (17 * self._gl_hat[0] if float(self.p("hat_vel")) > 0 else 0)
 
         # --- block movement (datamosh needs it, and so does Where)
-        donde = ["todo", "mov", "luz", "sombra", "borde"].index(self.p("donde"))
+        donde = ["todo", "mov", "luz", "sombra", "borde"].index(self.q("donde"))
         gs = (max(int(round(W / corto * 67.5)), 2), max(int(round(H / corto * 67.5)), 2))
-        mosh = float(self.p("mosh")) > 0
+        mosh = float(self.q("mosh")) > 0 or self.p("auto") != "no"
         if mosh or donde:
             ls = (gs[0] * 4, gs[1] * 4)
             la, lb = self._buf(f"luz{self._gl_i}", ls), self._buf(f"luz{self._gl_i ^ 1}", ls)
@@ -599,8 +652,8 @@ class Glitch(FXBase):
         else:
             self._gl_map = gpu.black
 
-        self._gl_u = {"uE": fuerza, "uK": 0.0, "uS": float(paso % 65536), "uU": corto / 1080.0, "uTam": float(self.p("tam")), "uCol": max(float(self.p("color")), 0.0),
-                      "uSig": float(self.p("sigue")) if donde else 0.0, "uX": 0.0}
+        self._gl_u = {"uE": fuerza, "uK": 0.0, "uS": float(paso % 65536), "uU": corto / 1080.0, "uTam": float(self.q("tam")), "uCol": max(float(self.q("color")), 0.0),
+                      "uSig": float(self.q("sigue")) if donde else 0.0, "uX": 0.0}
         if not elenco:
             self._gl_mosh = None
             self._pasa(COPIA_SRC, self.target(), [ti])
@@ -631,9 +684,9 @@ class Glitch(FXBase):
                 self._pasa(TIEMPO_SRC if clase == "tiempo" else RASTRO_SRC, fbo, [img], {"uX": 1.0 if edad > 1.0 else edad / 0.35}, dict(mapa, **ant))
             else:
                 self._pasa({"jpeg": JPEG_SRC, "estira": ESTIRA_SRC, "corte": CORTE_SRC, "memoria": MEMORIA_SRC, "planos": PLANOS_SRC, "bits": BITS_SRC}[clase],
-                           fbo, [img], {"uVert": int(h01(clave, 1) < 0.35)}, mapa)
+                           fbo, [img], {"uVert": self._vertical(clave, 0.35), "uModo": ["azar", "xor", "trama", "corre"].index(self.q("bits_m"))}, mapa)
             img, lado = tex, 1 - lado
-        self._pasa(FIN_SRC, self.target(), [img], {"uFranja": float(self.p("franja")), "uGrano": float(self.p("grano")), "uNega": float(self.p("nega")),
+        self._pasa(FIN_SRC, self.target(), [img], {"uFranja": float(self.q("franja")), "uGrano": float(self.q("grano")), "uNega": float(self.q("nega")),
                                                    "uMezE": min(e, 1.0), "uK": float(i % 9973) + sem}, {"uMapa": self._gl_map})
 
     def _mosh(self, img, fbo, ahora, antes, ant, i, clave, quieto, size):
@@ -647,7 +700,8 @@ class Glitch(FXBase):
             self._gl_mosh = [i, 0]
         elif not quieto:
             l = self._gl_mosh[1]
-            florece = r[2] < 0.35                                  # bloom: the same movement, over and over
+            m = self.q("mosh_m")
+            florece = r[2] < 0.35 if m == "azar" else m == "florece"      # bloom: the same movement, over and over
             sa, (sb, fb) = self._buf(f"mo{l}", size)[0], self._buf(f"mo{1 - l}", size)
             mov = self._buf("mvq", self._gl_map.size, "f4")[0] if florece else self._gl_map
             self._pasa(MOSH_SRC, fb, [sa, ahora, antes], {"uGana": 1.0 if florece else 1.0 + 1.3 * r[3], "uResto": 0.10 + 0.40 * r[4] * (0.3 if florece else 1.0),
