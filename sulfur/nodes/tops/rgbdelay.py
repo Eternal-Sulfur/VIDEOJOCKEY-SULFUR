@@ -1,6 +1,6 @@
 """SULFUR - top.rgbdelay node."""
 from ...engine.core import P, TOP, register
-from ._base import TOPBase, copiar
+from ._base import COPY_SRC, TOPBase, copiar
 
 
 RGBD_SRC = """uniform vec2 uOR, uOB; uniform float uMezcla; out vec4 fragColor;
@@ -32,7 +32,7 @@ class RGBRetraso(TOPBase):
         src = self.input_tex(0) or self.gpu.black
         d = int(self.p("retraso"))
         k = 2 * d + 1
-        res = tuple(self.graph.res)
+        res = tuple(self.out_size())
         if len(self.ring) != k or (self.ring and self.ring[0][0].size != res):
             self.gpu.idle()
             for t, f in self.ring:
@@ -45,11 +45,12 @@ class RGBRetraso(TOPBase):
                 self.ring.append((t, f))
             self.head = 0
         self.head = (self.head + 1) % k
-        copiar(self.gpu, src, self.ring[self.head][1])
+        self.gpu.run(self.gpu.program(COPY_SRC), self.ring[self.head][1], [src], {"uFlip": (0.0, 0.0)},
+                     sampler=self.sampler())
         r = self.ring[self.head][0]
         g = self.ring[(self.head - d) % k][0]
         b = self.ring[(self.head - 2 * d) % k][0]
-        s = self.graph.res[1] / 1080
+        s = res[1] / 1080
         self.gpu.run(self.gpu.program(RGBD_SRC), self.target(), [r, g, b],
                      {"uOR": tuple(v * s for v in self.p("desp_rojo")), "uOB": tuple(v * s for v in self.p("desp_azul")),
                       "uMezcla": self.p("mezcla")})

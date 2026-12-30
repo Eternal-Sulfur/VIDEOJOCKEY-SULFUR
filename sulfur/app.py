@@ -20,13 +20,17 @@ from .ui.caja_nodos import CajaNodosMixin
 from .ui.editor import EditorMixin
 from .ui.parametros import ParametrosMixin
 from .ui.exportar import ExportarMixin
+from .ui.rack import RackMixin
+from .ui.toma import TomaMixin
 
 
 class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMixin, EditorMixin,
-          ParametrosMixin, ExportarMixin):
+          ParametrosMixin, ExportarMixin, RackMixin, TomaMixin):
     """Main window. Methods are spread over the mixins in sulfur/ui/; all state lives here."""
 
-    def __init__(self, archivo=None):
+    def __init__(self, archivo=None, visible=True):
+        """visible=False: the window is created hidden (it loads behind the loading screen) and
+        mostrar() shows it once the loading screen has finished."""
         if not glfw.init():
             raise RuntimeError("could not start GLFW")
         glfw.window_hint(glfw.CONTEXT_VERSION_MAJOR, 3)
@@ -34,11 +38,27 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
         glfw.window_hint(glfw.OPENGL_PROFILE, glfw.OPENGL_CORE_PROFILE)
         glfw.window_hint(glfw.OPENGL_FORWARD_COMPAT, True)
         glfw.window_hint(glfw.MAXIMIZED, True)
+        glfw.window_hint(glfw.VISIBLE, bool(visible))
         self.win = glfw.create_window(1600, 950, "SULFUR", None, None)
         if not self.win:
             raise RuntimeError("could not create an OpenGL 3.3 window")
+        try:                            # ícono de la ventana y de la barra de tareas
+            from PIL import Image
+            ico = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "icono.png")
+            base = Image.open(ico).convert("RGBA")
+            imgs = [base.resize((t, t), Image.LANCZOS) for t in (256, 48, 32, 16)]
+            glfw.set_window_icon(self.win, len(imgs), imgs)
+        except Exception:
+            pass
         glfw.make_context_current(self.win)
         glfw.swap_interval(1)
+        # arrastrar archivos a la ventana (.sulfur = red de nodos; video/imagen = Movie File In)
+        self._soltados = []             # [(ruta, x, y)] pendientes; los procesa editor.soltar_archivos
+        def _al_soltar(win, rutas):
+            x, y = glfw.get_cursor_pos(win)
+            self._soltados.extend((r, x, y) for r in rutas)
+        self._cb_soltar = _al_soltar    # glfw necesita que la función siga viva
+        glfw.set_drop_callback(self.win, self._cb_soltar)
         self.ctx = moderngl.create_context()
         log.info("GPU: %s | OpenGL %s", self.ctx.info.get("GL_RENDERER"), self.ctx.version_code)
 
@@ -61,8 +81,9 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
         self.graph = Graph(self.gpu)
         cfg = ed.Config()
         cfg.settings_file = ""
-        # como en TouchDesigner: clic izquierdo mueve nodos y desplaza la vista,
-        # clic derecho arrastrando selecciona, clic derecho en un conector tira un cable
+        # como en TouchDesigner: clic izquierdo arrastra nodos, saca cables de los conectores
+        # y, sobre el fondo, desplaza la vista; clic derecho arrastrando selecciona.
+        # navigate_button_index se cambia en cada cuadro (ver editor.boton_navegar).
         cfg.drag_button_index = 0
         cfg.navigate_button_index = 0
         cfg.select_button_index = 1
@@ -71,6 +92,14 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
         self.crt = True
         self._estilo_editor()
         self.wire = None
+        self._sobre_objeto = False      # el ratón estaba sobre un nodo/conector (decide qué hace el clic izquierdo)
+        self._pin_apretado = None       # conector donde empezó el clic izquierdo (clic-clic para cables)
+        self._tragar_der = False
+        self._taps = []                 # momentos de los toques en TAP (BPM)
+        self._rampa_sel = {}            # editor de rampas: clave seleccionada por nodo
+        self._rampa_arrastre = None     # (id del nodo, clave que se arrastra)
+        self._clic_valor = None         # deslizador apretado: {"clave", "movido"} (clic sin arrastrar = escribir)
+        self._escribir_valor = None     # deslizador que pasa a modo texto en el próximo cuadro        # el clic derecho canceló un cable: no abrir menús al soltarlo
         self.pin_pos = {}
         self._borrar_pend = []
         self.tab_fam = "TOP"
@@ -90,12 +119,24 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
         self.export = None
         self.exp_cfg = dict(dur=10.0, fps_i=3, res_i=0, fmt_i=0, ruta=os.path.join(os.path.expanduser("~"), "Desktop", "sulfur_export.mp4"), reiniciar=True)
         self.export_msg = None
+        self.grab = None                # take being recorded (engine/toma.Grabadora)
+        self.toma = None                # the last take recorded or opened
+        self.toma_cfg = dict(dur=20.0, pre=3.0, desde=0, vivo_i=0, res_i=0, fps_i=2, fmt_i=0, ruta="", suave=0.1,
+                             auto=True, fuente=None, audio=True)
+        self._toma_modo = "grabar"      # what the take window does: "grabar" (record) or "exportar" (render the last one)
+        self._abrir_toma = False
+        self._toma_pend = None          # settings of a take about to start (a "Preparing" frame is shown first)
         self.out_win = None
         self.out_estirar = False
         self.right_w = 430 * self.scale
         self.left_w = 175 * self.scale
         self.copiado = None
         self.panel_izq = False
+        self.rack_visible = True        # Master FX bar at the bottom (sulfur/ui/rack.py)
+        self.rack_h = 226 * self.scale
+        self._perilla_texto = None      # knob being typed into (clave "id:param")
+        self._perilla_pend = None       # (clave, time): a knob click waiting to see if a 2nd click comes
+        self._pagina_fx = {}            # fx id -> page shown in its rack device (effects with PAGINAS_RACK)
 
         if archivo and os.path.exists(archivo):
             self.abrir(archivo)
@@ -103,6 +144,8 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
             demo = os.path.join(DEMOS, "start.sulfur")
             if os.path.exists(demo):
                 self.abrir(demo, como_demo=True)
+        if nodes.FALLOS:
+            self.aviso(f"{len(nodes.FALLOS)} node file(s) could not be loaded: {', '.join(list(nodes.FALLOS)[:3])} (see sulfur.log)")
 
     # ------------------------------------------------------------- estilo
     def _estilo(self):
@@ -154,9 +197,11 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
         es = ed.get_style()
         V = lambda r, g, b, a=1.0: ImVec4(r, g, b, a)
         for nombre, col in {
-            "bg": V(0.0, 0.018, 0.006), "grid": V(0.10, 0.50, 0.20, 0.16), "node_bg": V(0.0, 0.045, 0.016, 0.94),
-            "node_border": V(0.12, 0.55, 0.22, 0.75), "hov_node_border": V(0.45, 1.0, 0.55),
-            "sel_node_border": V(0.75, 1.0, 0.75), "node_sel_rect": V(0.2, 0.9, 0.35, 0.10),
+            # the node plate, edges and tabs are drawn by editor.dibujar_nodo (TD tile, cyber finish); the editor
+            # itself only draws the hover/selection frame (white-hot, so it reads over every family color)
+            "bg": V(0.012, 0.016, 0.020), "grid": V(0.25, 0.55, 0.40, 0.10), "node_bg": V(0.0, 0.0, 0.0, 0.0),
+            "node_border": V(0.0, 0.0, 0.0, 0.0), "hov_node_border": V(0.85, 1.0, 0.88, 0.45),
+            "sel_node_border": V(0.93, 1.0, 0.95), "node_sel_rect": V(0.2, 0.9, 0.35, 0.10),
             "node_sel_rect_border": V(0.4, 1.0, 0.5, 0.6), "hov_link_border": V(0.6, 1.0, 0.65),
             "sel_link_border": V(0.85, 1.0, 0.85), "highlight_link_border": V(0.6, 1.0, 0.65),
             "link_sel_rect": V(0.2, 0.9, 0.35, 0.1), "link_sel_rect_border": V(0.4, 1.0, 0.5, 0.6),
@@ -166,10 +211,13 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
             idx = getattr(ed.StyleColor, nombre, None)
             if idx is not None:
                 es.set_color_(idx, col)
-        es.node_rounding = 2.0
-        es.node_border_width = 1.2
-        es.hovered_node_border_width = 2.0
+        es.node_rounding = 0.0
+        es.node_border_width = 0.0
+        es.hovered_node_border_width = 1.5
         es.selected_node_border_width = 2.5
+        es.node_padding = ImVec4(0, 0, 0, 0)
+        es.selected_node_border_offset = 3.0
+        es.hover_node_border_offset = 3.0
         ed.set_current_editor(None)
 
     def lineas_crt(self, x0, y0, x1, y1, alfa=0.07, paso=3):
@@ -185,6 +233,13 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
             y += p
 
     # ------------------------------------------------------------- bucle
+    def mostrar(self):
+        """Shows the window created hidden (see __init__), maximized and in front."""
+        if not glfw.get_window_attrib(self.win, glfw.VISIBLE):
+            glfw.show_window(self.win)
+            glfw.maximize_window(self.win)
+            glfw.focus_window(self.win)
+
     def run(self):
         while not glfw.window_should_close(self.win):
             self.frame()
@@ -214,14 +269,16 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
                         g.keys.add(name)
         g.keys_pressed |= (g.keys - prev)
 
+        self.revisar_pedidos()
         if self.export:
-            done = self.export.paso()
+            done = self.export.paso(0.05 if self.export.rep is None else 0.2)
             if done:
                 e = self.export
                 self.export = None
                 self.export_msg = (f"Export failed:\n{e.error}" if e.error else
-                                   f"Done: {e.i} frames in {time.time() - e.t0:.1f} s\n{e.salida}")
-        else:
+                                   f"Done: {e.i} frames in {time.time() - e.t0:.1f} s"
+                                   f"{', ' + e.audio_aviso if getattr(e, 'audio_aviso', '') else ''}\n{e.salida}")
+        elif not self.cuadro_toma():       # recording a take: it watches the project just before it cooks
             g.advance()
             g.cook_all()
         gl.glFlush()
@@ -254,7 +311,8 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
                 glfw.set_window_should_close(self.win, True)
         glfw.swap_buffers(self.win)
         self.dibujar_salida()
-        self.autosave()
+        if self.grab is None:
+            self.autosave()
         self.registrar_historial()
         dt = g.dt if g.dt > 0 else 1 / 60
         self.fps_hist = (self.fps_hist + [time.perf_counter()])[-60:]
@@ -287,6 +345,8 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
         self.atajos()
         avail = imgui.get_content_region_avail()
         h = avail.y - imgui.get_frame_height() - 6
+        if self.rack_visible:
+            h -= self.rack_h + 4
         lw = self.left_w if self.panel_izq else 22 * self.scale
         imgui.push_style_var(imgui.StyleVar_.window_padding, ImVec2(2, 4))
         imgui.begin_child("paleta", ImVec2(lw, h), imgui.ChildFlags_.borders)
@@ -313,7 +373,11 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
         imgui.begin_child("derecha", ImVec2(self.right_w, h), imgui.ChildFlags_.borders)
         self.panel()
         imgui.end_child()
+        if self.rack_visible:
+            self.rack(avail.x, self.rack_h)
         self.barra_estado()
         imgui.end()
         self.ventana_exportar()
+        self.ventana_toma()
+        self.letrero_toma()
         self.ventana_mensaje()

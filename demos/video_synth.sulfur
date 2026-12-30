@@ -1,0 +1,416 @@
+{
+ "app": "SULFUR",
+ "version": 1,
+ "res": [
+  1080,
+  1920
+ ],
+ "fps": 30,
+ "bpm": 120.0,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "top.glsl",
+   "name": "bust1",
+   "pos": [
+    -250.0,
+    240.0
+   ],
+   "params": {
+    "codigo": "// A mannequin bust, raymarched: a clean, bright 3D head to feed the synth\nuniform float uTime; out vec4 fragColor;\nfloat smin(float a, float b, float k){ float h = clamp(0.5 + 0.5*(b - a)/k, 0.0, 1.0); return mix(b, a, h) - k*h*(1.0 - h); }\nfloat smax(float a, float b, float k){ return -smin(-a, -b, k); }\nfloat elip(vec3 p, vec3 r){ float k = length(p/r); return k*(k - 1.0)/length(p/(r*r)); }\nfloat cap(vec3 p, vec3 a, vec3 b, float r){ vec3 q = p - a, d = b - a; return length(q - d*clamp(dot(q, d)/dot(d, d), 0.0, 1.0)) - r; }\nfloat mapa(vec3 p){\n vec3 q = vec3(abs(p.x), p.yz);\n float d = elip(p - vec3(0.0, 0.26, -0.10), vec3(0.60, 0.66, 0.74));                  // skull\n d = smin(d, elip(p - vec3(0.0, -0.20, 0.14), vec3(0.44, 0.62, 0.52)), 0.18);         // face\n d = smin(d, elip(p - vec3(0.0, -0.66, 0.40), vec3(0.17, 0.13, 0.17)), 0.16);         // chin\n d = smin(d, elip(q - vec3(0.27, -0.16, 0.44), vec3(0.15, 0.13, 0.14)), 0.12);        // cheekbones\n d = smin(d, elip(q - vec3(0.17, 0.14, 0.60), vec3(0.17, 0.045, 0.07)), 0.09);        // brow\n d = smax(d, -elip(q - vec3(0.22, 0.02, 0.73), vec3(0.14, 0.085, 0.13)), 0.07);       // sockets\n d = smin(d, elip(q - vec3(0.21, 0.01, 0.55), vec3(0.105, 0.06, 0.09)), 0.02);        // eyes\n d = smin(d, cap(p, vec3(0.0, 0.10, 0.63), vec3(0.0, -0.20, 0.80), 0.045), 0.07);     // nose\n d = smin(d, elip(q - vec3(0.065, -0.23, 0.70), vec3(0.055, 0.045, 0.07)), 0.04);\n d = smin(d, elip(p - vec3(0.0, -0.405, 0.63), vec3(0.15, 0.035, 0.07)), 0.03);       // lips\n d = smin(d, elip(p - vec3(0.0, -0.475, 0.62), vec3(0.12, 0.04, 0.07)), 0.03);\n d = smax(d, -elip(p - vec3(0.0, -0.44, 0.72), vec3(0.16, 0.010, 0.07)), 0.015);\n float o = elip(q - vec3(0.60, -0.02, -0.08), vec3(0.06, 0.19, 0.12));                // ears\n o = smax(o, -elip(q - vec3(0.66, 0.0, -0.05), vec3(0.05, 0.12, 0.07)), 0.03);\n d = smin(d, o, 0.03);\n d = smin(d, cap(p, vec3(0.0, -0.5, -0.12), vec3(0.0, -1.35, -0.22), 0.30), 0.12);    // neck\n float s = cap(q, vec3(0.0, -1.62, -0.25), vec3(1.05, -1.78, -0.28), 0.34);           // shoulders\n s = smin(s, elip(p - vec3(0.0, -2.1, -0.12), vec3(1.0, 0.75, 0.48)), 0.25);\n return smin(d, s, 0.22); }\nvec3 nor(vec3 p){ vec2 e = vec2(0.002, 0.0); return normalize(vec3(mapa(p + e.xyy) - mapa(p - e.xyy), mapa(p + e.yxy) - mapa(p - e.yxy), mapa(p + e.yyx) - mapa(p - e.yyx))); }\nvoid main(){\n vec2 r = uTDOutputInfo.res.zw, uv = (vUV.st - 0.5)*r/min(r.x, r.y);\n float a = sin(uTime*0.45)*1.25, b = 0.10*sin(uTime*0.31);\n vec3 ro = vec3(0.0, 0.0, 5.2), rd = normalize(vec3(uv*1.02, -2.05));\n mat3 Y = mat3(cos(a), 0.0, -sin(a), 0.0, 1.0, 0.0, sin(a), 0.0, cos(a)), X = mat3(1.0, 0.0, 0.0, 0.0, cos(b), sin(b), 0.0, -sin(b), cos(b));\n mat3 M = Y*X; vec3 off = vec3(0.0, -0.45, 0.0); ro = M*ro + off; rd = M*rd;\n float t = 3.0; bool hit = false;\n vec3 ce = vec3(0.0, -1.0, -0.1); float bb = dot(rd, ce - ro);          // rays that miss the figure stop here\n if(dot(ro + rd*bb - ce, ro + rd*bb - ce) < 4.4) for(int i = 0; i < 90; i++){ float d = mapa(ro + rd*t); if(d < 0.0012*t){ hit = true; break; } t += d*0.85; if(t > 9.0) break; }\n vec3 c = vec3(0.015, 0.012, 0.03)*(1.0 + 1.5*vUV.t);\n if(hit){\n   vec3 p = ro + rd*t, n = nor(p), l = normalize(M*vec3(0.45, 0.9, 0.65)), l2 = normalize(M*vec3(-0.9, -0.15, 0.25)), l3 = normalize(M*vec3(0.8, -0.5, -0.2));\n   float som = 1.0, s = 0.03; for(int i = 0; i < 22; i++){ float d = mapa(p + l*s); som = min(som, 9.0*d/s); s += clamp(d, 0.02, 0.15); if(som < 0.01 || s > 2.5) break; }\n   som = clamp(som, 0.0, 1.0);\n   float oc = clamp(mapa(p + n*0.12)/0.12, 0.0, 1.0);\n   c = vec3(0.98, 0.95, 1.0)*max(dot(n, l), 0.0)*som*1.05\n     + vec3(0.95, 0.10, 0.06)*pow(max(dot(n, l2), 0.0), 1.3)*0.85*oc + vec3(0.05, 0.35, 0.8)*max(dot(n, l3), 0.0)*0.5*oc\n     + vec3(0.10, 0.10, 0.16)*oc + pow(max(dot(reflect(rd, n), l), 0.0), 24.0)*0.35*som; }\n fragColor = TDOutputSwizzle(vec4(c, 1.0)); }\n",
+    "n1": "u1",
+    "v1": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "n2": "u2",
+    "v2": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "n3": "u3",
+    "v3": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "n4": "u4",
+    "v4": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "res_modo": "personalizada",
+    "res": [
+     432,
+     768
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": 2,
+   "type": "top.video",
+   "name": "movie1",
+   "pos": [
+    -250.0,
+    480.0
+   ],
+   "params": {
+    "archivo": "",
+    "modo_play": "secuencial",
+    "play": true,
+    "velocidad": 1.0,
+    "indice": 0.0,
+    "unidad": "cuadros",
+    "cue": false,
+    "punto_cue": 0.0,
+    "reiniciar": null,
+    "ajuste": "llenar",
+    "recortar": false,
+    "trim_in": 0.0,
+    "trim_out": 1.0,
+    "unidad_trim": "fraccion",
+    "ext_izq": "bucle",
+    "ext_der": "bucle",
+    "res_modo": "proyecto",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 3,
+   "type": "val.audio_archivo",
+   "name": "audio1",
+   "pos": [
+    -250.0,
+    720.0
+   ],
+   "params": {
+    "archivo": "",
+    "sonar": true,
+    "volumen": 1.0,
+    "inicio": 0.0,
+    "desde": 0.0,
+    "bucle": true,
+    "ganancia": 1.0,
+    "ataque": 0.02,
+    "caida": 0.18,
+    "umbral_beat": 1.6
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 4,
+   "type": "val.teclado",
+   "name": "keys1",
+   "pos": [
+    -525.0,
+    0.0
+   ],
+   "params": {
+    "teclas": "s l r",
+    "modo": "mantener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 5,
+   "type": "val.lag",
+   "name": "lag1",
+   "pos": [
+    -525.0,
+    240.0
+   ],
+   "params": {
+    "subida": 0.03,
+    "bajada": 0.35
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    4
+   ]
+  },
+  {
+   "id": 6,
+   "type": "top.null",
+   "name": "null1",
+   "pos": [
+    75.0,
+    240.0
+   ],
+   "params": {},
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    1
+   ]
+  },
+  {
+   "id": 7,
+   "type": "top.salida",
+   "name": "out1",
+   "pos": [
+    375.0,
+    168.0
+   ],
+   "params": {
+    "pantalla": 1
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    6
+   ]
+  },
+  {
+   "id": 8,
+   "type": "top.grabar",
+   "name": "moviefileout1",
+   "pos": [
+    375.0,
+    432.0
+   ],
+   "params": {
+    "archivo": "",
+    "formato": "h264",
+    "resolucion": "personalizada",
+    "res": [
+     2160,
+     3840
+    ],
+    "fps": 30.0,
+    "duracion": 20.0,
+    "desde_cero": true,
+    "renderizar": null,
+    "grabar": false
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    6
+   ]
+  },
+  {
+   "id": 10,
+   "type": "dat.texto",
+   "name": "controls",
+   "pos": [
+    -525.0,
+    480.0
+   ],
+   "params": {
+    "texto": "VIDEO SYNTH (a Master FX on null1; click the canvas first)\nS    hold: slabs of the frame jump to other patches\nL    hold: the light leaks down the lines\nR    hold: the stripes roll\nYour video: wire a Movie File In to null1 instead of bust1.\nTwo videos: load the second one in movie1, then synth1 > Mix > Second Video (In the darks,\nIn the lights, Difference or Bends the lines).\nsynth1 > Look: nine patches. Auto Looks jumps between them in time, on the beat or on the kicks.\nPut a song in audio1 and raise the knobs of the Audio page."
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  }
+ ],
+ "fx": [
+  {
+   "id": 9,
+   "type": "fx.video_synth",
+   "name": "synth1",
+   "pos": [
+    0.0,
+    0.0
+   ],
+   "params": {
+    "activo": true,
+    "mezcla": 1.0,
+    "look": "eco",
+    "auto": "beat",
+    "auto_vel": 0.5,
+    "auto_vuelve": 0.35,
+    "romper": 0.0,
+    "derretir": 0.0,
+    "apretar": 0.0,
+    "direccion": "abajo",
+    "lineas": 480,
+    "auto_nivel": 0.6,
+    "contraste": 1.1,
+    "brillo": 0.0,
+    "suaviza": 1.6,
+    "invertir": false,
+    "modo_color": "paleta",
+    "paleta": "nexo",
+    "claves": [
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.01,
+      1
+     ],
+     [
+      0.28,
+      0.0,
+      0.0,
+      0.03,
+      1
+     ],
+     [
+      0.42,
+      0.03,
+      0.03,
+      0.2,
+      1
+     ],
+     [
+      0.56,
+      0.95,
+      0.03,
+      0.03,
+      1
+     ],
+     [
+      0.72,
+      0.42,
+      0.46,
+      0.8,
+      1
+     ],
+     [
+      1.0,
+      0.9,
+      0.89,
+      1.0,
+      1
+     ]
+    ],
+    "bandas": 6.0,
+    "dureza": 0.75,
+    "separa": 1.0,
+    "croma": 0.35,
+    "giro": 0.0,
+    "pal_desp": 0.0,
+    "blanco": 0.86,
+    "luz": [
+     0.93,
+     0.9,
+     1.0
+    ],
+    "osc": 1.0,
+    "ciclos": 11.0,
+    "umbral": 0.74,
+    "suave_osc": 0.05,
+    "piso": 0.0,
+    "ancho": 0.42,
+    "ancho_luz": 0.3,
+    "sierra": 0.75,
+    "fm": 0.7,
+    "amarre": 1.0,
+    "amortigua": 0.0,
+    "desfase": 0.0,
+    "color_osc": 0.8,
+    "fondo": 0.3,
+    "rugoso": 0.4,
+    "rueda": 0.0,
+    "tinte_osc": [
+     0.82,
+     0.84,
+     1.0
+    ],
+    "fuga": 0.0,
+    "fuga_nivel": 1.0,
+    "fuga_umbral": 0.7,
+    "fuga_var": 0.8,
+    "fuga_dir": "con",
+    "losas": 0.0,
+    "losas_n": 7.0,
+    "losas_vel": 6.0,
+    "losas_barrido": 0.15,
+    "losas_sync": "tiempo",
+    "semilla": 0.0,
+    "key_modo": "no",
+    "key": 1.0,
+    "key_umbral": 0.45,
+    "key_suave": 0.06,
+    "key_op": "",
+    "scan": 0.35,
+    "realce": 0.4,
+    "franja": 1.2,
+    "blando": 0.8,
+    "estela": 0.0,
+    "halo": 0.0,
+    "exposicion": 1.0,
+    "saturacion": 1.1,
+    "grano": 0.12,
+    "tinte": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "cinta": 0.5,
+    "cinta_suave": 1.0,
+    "cinta_corre": 1.0,
+    "cinta_tiembla": 1.0,
+    "cinta_ruido": 1.0,
+    "cinta_gotas": 1.0,
+    "cinta_banda": 0.6,
+    "cinta_lavado": 1.0,
+    "cinta_eco": 1.0,
+    "cinta_parpadeo": 1.0,
+    "cinta_tv": 1.0,
+    "cinta_lineas": "horizontal",
+    "audio_op": "",
+    "kick_eco": 0.0,
+    "kick_fuga": 0.0,
+    "kick_losas": 0.0,
+    "agudos_rugoso": 0.0,
+    "res_modo": "proyecto",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener",
+    "look_puesto": "eco"
+   },
+   "exprs": {
+    "romper": "op('lag1')[0]",
+    "derretir": "op('lag1')[1]",
+    "rueda": "3*op('lag1')[2]"
+   },
+   "anims": {},
+   "inputs": [
+    null
+   ]
+  }
+ ],
+ "fx_fuente": 6
+}

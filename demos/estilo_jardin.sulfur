@@ -1,0 +1,1140 @@
+{
+ "app": "SULFUR",
+ "version": 1,
+ "res": [
+  1920,
+  1080
+ ],
+ "fps": 60,
+ "bpm": 120.0,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "top.ruido",
+   "name": "terreno",
+   "pos": [
+    0.0,
+    0.0
+   ],
+   "params": {
+    "escala": 3.5,
+    "octavas": 6,
+    "rugosidad": 0.62,
+    "velocidad": 0.12,
+    "amplitud": 1.8,
+    "offset": 0.42,
+    "desplazar": [
+     0,
+     0
+    ],
+    "semilla": 0.0,
+    "color": false,
+    "res_modo": "personalizada",
+    "res": [
+     256,
+     256
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 2,
+   "type": "top.video",
+   "name": "fuente_video",
+   "pos": [
+    0.0,
+    290.0
+   ],
+   "params": {
+    "archivo": "",
+    "modo_play": "secuencial",
+    "play": true,
+    "velocidad": 1.0,
+    "indice": 0.0,
+    "unidad": "cuadros",
+    "cue": false,
+    "punto_cue": 0.0,
+    "reiniciar": null,
+    "ajuste": "llenar",
+    "recortar": false,
+    "trim_in": 0.0,
+    "trim_out": 1.0,
+    "unidad_trim": "fraccion",
+    "ext_izq": "bucle",
+    "ext_der": "bucle",
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 3,
+   "type": "top.comp",
+   "name": "fuente",
+   "pos": [
+    250.0,
+    0.0
+   ],
+   "params": {
+    "modo": "sobre",
+    "opacidad": 1.0,
+    "mezcla": 0.5,
+    "res_modo": "personalizada",
+    "res": [
+     640,
+     360
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    1,
+    2
+   ]
+  },
+  {
+   "id": 4,
+   "type": "top.nivel",
+   "name": "mono",
+   "pos": [
+    500.0,
+    0.0
+   ],
+   "params": {
+    "brillo": 1.05,
+    "contraste": 1.5,
+    "gamma": 1.0,
+    "saturacion": 0.0,
+    "tono": 0.0,
+    "negro": 0.0,
+    "blanco": 1.0,
+    "invertir": false,
+    "opacidad": 1.0,
+    "orden": "sulfur",
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    3
+   ]
+  },
+  {
+   "id": 5,
+   "type": "geo.particulas",
+   "name": "nube_puntos",
+   "pos": [
+    750.0,
+    0.0
+   ],
+   "params": {
+    "fuente": "imagen",
+    "cantidad": 130000,
+    "semilla": 1,
+    "profundidad": 0.9,
+    "tam_imagen": 2.4,
+    "umbral": 0.1,
+    "reiniciar": null,
+    "retorno": 35.0,
+    "vibracion": 0.3,
+    "turbulencia": 1.2,
+    "escala_ruido": 1.5,
+    "vel_ruido": 0.3,
+    "viento": [
+     0.0,
+     0.15,
+     0.6
+    ],
+    "gravedad": 0.0,
+    "arrastre": 0.8,
+    "desprender": 0.0,
+    "eje": "Y",
+    "desde": 0.0,
+    "suavidad": 0.0,
+    "invertir": false,
+    "vida": 1.6,
+    "dibujo": "puntos",
+    "estela": 8,
+    "cola": 0.15,
+    "tamano": 2.2,
+    "color": [
+     0.62,
+     0.85,
+     1.0
+    ],
+    "color2": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "opacidad": 0.9,
+    "mezcla": "aditiva",
+    "color_imagen": false,
+    "desvanecer": true
+   },
+   "exprs": {
+    "turbulencia": "0.8 + 6*(1 - fract(beat))**4",
+    "vibracion": "0.15 + 1.8*(1 - fract(beat*2))**6"
+   },
+   "anims": {
+    "desprender": {
+     "modo": "bpm",
+     "dur": 4.0,
+     "beats": 8,
+     "play": "rebote",
+     "curva": "suave",
+     "min": 0.0,
+     "max": 0.65,
+     "fase": 0.0,
+     "t0": 0.0,
+     "b0": 0,
+     "fuente": ""
+    }
+   },
+   "inputs": [
+    null,
+    4
+   ]
+  },
+  {
+   "id": 6,
+   "type": "geo.camara",
+   "name": "camara",
+   "pos": [
+    750.0,
+    290.0
+   ],
+   "params": {
+    "distancia": 2.6,
+    "azimut": 0.0,
+    "elevacion": 6.0,
+    "objetivo": [
+     0,
+     0,
+     0
+    ],
+    "girar": 0.0,
+    "fov": 40.0,
+    "cerca": 0.05,
+    "lejos": 200.0
+   },
+   "exprs": {
+    "azimut": "40*noise(floor(beat), 3) + 15*sin(t*0.9)",
+    "elevacion": "14*noise(floor(beat/2), 4)",
+    "distancia": "2.5 - 0.7*(1 - fract(beat))**3 + 0.3*noise(t*0.7, 5)"
+   },
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 7,
+   "type": "top.render",
+   "name": "render_puntos",
+   "pos": [
+    1000.0,
+    0.0
+   ],
+   "params": {
+    "fondo": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "ambiente": [
+     0.15,
+     0.15,
+     0.18
+    ],
+    "antialias": false,
+    "res_modo": "personalizada",
+    "res": [
+     1280,
+     720
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    5,
+    null,
+    null,
+    null,
+    6,
+    null,
+    null
+   ]
+  },
+  {
+   "id": 8,
+   "type": "top.nivel",
+   "name": "estrobo_invertir",
+   "pos": [
+    1250.0,
+    0.0
+   ],
+   "params": {
+    "brillo": 1.0,
+    "contraste": 1.0,
+    "gamma": 1.0,
+    "saturacion": 1.0,
+    "tono": 0.0,
+    "negro": 0.0,
+    "blanco": 1.0,
+    "invertir": false,
+    "opacidad": 1.0,
+    "orden": "sulfur",
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {
+    "invertir": {
+     "modo": "bpm",
+     "dur": 4.0,
+     "beats": 0.25,
+     "play": "aleatorio",
+     "curva": "lineal",
+     "min": 0.0,
+     "max": 1.0,
+     "fase": 0.0,
+     "t0": 0.0,
+     "b0": 0,
+     "fuente": ""
+    }
+   },
+   "inputs": [
+    7
+   ]
+  },
+  {
+   "id": 9,
+   "type": "top.tinte",
+   "name": "tinte_frio",
+   "pos": [
+    1500.0,
+    0.0
+   ],
+   "params": {
+    "paleta": "personalizada",
+    "modo": "tritono",
+    "sombras": [
+     0.0,
+     0.0,
+     0.03
+    ],
+    "medios": [
+     0.05,
+     0.3,
+     1.0
+    ],
+    "luces": [
+     0.8,
+     0.88,
+     0.97
+    ],
+    "contraste": 1.4,
+    "balance": 0.4,
+    "mezcla": 1.0,
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    8
+   ]
+  },
+  {
+   "id": 10,
+   "type": "top.transformar",
+   "name": "ventana",
+   "pos": [
+    1750.0,
+    0.0
+   ],
+   "params": {
+    "trasladar": [
+     0,
+     0
+    ],
+    "escala": [
+     1,
+     1
+    ],
+    "rotar": 0.0,
+    "pivote": [
+     0.5,
+     0.5
+    ],
+    "borde": "transparente",
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {
+    "trasladar": "[0.04*noise(floor(beat*2), 21), 0.04*noise(floor(beat*2), 22)]",
+    "escala": "[0.56 + 0.12*noise(floor(beat*2), 23), 0.56 + 0.12*noise(floor(beat*2), 24)]",
+    "rotar": "3*noise(floor(beat*4), 25)"
+   },
+   "anims": {},
+   "inputs": [
+    9
+   ]
+  },
+  {
+   "id": 11,
+   "type": "top.rectangulo",
+   "name": "marco",
+   "pos": [
+    2000.0,
+    0.0
+   ],
+   "params": {
+    "tamano": [
+     0.5,
+     0.5
+    ],
+    "centro": [
+     0.5,
+     0.5
+    ],
+    "rotar": 0.0,
+    "relleno": false,
+    "color": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "borde": 1.5,
+    "color_borde": [
+     0.85,
+     0.95,
+     1.0,
+     0.85
+    ],
+    "suave": 1.0,
+    "redondeo": 0.0,
+    "res_modo": "personalizada",
+    "res": [
+     1280,
+     720
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {
+    "centro": "[0.5 + 0.04*noise(floor(beat*2), 21), 0.5 + 0.04*noise(floor(beat*2), 22)]",
+    "tamano": "[0.56 + 0.12*noise(floor(beat*2), 23), 0.56 + 0.12*noise(floor(beat*2), 24)]",
+    "rotar": "3*noise(floor(beat*4), 25)"
+   },
+   "anims": {},
+   "inputs": [
+    10
+   ]
+  },
+  {
+   "id": 12,
+   "type": "top.transformar",
+   "name": "fondo_grande",
+   "pos": [
+    1250.0,
+    580.0
+   ],
+   "params": {
+    "trasladar": [
+     0,
+     0
+    ],
+    "escala": [
+     1.35,
+     1.35
+    ],
+    "rotar": 0.0,
+    "pivote": [
+     0.5,
+     0.5
+    ],
+    "borde": "transparente",
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {
+    "rotar": "t*6"
+   },
+   "anims": {},
+   "inputs": [
+    7
+   ]
+  },
+  {
+   "id": 13,
+   "type": "top.nivel",
+   "name": "fondo_tenue",
+   "pos": [
+    1500.0,
+    580.0
+   ],
+   "params": {
+    "brillo": 0.45,
+    "contraste": 1.0,
+    "gamma": 1.0,
+    "saturacion": 0.0,
+    "tono": 0.0,
+    "negro": 0.0,
+    "blanco": 1.0,
+    "invertir": false,
+    "opacidad": 1.0,
+    "orden": "sulfur",
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    12
+   ]
+  },
+  {
+   "id": 14,
+   "type": "top.feedback",
+   "name": "tunel_fb",
+   "pos": [
+    1750.0,
+    870.0
+   ],
+   "params": {
+    "decaimiento": 0.82,
+    "zoom": 1.02,
+    "rotar": 0.4,
+    "desplazar": [
+     0,
+     0
+    ],
+    "tinte": [
+     1,
+     1,
+     1
+    ],
+    "reiniciar": null,
+    "reinicio": false,
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    15
+   ]
+  },
+  {
+   "id": 15,
+   "type": "top.comp",
+   "name": "tunel",
+   "pos": [
+    1750.0,
+    580.0
+   ],
+   "params": {
+    "modo": "aclarar",
+    "opacidad": 1.0,
+    "mezcla": 0.5,
+    "res_modo": "personalizada",
+    "res": [
+     1280,
+     720
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    13,
+    14
+   ]
+  },
+  {
+   "id": 16,
+   "type": "top.rectangulo",
+   "name": "bloque",
+   "pos": [
+    2000.0,
+    870.0
+   ],
+   "params": {
+    "tamano": [
+     0.5,
+     0.5
+    ],
+    "centro": [
+     0.5,
+     0.5
+    ],
+    "rotar": 0.0,
+    "relleno": true,
+    "color": [
+     0.0,
+     0.72,
+     1.0,
+     1.0
+    ],
+    "borde": 0.0,
+    "color_borde": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "suave": 0.0,
+    "redondeo": 0.0,
+    "res_modo": "personalizada",
+    "res": [
+     1280,
+     720
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {
+    "centro": "[0.15 + 0.7*abs(noise(floor(t*4), 7)), 0.5 + 0.3*noise(floor(t*4), 10)]",
+    "tamano": "[0.06 + 0.3*abs(noise(floor(t*4), 8)), 0.04 + 0.6*abs(noise(floor(t*4), 9))]",
+    "color": "[0.0, 0.25 + 0.5*abs(noise(floor(t*4), 13)), 1.0, 1.0]"
+   },
+   "anims": {},
+   "inputs": [
+    null
+   ]
+  },
+  {
+   "id": 17,
+   "type": "top.constante",
+   "name": "flash",
+   "pos": [
+    2000.0,
+    1160.0
+   ],
+   "params": {
+    "color": [
+     0.55,
+     0.62,
+     0.7,
+     1.0
+    ],
+    "res_modo": "personalizada",
+    "res": [
+     1280,
+     720
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 18,
+   "type": "top.constante",
+   "name": "nada",
+   "pos": [
+    2000.0,
+    1450.0
+   ],
+   "params": {
+    "color": [
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "res_modo": "personalizada",
+    "res": [
+     8,
+     8
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 19,
+   "type": "top.selector",
+   "name": "destellos",
+   "pos": [
+    2250.0,
+    870.0
+   ],
+   "params": {
+    "indice": 0
+   },
+   "exprs": {},
+   "anims": {
+    "indice": {
+     "modo": "bpm",
+     "dur": 4.0,
+     "beats": 0.5,
+     "play": "aleatorio",
+     "curva": "lineal",
+     "min": 0,
+     "max": 2.7,
+     "fase": 0.0,
+     "t0": 0.0,
+     "b0": 0,
+     "fuente": ""
+    }
+   },
+   "inputs": [
+    18,
+    18,
+    16,
+    17
+   ]
+  },
+  {
+   "id": 20,
+   "type": "top.comp",
+   "name": "fondo",
+   "pos": [
+    2250.0,
+    580.0
+   ],
+   "params": {
+    "modo": "suma",
+    "opacidad": 1.0,
+    "mezcla": 0.5,
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    15,
+    19
+   ]
+  },
+  {
+   "id": 21,
+   "type": "top.comp",
+   "name": "escena",
+   "pos": [
+    2500.0,
+    0.0
+   ],
+   "params": {
+    "modo": "sobre",
+    "opacidad": 1.0,
+    "mezcla": 0.5,
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    20,
+    11
+   ]
+  },
+  {
+   "id": 22,
+   "type": "top.soplido",
+   "name": "rayas_blow",
+   "pos": [
+    2750.0,
+    290.0
+   ],
+   "params": {
+    "direccion": "vertical",
+    "lado": "ambos",
+    "x": 0.5,
+    "y": 0.5,
+    "ancho": 0.5,
+    "alto": 0.0,
+    "angulo": 0.0,
+    "desvanecer": 0.0,
+    "rgb": 0.0,
+    "bandas": 0,
+    "salto": 0.3,
+    "velocidad": 4.0,
+    "semilla": 0.0,
+    "mezcla": 1.0,
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {
+    "y": {
+     "modo": "timeline",
+     "dur": 3.0,
+     "beats": 4,
+     "play": "rebote",
+     "curva": "lineal",
+     "min": 0.25,
+     "max": 0.75,
+     "fase": 0.0,
+     "t0": 0.0,
+     "b0": 0,
+     "fuente": ""
+    }
+   },
+   "inputs": [
+    21
+   ]
+  },
+  {
+   "id": 23,
+   "type": "top.recortar",
+   "name": "rayas_sector",
+   "pos": [
+    3000.0,
+    290.0
+   ],
+   "params": {
+    "izq": 0.7,
+    "der": 0.9,
+    "abajo": 0.0,
+    "arriba": 1.0,
+    "salida": "ventana",
+    "suave": 0.0,
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {
+    "der": "min(1.0, me.p('izq') + 0.12 + 0.12*abs(noise(floor(t*4), 14)))"
+   },
+   "anims": {
+    "izq": {
+     "modo": "bpm",
+     "dur": 4.0,
+     "beats": 0.5,
+     "play": "aleatorio",
+     "curva": "lineal",
+     "min": 0.08,
+     "max": 0.82,
+     "fase": 0.0,
+     "t0": 0.0,
+     "b0": 0,
+     "fuente": ""
+    }
+   },
+   "inputs": [
+    22
+   ]
+  },
+  {
+   "id": 24,
+   "type": "top.comp",
+   "name": "con_rayas",
+   "pos": [
+    3250.0,
+    0.0
+   ],
+   "params": {
+    "modo": "sobre",
+    "opacidad": 0.9,
+    "mezcla": 0.5,
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    21,
+    23
+   ]
+  },
+  {
+   "id": 25,
+   "type": "top.rectangulo",
+   "name": "lineas",
+   "pos": [
+    3500.0,
+    0.0
+   ],
+   "params": {
+    "tamano": [
+     1.0,
+     0.003
+    ],
+    "centro": [
+     0.5,
+     0.5
+    ],
+    "rotar": 0.0,
+    "relleno": true,
+    "color": [
+     0.8,
+     0.93,
+     1.0,
+     0.7
+    ],
+    "borde": 0.0,
+    "color_borde": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "suave": 1.0,
+    "redondeo": 0.0,
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {
+    "centro": "[0.5, 0.5 + 0.45*noise(floor(t*6), 11)]",
+    "tamano": "[0.3 + 0.7*abs(noise(floor(t*6), 12)), 0.003]"
+   },
+   "anims": {},
+   "inputs": [
+    24
+   ]
+  },
+  {
+   "id": 26,
+   "type": "top.bloom",
+   "name": "glow",
+   "pos": [
+    3750.0,
+    0.0
+   ],
+   "params": {
+    "umbral": 0.85,
+    "suavidad": 0.2,
+    "intensidad": 0.8,
+    "tamano": 5,
+    "difusion": 1.0,
+    "tinte": [
+     1,
+     1,
+     1
+    ],
+    "solo_bloom": false,
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    25
+   ]
+  },
+  {
+   "id": 27,
+   "type": "top.grano",
+   "name": "grano",
+   "pos": [
+    4000.0,
+    0.0
+   ],
+   "params": {
+    "cantidad": 0.05,
+    "tamano": 1.2,
+    "color": false,
+    "velocidad": 30.0,
+    "respuesta": 0.7,
+    "polvo": 0.0,
+    "parpadeo": 0.0,
+    "semilla": 0.0,
+    "res_modo": "personalizada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    26
+   ]
+  },
+  {
+   "id": 28,
+   "type": "top.selector",
+   "name": "cortes",
+   "pos": [
+    4250.0,
+    0.0
+   ],
+   "params": {
+    "indice": 0
+   },
+   "exprs": {},
+   "anims": {
+    "indice": {
+     "modo": "bpm",
+     "dur": 4.0,
+     "beats": 0.5,
+     "play": "aleatorio",
+     "curva": "lineal",
+     "min": 0,
+     "max": 2.75,
+     "fase": 0.0,
+     "t0": 0.0,
+     "b0": 0,
+     "fuente": ""
+    }
+   },
+   "inputs": [
+    27,
+    27,
+    27
+   ]
+  },
+  {
+   "id": 29,
+   "type": "top.salida",
+   "name": "salida_jardin",
+   "pos": [
+    4500.0,
+    0.0
+   ],
+   "params": {
+    "pantalla": 1
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    28
+   ]
+  }
+ ]
+}

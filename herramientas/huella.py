@@ -72,7 +72,7 @@ def huella(repo, salida):
     def leer(tex):
         if tex is None:
             return None
-        a = np.frombuffer(tex.read(), dtype=np.float16 if tex.dtype == "f2" else np.uint8)
+        a = np.frombuffer(tex.read(), dtype={"f2": np.float16, "f4": np.float32}.get(tex.dtype, np.uint8))
         return a.reshape(tex.size[1], tex.size[0], tex.components).astype(np.float32)
 
     def correr(g, n):
@@ -108,7 +108,7 @@ def huella(repo, salida):
         g.clear()
 
     for t in sorted(REGISTRY):
-        if t in ("top.camara", "top.video"):  # need a camera / a file
+        if t in ("top.camara", "top.video", "top.quitar_fondo"):  # need a camera / a file / a model download
             continue
         random.seed(0)
         np.random.seed(0)
@@ -121,6 +121,8 @@ def huella(repo, salida):
         if t == "top.visualizador":
             n.vals["semilla"] = 7
             n.on_param_change("semilla")
+        if t in ("fx.vision", "top.particulas_img", "fx.particulas"):
+            n.vals["modelo"] = "ninguno"  # the neural depth runs in a thread (timing-dependent) and downloads
         for i, (_, tp) in enumerate(n.INPUTS):
             if tp == TOP or (isinstance(tp, tuple) and TOP in tp):
                 g.connect(src, n, i)

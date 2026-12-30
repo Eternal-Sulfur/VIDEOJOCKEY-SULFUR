@@ -1,0 +1,401 @@
+{
+ "app": "SULFUR",
+ "version": 1,
+ "res": [
+  1920,
+  1080
+ ],
+ "fps": 30,
+ "bpm": 120.0,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "top.glsl",
+   "name": "scene1",
+   "pos": [
+    -250.0,
+    240.0
+   ],
+   "params": {
+    "codigo": "// Drifting spheres over a dark floor: something to track without any file\nuniform float uTime; out vec4 fragColor;\nfloat h1(float n){ return fract(sin(n*12.9898)*4375.85); }\nvoid main(){\n vec2 r = uTDOutputInfo.res.zw; vec2 p = (vUV.st - 0.5)*vec2(r.x/r.y, 1.0);\n vec3 c = mix(vec3(0.030, 0.034, 0.045), vec3(0.10, 0.11, 0.13), smoothstep(0.75, 0.0, length(p - vec2(0.0, -0.1))));\n vec2 g = abs(fract(p*8.0) - 0.5); c += 0.02*smoothstep(0.485, 0.5, max(g.x, g.y));\n for(int i = 0; i < 16; i++){\n   float n = float(i) + 1.0, R = mix(0.03, 0.125, pow(h1(n), 1.6)), v = mix(0.10, 0.32, h1(n + 7.0));\n   vec2 o = vec2(0.92*sin(uTime*v + 6.28*h1(n + 3.0)) , 0.42*sin(uTime*v*1.37 + 6.28*h1(n + 5.0)));\n   vec2 d = (p - o)/R; float q = dot(d, d);\n   c *= 1.0 - 0.45*smoothstep(1.9, 0.6, length(d - vec2(0.35, -0.45)));\n   if(q < 1.1){\n     float z = sqrt(max(1.0 - q, 0.0)); vec3 N = vec3(d, z), L = normalize(vec3(-0.5, 0.75, 0.6));\n     vec3 base = 0.5 + 0.5*cos(6.28*(h1(n + 9.0) + vec3(0.0, 0.33, 0.67))); base = mix(vec3(0.82), base, step(0.45, h1(n + 2.0)));\n     float a = uTime*(0.4 + h1(n)) + n, u = atan(N.x*cos(a) + N.z*sin(a), N.z*cos(a) - N.x*sin(a));\n     base *= mix(1.0, 0.25, smoothstep(-0.1, 0.1, sin(u*4.0)*sin(N.y*7.0))*step(0.35, h1(n + 4.0)));\n     vec3 s = base*(0.10 + 0.95*max(dot(N, L), 0.0)) + pow(max(dot(reflect(vec3(0, 0, -1), N), L), 0.0), 40.0)*0.9 + 0.25*pow(1.0 - z, 3.0)*vec3(0.5, 0.7, 1.0);\n     c = mix(c, s, smoothstep(1.0, 1.0 - 3.0/(R*r.y), q)); } }\n fragColor = TDOutputSwizzle(vec4(c, 1.0)); }\n",
+    "n1": "u1",
+    "v1": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "n2": "u2",
+    "v2": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "n3": "u3",
+    "v3": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "n4": "u4",
+    "v4": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": 2,
+   "type": "top.video",
+   "name": "movie1",
+   "pos": [
+    -250.0,
+    480.0
+   ],
+   "params": {
+    "archivo": "",
+    "modo_play": "secuencial",
+    "play": true,
+    "velocidad": 1.0,
+    "indice": 0.0,
+    "unidad": "cuadros",
+    "cue": false,
+    "punto_cue": 0.0,
+    "reiniciar": null,
+    "ajuste": "llenar",
+    "recortar": false,
+    "trim_in": 0.0,
+    "trim_out": 1.0,
+    "unidad_trim": "fraccion",
+    "ext_izq": "bucle",
+    "ext_der": "bucle",
+    "res_modo": "proyecto",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 3,
+   "type": "val.audio_archivo",
+   "name": "audio1",
+   "pos": [
+    -250.0,
+    720.0
+   ],
+   "params": {
+    "archivo": "",
+    "sonar": true,
+    "volumen": 1.0,
+    "inicio": 0.0,
+    "desde": 0.0,
+    "bucle": true,
+    "ganancia": 1.0,
+    "ataque": 0.02,
+    "caida": 0.18,
+    "umbral_beat": 1.6
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 4,
+   "type": "val.teclado",
+   "name": "keys1",
+   "pos": [
+    -800.0,
+    0.0
+   ],
+   "params": {
+    "teclas": "n",
+    "modo": "mantener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 5,
+   "type": "val.contador",
+   "name": "looks1",
+   "pos": [
+    -525.0,
+    0.0
+   ],
+   "params": {
+    "tecla": "",
+    "paso": 1.0,
+    "limite": "sin límite",
+    "maximo": 8.0,
+    "reiniciar": null
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    4
+   ]
+  },
+  {
+   "id": 6,
+   "type": "val.teclado",
+   "name": "keys2",
+   "pos": [
+    -800.0,
+    240.0
+   ],
+   "params": {
+    "teclas": "j f x",
+    "modo": "mantener"
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  },
+  {
+   "id": 7,
+   "type": "val.lag",
+   "name": "lag1",
+   "pos": [
+    -525.0,
+    240.0
+   ],
+   "params": {
+    "subida": 0.03,
+    "bajada": 0.3
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    6
+   ]
+  },
+  {
+   "id": 8,
+   "type": "top.null",
+   "name": "null1",
+   "pos": [
+    75.0,
+    240.0
+   ],
+   "params": {},
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    1
+   ]
+  },
+  {
+   "id": 9,
+   "type": "top.salida",
+   "name": "out1",
+   "pos": [
+    375.0,
+    168.0
+   ],
+   "params": {
+    "pantalla": 1
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    8
+   ]
+  },
+  {
+   "id": 10,
+   "type": "top.grabar",
+   "name": "moviefileout1",
+   "pos": [
+    375.0,
+    432.0
+   ],
+   "params": {
+    "archivo": "",
+    "formato": "h264",
+    "resolucion": "personalizada",
+    "res": [
+     3840,
+     2160
+    ],
+    "fps": 30.0,
+    "duracion": 20.0,
+    "desde_cero": true,
+    "renderizar": null,
+    "tomar": null,
+    "grabar": false
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": [
+    8
+   ]
+  },
+  {
+   "id": 12,
+   "type": "dat.texto",
+   "name": "controls",
+   "pos": [
+    -525.0,
+    480.0
+   ],
+   "params": {
+    "texto": "BLOB TRACK (a Master FX on null1; click the canvas first)\nN    next look (14 of them)\nJ    hold: the boxes shake\nF    hold: flashes\nX    hold: the boxes swell\nTo choose the look by hand, clear the expression of track1 > Look.\nYour video: wire a Movie File In to null1 instead of scene1.\nIf it finds too much or too little: track1 > Detect > Show Mask, move Threshold, turn it off.\nA second video inside the boxes: load it in movie1, then Inside = Second Video.\nPut a song in audio1 and raise the knobs of the Audio page."
+   },
+   "exprs": {},
+   "anims": {},
+   "inputs": []
+  }
+ ],
+ "fx": [
+  {
+   "id": 11,
+   "type": "fx.blobs",
+   "name": "track1",
+   "pos": [
+    0.0,
+    0.0
+   ],
+   "params": {
+    "activo": true,
+    "mezcla": 1.0,
+    "look": "viral",
+    "color_modo": "uno",
+    "tinta": "inversa",
+    "color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "color2": [
+     1.0,
+     0.16,
+     0.1
+    ],
+    "opacidad": 1.0,
+    "escala": 1.0,
+    "modo": "detalle",
+    "umbral": 0.35,
+    "cantidad": 34,
+    "minimo": 0.035,
+    "maximo": 0.45,
+    "niveles": 3,
+    "unir_huecos": 0.015,
+    "desenfoque": 0.008,
+    "memoria": 0.35,
+    "detalle": 216,
+    "color_clave": [
+     1.0,
+     0.1,
+     0.1
+    ],
+    "tolerancia": 0.12,
+    "solo_mueve": false,
+    "ver_mascara": false,
+    "suave": 0.12,
+    "confirma": 0.1,
+    "persiste": 0.35,
+    "salto": 0.25,
+    "rotacion": 0.35,
+    "caja": "completa",
+    "forma": "libre",
+    "grosor": 2.2,
+    "margen": 0.12,
+    "esquina": 0.28,
+    "relleno": 0.0,
+    "sacude": 0.0,
+    "dentro": "negativo",
+    "paleta": "termico",
+    "cuantos": 0.3,
+    "fuerza": 1.0,
+    "zoom": 2.0,
+    "baraja": 0.0,
+    "destello": 0.0,
+    "key_op": "",
+    "unir": "cercanos",
+    "unir_estilo": "recta",
+    "vecinos": 2,
+    "alcance": 0.5,
+    "unir_grosor": 1.6,
+    "unir_alfa": 0.8,
+    "paquetes": 0.0,
+    "malla": 0.0,
+    "malla_pal": 0.0,
+    "etiqueta": "coords",
+    "letra_sitio": "arriba",
+    "fuente": "limpia",
+    "placa": false,
+    "letra": 20.0,
+    "teclear": 0.6,
+    "palabras": "TARGET, SIGNAL, UNKNOWN, HUMAN, ENTITY, GHOST",
+    "rastro": 0.0,
+    "rastro_estilo": "linea",
+    "rastro_t": 1.2,
+    "rastro_grosor": 2.2,
+    "contorno": 0.0,
+    "ecos": 1,
+    "ecos_paso": 0.14,
+    "ecos_vel": 0.4,
+    "escena": "original",
+    "escena_k": 1.0,
+    "hud": 0.0,
+    "audio_op": "",
+    "kick_caja": 0.0,
+    "kick_dentro": 0.0,
+    "kick_destello": 0.0,
+    "hat_sacude": 0.0,
+    "nivel_alcance": 0.0,
+    "res_modo": "entrada",
+    "res": [
+     1920,
+     1080
+    ],
+    "res_menu": "-",
+    "formato": "entrada",
+    "suavizado": "lineal",
+    "extender": "sostener",
+    "look_puesto": "viral"
+   },
+   "exprs": {
+    "look": "['viral', 'camara', 'enjambre', 'plexo', 'vitral', 'celdas', 'lupas', 'mosaico', 'calor', 'eco', 'rutas', 'contorno', 'glitch', 'reticula'][int(op('looks1')[0]) % 14]",
+    "sacude": "op('lag1')[0]",
+    "destello": "op('lag1')[1]",
+    "margen": "0.05 + 0.6*op('lag1')[2]"
+   },
+   "anims": {},
+   "inputs": [
+    null
+   ]
+  }
+ ],
+ "fx_fuente": 8
+}

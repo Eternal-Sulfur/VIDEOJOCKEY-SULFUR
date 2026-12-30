@@ -2,6 +2,9 @@
 import re
 import numpy as np
 import moderngl
+import OpenGL
+OpenGL.ERROR_CHECKING = False  # same setting as the app; must come before OpenGL.GL
+from OpenGL import GL as _gl
 
 VERT_QUAD = """#version 330
 in vec2 in_pos;
@@ -96,12 +99,20 @@ class GPU:
         self._progs = {}
         self._vaos = {}
         self._black = None
+        self._samplers = {}
         self._idle_tex = ctx.texture((1, 1), 4)
         self._idle_fbo = ctx.framebuffer([self._idle_tex])
 
     def idle(self):
         """Enlaza un framebuffer propio antes de liberar otros (moderngl reenlaza el último usado)."""
         self._idle_fbo.use()
+
+    def es_comun(self, obj):
+        """True for what all the nodes share (the black image, cached programs, samplers...). A node may keep
+        one of these in an attribute, but removing that node must not free it: everything else would fail."""
+        if any(obj is o for o in (self._black, self._idle_tex, self._idle_fbo, self.quad_vbo)):
+            return True
+        return any(obj is o for c in (self._progs, self._vaos, self._samplers) for o in c.values())
 
     def program(self, frag, vert=None, td=True):
         key = (frag, vert, td)
@@ -134,8 +145,26 @@ class GPU:
         t.repeat_x = t.repeat_y = repeat
         return t
 
-    def run(self, prog, fbo, inputs=(), uniforms=None, out_res=None):
-        """Dibuja un pase a pantalla completa estilo GLSL TOP de TD."""
+    def sampler(self, suavizado="lineal", extender="sostener"):
+        """How a node reads its inputs (TD 'Input Smoothness' and 'Input Extend'). Cached."""
+        key = (suavizado, extender)
+        s = self._samplers.get(key)
+        if s is None:
+            filt = {"cercano": (moderngl.NEAREST, moderngl.NEAREST),
+                    "mipmap": (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR)}.get(
+                suavizado, (moderngl.LINEAR, moderngl.LINEAR))
+            rep = extender in ("repetir", "espejo")
+            kw = {"border_color": (0.0, 0.0, 0.0, 0.0)} if extender == "cero" else {}
+            s = self.ctx.sampler(repeat_x=rep, repeat_y=rep, filter=filt, **kw)
+            if extender == "espejo":
+                for eje in (_gl.GL_TEXTURE_WRAP_S, _gl.GL_TEXTURE_WRAP_T):
+                    _gl.glSamplerParameteri(getattr(s, "glo", None) or s._glo, eje, _gl.GL_MIRRORED_REPEAT)
+            self._samplers[key] = s
+        return s
+
+    def run(self, prog, fbo, inputs=(), uniforms=None, out_res=None, sampler=None):
+        """Dibuja un pase a pantalla completa estilo GLSL TOP de TD.
+        sampler: optional moderngl Sampler applied to the input units (see GPU.sampler)."""
         ctx = self.ctx
         fbo.use()
         ctx.disable(moderngl.BLEND | moderngl.DEPTH_TEST | moderngl.CULL_FACE)
@@ -144,6 +173,8 @@ class GPU:
         for i in range(3):
             tex = inputs[i] if i < len(inputs) and inputs[i] is not None else self.black
             tex.use(location=i)
+            if sampler is not None:
+                sampler.use(location=i)
             units.append(i)
             k = f"uTD2DInfos[{i}].res"
             if k in prog:
@@ -162,6 +193,9 @@ class GPU:
                     except Exception:
                         prog[k].value = tuple(v) if isinstance(v, (list, tuple)) else v
         self.quad(prog).render(moderngl.TRIANGLE_STRIP)
+        if sampler is not None:
+            for i in units:
+                sampler.clear(location=i)
 
 
 def perspective(fov_deg, aspect, near, far):

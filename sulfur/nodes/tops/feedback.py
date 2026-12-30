@@ -24,6 +24,8 @@ class Feedback(TOPBase):
         P("decaimiento", "float", 0.92, "Decay", 0, 1.0), P("zoom", "float", 1.01, "Zoom", 0.8, 1.2),
         P("rotar", "float", 0.0, "Rotate (deg/frame)", -10, 10), P("desplazar", "xy", [0, 0], "Offset"),
         P("tinte", "rgb", [1, 1, 1], "Tint"), P("reiniciar", "button", None, "Reset"),
+        P("reinicio", "bool", False, "Reset while on",
+          help="Clears the feedback every frame while on. Use an expression like key('1'), as in TD."),
     ]
 
     def on_button(self, name):
@@ -41,11 +43,15 @@ class Feedback(TOPBase):
         if src_node is None:
             return
         self.graph.cook(src_node)
-        src = src_node.output_tex()
+        src = self.graph.tex_de(src_node)
         if src is None or src is self.tex:
             return
+        if self.p("reinicio"):
+            self.on_button("reiniciar")
+            return
+        self.target(attr="back")
         self.gpu.run(self.gpu.program(FB_SRC), self.back_fbo, [src],
-                     {"uDecay": self.p("decaimiento"), "uZoom": self.p("zoom"), "uRot": self.p("rotar"),
+                     sampler=self.sampler(), uniforms={"uDecay": self.p("decaimiento"), "uZoom": self.p("zoom"), "uRot": self.p("rotar"),
                       "uDesp": tuple(self.p("desplazar")), "uTinte": tuple(self.p("tinte"))})
         self.tex, self.back = self.back, self.tex
         self.tex_fbo, self.back_fbo = self.back_fbo, self.tex_fbo

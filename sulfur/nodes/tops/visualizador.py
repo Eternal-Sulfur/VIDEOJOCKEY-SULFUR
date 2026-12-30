@@ -438,6 +438,7 @@ class Visualizador(TOPBase):
             self._nuevo(rapido=True)
 
     def on_param_change(self, name):
+        super().on_param_change(name)
         if name in ("semilla",):
             self._rnd = None
         if name == "receta" and self._rnd is not None:
@@ -448,7 +449,7 @@ class Visualizador(TOPBase):
         return None if r == "al azar" else r
 
     def _iniciar(self):
-        sem = int(self.p("semilla")) or (int(time.time() * 1000) & 0x7FFFFFFF)
+        sem = int(self.p("semilla")) or self.graph.semilla_toma or (int(time.time() * 1000) & 0x7FFFFFFF)
         self._rnd = random.Random(sem)
         self.audio = AudioFalso(self._rnd)
         self.A = preset_aleatorio(self._rnd, self._receta())
@@ -524,7 +525,7 @@ class Visualizador(TOPBase):
         for c in ("zoom", "decay"):
             vw[IDX[c]] = max(vw[IDX[c]], 1e-3) ** fr if fr > 0 else 1.0
         vw[IDX["advect"]] *= fr
-        w, h = self.graph.res
+        w, h = self.out_size()
         if self.p("calidad") == "media":
             w, h = max(2, w // 2), max(2, h // 2)
         main = self._tex("m0", (w, h))

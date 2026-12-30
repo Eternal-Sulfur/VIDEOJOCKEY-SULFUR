@@ -5,6 +5,7 @@ from ._base import TOPBase
 
 @register
 class Null(TOPBase):
+    COMMON = False   # passes its input through: no image of its own
     TYPE, LABEL, CAT = "top.null", "Null", "Output"
     BASE = "null"
     ORDER = 220

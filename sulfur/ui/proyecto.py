@@ -31,7 +31,12 @@ class ProyectoMixin:
         self.navegar = 2
         self.wire = None
         self.reiniciar_historial()
-        self.aviso(f"Opened: {os.path.basename(path)}")
+        faltan = getattr(self.graph, "faltan", [])
+        if faltan:
+            self.graph.path = None      # Ctrl+S must not overwrite the file without those nodes
+            self.aviso(f"Missing {', '.join(faltan[:3])}{'...' if len(faltan) > 3 else ''}: update SULFUR to open it whole (saving makes a copy)")
+        else:
+            self.aviso(f"Opened: {os.path.basename(path)}")
 
     def guardar(self, como=False):
         path = self.graph.path

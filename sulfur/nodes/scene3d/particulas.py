@@ -286,7 +286,7 @@ class Particulas(Node):
         img = None
         src = self.inp(1)
         if src is not None:
-            img = src.output_tex()
+            img = self.graph.tex_de(src)
         (img or self.gpu.black).use(3)
         blend = self.pi("mezcla")
         u = {"uHist": 0, "uVel": 1, "uRest": 2, "uImg": 3, "uSide": self.side, "uLines": int(lines),
@@ -301,7 +301,9 @@ class Particulas(Node):
                 pr[k].value = v
         pr["uVP"].write(mat_bytes(rc.vp))
         if blend == 0:
-            ctx.blend_func = moderngl.ONE, moderngl.ONE
+            # aditivo en color, pero el alfa se combina normal: no pasa de 1 (alfa premultiplicado válido;
+            # si pasara de 1, un Level con Invert u otros filtros darían colores equivocados)
+            ctx.blend_func = moderngl.ONE, moderngl.ONE, moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA
         elif blend == 1:
             ctx.blend_func = moderngl.ZERO, moderngl.ONE_MINUS_SRC_COLOR, moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA
         else:
