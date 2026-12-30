@@ -206,6 +206,7 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   Eighth: **Blob Track** (`fx.blobs`, see conventions): finds things in the picture, follows them and draws over them, 14 looks.
   Ninth: **Old TV / VHS** (`fx.tv`, see conventions): tape, film grain, old television, interference and static, 32 looks.
   Tenth: **Glitch** (`fx.glitch`, see conventions): twelve kinds of digital glitch that come in hits (constant, per second, beat, kick, now and then, by hand).
+  Eleventh: **RGB Corrupt** (`fx.rgb_corrupto`, see conventions): breaks the colour and leaves the shapes alone, 18 looks; made to be mixed with Glitch and Old TV.
   See "Master FX" under conventions.
 - Ready-made effects with knobs: analog glitch, VHS, strobe synced to BPM, film grain, chromatic
   aberration, lens distortion, pixelate/posterize, Rutt-Etra scanlines.
@@ -252,6 +253,7 @@ python herramientas/crear_sinte.py          # regenerate demos/video_synth.sulfu
 python herramientas/crear_blobs.py          # regenerate demos/blob_track.sulfur (Blob Track FX on drifting spheres, 1920x1080; keys N next look, J/F/X; movie1 = second video)
 python herramientas/crear_tv.py             # regenerate demos/old_tv.sulfur (Old TV / VHS FX, 1920x1080; keys N next look, Z zap, P power off, B test card)
 python herramientas/crear_glitch.py         # regenerate demos/glitch.sulfur (Glitch FX on drifting spheres, 1920x1080; key G hit)
+python herramientas/crear_rgb_corrupto.py   # regenerate demos/rgb_corrupt.sulfur (RGB Corrupt FX, with Glitch and Old TV off behind it; key G hit)
 python herramientas/crear_arena.py          # regenerate demos/arena.sulfur (Sand FX on null1: the gold logo as 3D sand; keys B/W/X, A..L colored light; audio1 -> Resonance)
 ```
 
@@ -738,6 +740,17 @@ class Pixelado(ShaderTOP):
   lights, darks, detail), so they belong to the picture. Between hits the video passes untouched and nothing but the frame history runs. Sizes
   are in 1080p pixels, everything is hashed from the hit number, Seed and the timeline: renders repeat. `LOOKS` never touch the pulse.
   The pixel sort is the heavy one (about 70 passes at 1024x720, only while it plays; 1080 lines offline).
+- **The pulse** (`nodes/fx/_pulso.py`, `PulsoMixin`): WHEN an effect hits, shared by Glitch and RGB Corrupt (Pulse, Beats, Rate, Every, Length,
+  Hit, Envelope, Chance, Between, Audio page, Auto Looks, `q()`, `aplica_look()`). A new effect with a pulse uses it: see its docstring.
+- **RGB Corrupt** (`fx.rgb_corrupto`, `nodes/fx/rgb_corrupto.py`): the owner, after a Lain edit of his: "a filter that corrupts the RGB like that
+  video, that goes negative, glitchcore colours, broken; I'll mix it with Glitch and Old TV". So it touches colour, not shapes. Measured on the
+  clip: the light survives while the colour jumps to another state every 1-4 frames (one channel nearly dies, or channels mix), with clean frames
+  in between; bands of red / green / black gathered in one zone; combed edges; burnt whites. `canon()` = a lost gun as a burnt gradient (darks
+  sink, middles take the gun's colour, lights spill to white): plain channel gains looked flat and digital. `rompe()` = one state of the damage
+  picked by an id (crossed, hue slip, solarize, lost gun, negative; the negative is whole or nothing, half of it is grey). Bands = a noise that
+  only depends on the line walks through the palette's five states (`PALETAS`), over the tape's smeared colour (`BAJA_SRC`), plus a few hard ones;
+  hard bands alone looked like a barcode. Speed = steps per second, Hold = how often a step keeps the last state (`_estado`). Default pulse =
+  Constant. Its flashing is strong: keep the warning in HELP.
 - **God Rays** (`top.rayos`, `tops/rayos.py`): screen-space volumetric light scattering. Bright pass at half res
   (Threshold/Softness; Colored Only weights by saturation so gray highlights don't cast rays), two radial passes
   towards Light Position (32 steps over Length with Decay, then 32 over Length/16 to fill the gaps, random start
