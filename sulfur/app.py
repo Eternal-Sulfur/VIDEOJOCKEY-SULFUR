@@ -144,6 +144,8 @@ class App(ProyectoMixin, HistorialMixin, ProyectorMixin, MenusMixin, CajaNodosMi
             demo = os.path.join(DEMOS, "start.sulfur")
             if os.path.exists(demo):
                 self.abrir(demo, como_demo=True)
+        if nodes.FALLOS:
+            self.aviso(f"{len(nodes.FALLOS)} node file(s) could not be loaded: {', '.join(list(nodes.FALLOS)[:3])} (see sulfur.log)")
 
     # ------------------------------------------------------------- estilo
     def _estilo(self):

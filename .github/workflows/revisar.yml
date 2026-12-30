@@ -1,0 +1,32 @@
+# Runs on every pull request: does this change break the other person's work or a saved project?
+# The same check, on your PC:  python herramientas/revisar.py
+name: Compatibility
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  revisar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Software OpenGL (there is no graphics card here)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb libegl1 libegl-mesa0 libgl1 libglx-mesa0 libgl1-mesa-dri libopengl0 libglib2.0-0 libportaudio2
+      - run: pip install -r requirements.txt
+      - name: Nodes, saved projects and demos
+        run: python herramientas/revisar.py
+      - name: The window opens
+        env:
+          SULFUR_SPLASH: "0"
+          SULFUR_CAPTURA: ventana.png
+          SULFUR_CAPTURA_CUADRO: "12"
+        run: |
+          timeout 300 xvfb-run -a -s "-screen 0 1600x950x24" python -m sulfur
+          test -s ventana.png

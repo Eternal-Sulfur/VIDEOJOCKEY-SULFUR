@@ -213,6 +213,18 @@ class MovieIn(_VideoBase):
     def channel_names(self):
         return ["frames", "fps", "index", "seconds", "progress"]
 
+    def on_load(self, params):
+        super().on_load(params)
+        if "modo_play" in params:
+            return
+        # a project from the first version: Loop, Pause and Start (s), and the clip fitted to the project's size
+        self.vals["res_modo"] = "proyecto"
+        self.vals["play"] = not params.get("pausa", False)
+        if not params.get("bucle", True):
+            self.vals["ext_izq"] = self.vals["ext_der"] = "sostener"
+        if params.get("inicio", 0.0) > 0:
+            self.vals.update(recortar=True, trim_in=float(params["inicio"]), trim_out=1e6, unidad_trim="segundos")
+
     def _a_cuadros(self, v, unidad):
         L = self.lector
         if unidad == "segundos":

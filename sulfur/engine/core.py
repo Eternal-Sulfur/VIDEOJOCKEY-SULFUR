@@ -583,7 +583,8 @@ class Graph:
         n = self.nodes.get(self.out_vivo) if self.out_vivo is not None else None
         return n if n is not None and n.TYPE == "top.salida" else self._out_principal()
 
-    def out_tex(self):
+    def out_tex(self, pantalla=None):
+        """The image on the screen (pantalla: only for code written before Outs were chosen by hand; ignored)."""
         n = self.out_pantalla()
         return self.tex_de(n) if n is not None else None
 
@@ -610,6 +611,8 @@ class Graph:
 
     def load_dict(self, d):
         self.clear()
+        # what this SULFUR doesn't know (made with a newer version, or a node file that failed): opened without it
+        self.faltan = [f.get("name", f["type"]) for f in d.get("fx", []) if f["type"] not in REGISTRY]
         self.res = tuple(d.get("res", (1920, 1080)))
         self.fps = d.get("fps", 60)
         self.bpm = float(d.get("bpm", 120.0))
@@ -617,6 +620,7 @@ class Graph:
         for nd in d["nodes"]:
             if nd["type"] not in REGISTRY:
                 log.warning("tipo desconocido %s", nd["type"])
+                self.faltan.append(nd.get("name", nd["type"]))
                 continue
             n = self.add(nd["type"], nd["name"], nd.get("pos", (0, 0)), nd["id"])
             for k, v in nd.get("params", {}).items():

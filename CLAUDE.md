@@ -16,16 +16,30 @@ Eternal-Sulfur account; each person commits with his own git name.
 | Phase 3: blob tracking, MediaPipe, Pixel Sort, Datamosh (left arrow panel) | Andrés | new tracking/glitch node files, the left library panel |
 | Shared | both | `sulfur/engine/*`, the base UI (`sulfur/app.py`, `sulfur/ui/*`), every `_base.py`, `CLAUDE.md`, `requirements.txt` |
 
-**Before you start a session:** `git fetch` and `git pull` on your branch; check open issues and PRs.
+**Before you start a session:** `git fetch`; check open issues and PRs. A new task starts from the latest `main`
+(`git switch main && git pull && git switch -c <name>/<task>`), not from an old branch: `main` holds everything up to the Glitch and
+RGB Corrupt effects. Merge `main` into your branch before asking to merge it, and merge soon: long stacks of drafts are how `main` got weeks behind.
 
 **Claiming work (GitHub is the coordination channel):**
 - One issue per task, labeled `fase-2` or `fase-3`, assigned to whoever takes it.
 - One branch per task. Open a **draft PR** as soon as the branch has its first commit, so the other
-  side can see which files you are touching. Nothing goes straight to `main` (it is protected).
+  side can see which files you are touching. Nothing goes straight to `main`: always a PR with the check in green (an agreement,
+  GitHub does not enforce it yet).
 - Before touching a **shared** file, comment on an issue labeled `toca-compartido` saying which file and
   why. If the other person has an open PR touching it, coordinate first.
 - Use `gh api repos/Eternal-Sulfur/VIDEOJOCKEY-SULFUR/...` (REST). Fabián's environment cannot use the
   GraphQL API, so avoid `gh pr list`/`gh issue list` style commands in shared scripts.
+
+**Never break the other one, or a saved project.** `python herramientas/revisar.py` before every PR (GitHub runs it too, `.github/workflows/revisar.yml`):
+every node file loads, draws alone and wired, survives save / open / remove; every demo opens; and `herramientas/contrato.json` (the list of node
+types, parameters and menu options that saved projects use) lost nothing.
+- Adding nodes, parameters or options is always safe: run it with `--anotar` and commit `contrato.json`. If two branches change that file, merge
+  `main`, take either side and run `--anotar` again (it adds what is missing from the code).
+- Never rename or remove a `TYPE`, a parameter key or a menu value. To retire one, migrate it in the node's `on_load()` (see `tops/video.py`,
+  `tops/rampa.py`), take it out of `contrato.json` by hand and say so in the PR.
+- New parameters need a default that keeps old projects looking the same.
+- A node file that fails to load no longer stops SULFUR (`nodes.FALLOS`; the app names it in the status bar), and a project with nodes this
+  SULFUR doesn't have opens without them (`graph.faltan`) and forgets its path, so saving can't overwrite the original.
 
 **Refactors:** prove they change nothing with `herramientas/huella.py` (see "Running and testing").
 
