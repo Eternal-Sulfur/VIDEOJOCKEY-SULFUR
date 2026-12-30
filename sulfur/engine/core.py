@@ -230,10 +230,11 @@ class Node:
         for k in list(self.__dict__.keys()):
             v = self.__dict__[k]
             if hasattr(v, "release") and type(v).__module__.startswith("moderngl"):
-                try:
-                    v.release()
-                except Exception:
-                    pass
+                if gpu is None or not gpu.es_comun(v):   # what every node shares is never freed by one of them
+                    try:
+                        v.release()
+                    except Exception:
+                        pass
                 self.__dict__[k] = None
 
     def on_resize(self):

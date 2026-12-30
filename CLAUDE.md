@@ -394,6 +394,9 @@ class Pixelado(ShaderTOP):
   `OpenGL.GL` is imported anywhere.
 - Call `self.gpu.idle()` before releasing any framebuffer/texture. moderngl re-binds the last-used
   FBO after creating a new one, and a deleted one triggers GL_INVALID_OPERATION.
+- `Node.release()` frees every moderngl object kept in the node's attributes, except what `gpu.es_comun()` says is
+  shared (`gpu.black`, cached programs, samplers): Glitch kept `gpu.black` in an attribute and removing it broke every
+  node (`'InvalidObject' object has no attribute 'use'`). Never keep ANOTHER node's texture in an attribute.
 - When setting GLSL float-array uniforms, slice to `prog[name].array_length`, because the compiler
   trims unused tail elements.
 - imgui-node-editor: detect menus inside `ed.begin/end`, but draw popups **outside** the canvas

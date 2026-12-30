@@ -107,6 +107,13 @@ class GPU:
         """Enlaza un framebuffer propio antes de liberar otros (moderngl reenlaza el último usado)."""
         self._idle_fbo.use()
 
+    def es_comun(self, obj):
+        """True for what all the nodes share (the black image, cached programs, samplers...). A node may keep
+        one of these in an attribute, but removing that node must not free it: everything else would fail."""
+        if any(obj is o for o in (self._black, self._idle_tex, self._idle_fbo, self.quad_vbo)):
+            return True
+        return any(obj is o for c in (self._progs, self._vaos, self._samplers) for o in c.values())
+
     def program(self, frag, vert=None, td=True):
         key = (frag, vert, td)
         p = self._progs.get(key)
