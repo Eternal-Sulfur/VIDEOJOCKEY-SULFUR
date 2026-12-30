@@ -205,6 +205,7 @@ fix whatever breaks. It was only tested headless on Linux (EGL/llvmpipe and Xvfb
   Seventh: **Video Synth** (`fx.video_synth`, see conventions): a glitching analog video synthesizer / colorizer.
   Eighth: **Blob Track** (`fx.blobs`, see conventions): finds things in the picture, follows them and draws over them, 14 looks.
   Ninth: **Old TV / VHS** (`fx.tv`, see conventions): tape, film grain, old television, interference and static, 32 looks.
+  Tenth: **Glitch** (`fx.glitch`, see conventions): twelve kinds of digital glitch that come in hits (now and then, constant, beat, kick, by hand).
   See "Master FX" under conventions.
 - Ready-made effects with knobs: analog glitch, VHS, strobe synced to BPM, film grain, chromatic
   aberration, lens distortion, pixelate/posterize, Rutt-Etra scanlines.
@@ -250,6 +251,7 @@ python herramientas/crear_feedback.py       # regenerate demos/feedback_analogo.
 python herramientas/crear_sinte.py          # regenerate demos/video_synth.sulfur (Video Synth FX on a raymarched bust, 1080x1920; keys S/L/R; movie1 = second video)
 python herramientas/crear_blobs.py          # regenerate demos/blob_track.sulfur (Blob Track FX on drifting spheres, 1920x1080; keys N next look, J/F/X; movie1 = second video)
 python herramientas/crear_tv.py             # regenerate demos/old_tv.sulfur (Old TV / VHS FX, 1920x1080; keys N next look, Z zap, P power off, B test card)
+python herramientas/crear_glitch.py         # regenerate demos/glitch.sulfur (Glitch FX on drifting spheres, 1920x1080; keys G hit, C constant, N next look)
 python herramientas/crear_arena.py          # regenerate demos/arena.sulfur (Sand FX on null1: the gold logo as 3D sand; keys B/W/X, A..L colored light; audio1 -> Resonance)
 ```
 
@@ -717,6 +719,20 @@ class Pixelado(ShaderTOP):
   hashed) add snow, tears, roll and colour loss. `LOOKS` over `PATRON` with the `_CINTA` / `_CINE` / `_MONO` bases, loaded at the next cook
   like Video Synth's. On-screen text (5x7 letters, `_F`) enters the signal before the noise, so it is worn like the rest. In GLSL
   never write `step(0, d)*exp(-d/l)`: for d far below 0 it is 0 x inf = NaN (black lines); clamp d first.
+- **Glitch** (`fx.glitch`, `nodes/fx/glitch.py`): the owner: "glitches for my videos, with a pulse, or let me decide it, constant or now and
+  then, and changing; very good ones, with detail". Two halves. (1) The director (CPU): `_golpe` = (hit number, strength, age) from When (now
+  and then: one hashed hit per Every seconds; constant; beat; kick; by hand = Hit, which works in every mode), Shape and Between; `_elenco` =
+  which kinds play in that hit (a shuffled bag: all of them before one repeats; Layers at once; a kind's knob = its weight, 0 = never). (2)
+  Twelve kinds, one shader each, chained in the order of `CLASES`, always made of the video's own pixels: mosh (MOV_SRC = block motion by
+  three-step search on a small luma, 16 px blocks; MOSH_SRC = the codec's arithmetic, warp the broken picture + quantized residual, started from
+  an older frame; moving blocks drag their neighbours and lost vectors melt still areas; bloom = the first motion held), codec (misread blocks,
+  intra prediction without data, DCT patterns, wrong chroma), jpeg (block shifts and DC drift that accumulate in reading order), orden (a real
+  pixel sort: stretches numbered by a running sum, key = 2 x number + light, bitonic sort of 1024-sample lines in 55 passes), estira, corte (four
+  scales), tiempo and rastro (six older frames, one every 0.13 s, `_gl_ant*`), cuadros (quadtree on mipmaps), memoria (wrong stride + channel
+  order), planos (11-tap spectrum), bits (xor with x^y, ordered dither, shifts). Where / Focus: `uMapa.b` says where glitches bite (movement,
+  lights, darks, detail), so they belong to the picture. Between hits the video passes untouched and nothing but the frame history runs. Sizes
+  are in 1080p pixels, everything is hashed from the hit number, Seed and the timeline: renders repeat. `LOOKS` never touch the Pulse page.
+  The pixel sort is the heavy one (about 70 passes at 1024x720, only while it plays; 1080 lines offline).
 - **God Rays** (`top.rayos`, `tops/rayos.py`): screen-space volumetric light scattering. Bright pass at half res
   (Threshold/Softness; Colored Only weights by saturation so gray highlights don't cast rays), two radial passes
   towards Light Position (32 steps over Length with Decay, then 32 over Length/16 to fill the gaps, random start
